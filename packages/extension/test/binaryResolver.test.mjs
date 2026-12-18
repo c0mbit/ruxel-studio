@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import os from "node:os";
 import test from "node:test";
 import path from "node:path";
 import {
@@ -7,6 +8,8 @@ import {
     getPlatformArchKey,
     resolveBinary,
 } from "../dist/daemon/BinaryResolver.js";
+
+const mockRoot = path.resolve(os.tmpdir(), "ruxel-binary-resolver-mock");
 
 test("getPlatformArchKey generates normalized platform-architecture string", () => {
     assert.equal(getPlatformArchKey("win32", "x64"), "win32-x64");
@@ -25,7 +28,7 @@ test("getBinaryFileName appends .exe on Windows and bare name on Unix", () => {
 });
 
 test("resolveBinary respects customConfigPath override if file exists", () => {
-    const customPath = path.join("/opt", "custom", "rux-daemon");
+    const customPath = path.join(mockRoot, "opt", "custom", "rux-daemon");
     const resolved = resolveBinary("rux-daemon", {
         platform: "linux",
         arch: "x64",
@@ -36,7 +39,7 @@ test("resolveBinary respects customConfigPath override if file exists", () => {
 });
 
 test("resolveBinary resolves Windows x64 packaged binary path", () => {
-    const extPath = path.join("C:", "extensions", "ruxel-studio");
+    const extPath = path.join(mockRoot, "extensions", "ruxel-studio");
     const expected = path.join(extPath, "bin", "win32-x64", "rux-daemon.exe");
 
     const resolved = resolveBinary("rux-daemon", {
@@ -50,7 +53,7 @@ test("resolveBinary resolves Windows x64 packaged binary path", () => {
 });
 
 test("resolveBinary resolves Linux x64 packaged binary path", () => {
-    const extPath = "/home/user/.vscode/extensions/ruxel-studio";
+    const extPath = path.join(mockRoot, "home", "user", ".vscode", "extensions", "ruxel-studio");
     const expected = path.join(extPath, "bin", "linux-x64", "rux-daemon");
 
     const resolved = resolveBinary("rux-daemon", {
@@ -64,7 +67,7 @@ test("resolveBinary resolves Linux x64 packaged binary path", () => {
 });
 
 test("resolveBinary resolves macOS Apple Silicon arm64 packaged binary path", () => {
-    const extPath = "/Users/developer/.vscode/extensions/ruxel-studio";
+    const extPath = path.join(mockRoot, "Users", "developer", ".vscode", "extensions", "ruxel-studio");
     const expected = path.join(extPath, "bin", "darwin-arm64", "rux-daemon");
 
     const resolved = resolveBinary("rux-daemon", {
@@ -78,7 +81,7 @@ test("resolveBinary resolves macOS Apple Silicon arm64 packaged binary path", ()
 });
 
 test("resolveBinary resolves macOS Intel x64 packaged binary path", () => {
-    const extPath = "/Users/developer/.vscode/extensions/ruxel-studio";
+    const extPath = path.join(mockRoot, "Users", "developer", ".vscode", "extensions", "ruxel-studio");
     const expected = path.join(extPath, "bin", "darwin-x64", "rux-daemon");
 
     const resolved = resolveBinary("rux-daemon", {
@@ -92,7 +95,7 @@ test("resolveBinary resolves macOS Intel x64 packaged binary path", () => {
 });
 
 test("resolveBinary resolves rux-sync-server binary across platforms", () => {
-    const winExt = path.join("C:", "ext");
+    const winExt = path.join(mockRoot, "win-ext");
     const winExpected = path.join(winExt, "bin", "win32-x64", "rux-sync-server.exe");
     const winResolved = resolveBinary("rux-sync-server", {
         platform: "win32",
@@ -102,7 +105,7 @@ test("resolveBinary resolves rux-sync-server binary across platforms", () => {
     });
     assert.equal(winResolved, winExpected);
 
-    const macExt = "/Users/dev/ext";
+    const macExt = path.join(mockRoot, "mac-ext");
     const macExpected = path.join(macExt, "bin", "darwin-arm64", "rux-sync-server");
     const macResolved = resolveBinary("rux-sync-server", {
         platform: "darwin",
@@ -114,7 +117,7 @@ test("resolveBinary resolves rux-sync-server binary across platforms", () => {
 });
 
 test("resolveBinary prefers workspace target/release in local development", () => {
-    const ws = path.join("C:", "projects", "ruxel-studio");
+    const ws = path.join(mockRoot, "projects", "ruxel-studio");
     const releaseBin = path.join(ws, "target", "release", "rux-daemon.exe");
     const debugBin = path.join(ws, "target", "debug", "rux-daemon.exe");
 
@@ -129,7 +132,7 @@ test("resolveBinary prefers workspace target/release in local development", () =
 });
 
 test("resolveBinary falls back to target/debug when release does not exist", () => {
-    const ws = "/home/developer/ruxel-studio";
+    const ws = path.join(mockRoot, "home", "developer", "ruxel-studio");
     const debugBin = path.join(ws, "target", "debug", "rux-daemon");
 
     const resolved = resolveBinary("rux-daemon", {
@@ -146,7 +149,7 @@ test("enforceExecutablePermissions sets mode on Unix systems", () => {
     let invokedPath = null;
     let invokedMode = null;
 
-    const target = "/home/user/rux-daemon";
+    const target = path.join(mockRoot, "home", "user", "rux-daemon");
     enforceExecutablePermissions(
         target,
         "linux",
@@ -164,7 +167,7 @@ test("enforceExecutablePermissions sets mode on Unix systems", () => {
 test("enforceExecutablePermissions is a no-op on Windows", () => {
     let invoked = false;
     enforceExecutablePermissions(
-        "C:\\rux-daemon.exe",
+        path.join(mockRoot, "rux-daemon.exe"),
         "win32",
         () => true,
         () => {

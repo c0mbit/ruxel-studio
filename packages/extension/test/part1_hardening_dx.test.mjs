@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
 import test from "node:test";
 import path from "node:path";
 import { resolveBinary } from "../dist/daemon/BinaryResolver.js";
@@ -17,12 +19,15 @@ import {
 } from "../dist/editor/HotReloadManager.js";
 import { ActiveEditorTracker } from "../dist/editor/ActiveEditorTracker.js";
 
+const mockFsRoot = path.resolve(os.tmpdir(), "ruxel-part1-mock-root");
+
 test("CRIT-01: untrusted workspace blocks workspace, custom, and target binaries when bundled binary is absent", () => {
-    const extPath = path.join("C:", "ext", "ruxel");
-    const wsPath = path.join("C:", "untrusted-repo");
+    const extPath = path.join(mockFsRoot, "ext", "ruxel");
+    const wsPath = path.join(mockFsRoot, "untrusted-repo");
+    const envTargetDir = path.join(mockFsRoot, "custom-target");
     const wsBin = path.join(wsPath, "target", "release", "rux-daemon.exe");
     const customBin = path.join(wsPath, "malicious", "rux-daemon.exe");
-    const envBin = path.join("C:", "custom-target", "release", "rux-daemon.exe");
+    const envBin = path.join(envTargetDir, "release", "rux-daemon.exe");
 
     const resolved = resolveBinary("rux-daemon", {
         platform: "win32",
@@ -30,7 +35,7 @@ test("CRIT-01: untrusted workspace blocks workspace, custom, and target binaries
         extensionPath: extPath,
         workspaceFolders: [wsPath],
         customConfigPath: customBin,
-        envTargetDir: path.join("C:", "custom-target"),
+        envTargetDir,
         isTrusted: false,
         fileChecker: (p) => p === wsBin || p === customBin || p === envBin,
     });
@@ -39,8 +44,8 @@ test("CRIT-01: untrusted workspace blocks workspace, custom, and target binaries
 });
 
 test("CRIT-01: untrusted workspace allows bundled binary inside extensionPath/bin", () => {
-    const extPath = path.join("C:", "ext", "ruxel");
-    const wsPath = path.join("C:", "untrusted-repo");
+    const extPath = path.join(mockFsRoot, "ext", "ruxel");
+    const wsPath = path.join(mockFsRoot, "untrusted-repo");
     const bundledBin = path.join(extPath, "bin", "win32-x64", "rux-daemon.exe");
     const wsBin = path.join(wsPath, "target", "release", "rux-daemon.exe");
 
@@ -57,8 +62,8 @@ test("CRIT-01: untrusted workspace allows bundled binary inside extensionPath/bi
 });
 
 test("CRIT-01: trusted workspace prioritizes bundled binary over workspace target/release", () => {
-    const extPath = "/opt/ext/ruxel";
-    const wsPath = "/home/dev/ruxel";
+    const extPath = path.join(mockFsRoot, "opt", "ext", "ruxel");
+    const wsPath = path.join(mockFsRoot, "home", "dev", "ruxel");
     const bundledBin = path.join(extPath, "bin", "linux-x64", "rux-daemon");
     const wsBin = path.join(wsPath, "target", "release", "rux-daemon");
 
@@ -292,14 +297,15 @@ test("DX-3: HotReloadController enforces workspace trust, debounces .rs changes,
         });
 
     const controller = createMockController();
+    const projectDir = path.join(mockFsRoot, "proj");
 
-    controller.toggle(true, "C:\\proj", "check");
+    controller.toggle(true, projectDir, "check");
     assert.equal(statuses.at(-1).status, "error");
     assert.equal(statuses.at(-1).enabled, false);
     assert.equal(spawnCount, 0);
 
     trusted = true;
-    controller.toggle(true, "C:\\proj", "check");
+    controller.toggle(true, projectDir, "check");
     assert.equal(spawnCount, 1);
     assert.equal(statuses.at(-1).status, "compiling");
 
@@ -308,12 +314,12 @@ test("DX-3: HotReloadController enforces workspace trust, debounces .rs changes,
     }
     assert.equal(statuses.at(-1).status, "running");
 
-    watcherCallback("target/debug/out.rs");
+    watcherCallback(path.join("target", "debug", "out.rs"));
     watcherCallback("notes.md");
     await new Promise((r) => setTimeout(r, 45));
     assert.equal(spawnCount, 1);
 
-    watcherCallback("src/ui_generated.rs");
+    watcherCallback(path.join("src", "ui_generated.rs"));
     watcherCallback("src/controller.rs");
     await new Promise((r) => setTimeout(r, 55));
     assert.equal(spawnCount, 2);
@@ -331,7 +337,7 @@ test("DX-3: HotReloadController enforces workspace trust, debounces .rs changes,
     await new Promise((r) => setTimeout(r, 45));
     assert.equal(spawnCount, 3);
 
-    controller.toggle(false, "C:\\proj");
+    controller.toggle(false, projectDir);
     assert.equal(watcherClosed, true);
     assert.ok(killCount >= 1);
     assert.equal(statuses.at(-1).status, "idle");
@@ -341,8 +347,8 @@ test("DX-3: HotReloadController enforces workspace trust, debounces .rs changes,
 });
 
 test("DX-3: findCargoProjectRoot walks parent directories and extracts concise errors", () => {
-    const rootDir = path.join("C:", "workspace", "app");
-    const nestedDir = path.join(rootDir, "ui", "screens");
+    const rootDir = path.resolve(mockFsRoot, "workspace", "app");
+    const nestedDir = path.resolve(rootDir, "ui", "screens");
     const manifest = path.join(rootDir, "Cargo.toml");
 
     assert.equal(
@@ -353,6 +359,17 @@ test("DX-3: findCargoProjectRoot walks parent directories and extracts concise e
         findCargoProjectRoot(nestedDir, () => false),
         null
     );
+
+    const tempRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "ruxel-cargo-walk-")));
+    try {
+        const realAppDir = path.join(tempRoot, "crate-root");
+        const realScreensDir = path.join(realAppDir, "src", "views");
+        fs.mkdirSync(realScreensDir, { recursive: true });
+        fs.writeFileSync(path.join(realAppDir, "Cargo.toml"), "[package]\nname = \"demo\"\n", "utf-8");
+        assert.equal(findCargoProjectRoot(realScreensDir), realAppDir);
+    } finally {
+        fs.rmSync(tempRoot, { recursive: true, force: true });
+    }
 
     const parsed = extractConciseCargoError("Compiling app v0.1.0\nerror[E0308]: mismatched types");
     assert.equal(parsed.summary, "error[E0308]: mismatched types");

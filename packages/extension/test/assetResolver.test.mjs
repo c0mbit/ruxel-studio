@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import os from "node:os";
 import test from "node:test";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import {
     collectAssetPathsFromNode,
     isPathContainedInRoots,
@@ -8,17 +10,12 @@ import {
     resolveAstAssets,
 } from "../dist/editor/AssetResolver.js";
 
-const isWindows = process.platform === "win32";
-const mockWorkspaceRoot = isWindows
-    ? "C:\\Users\\developer\\projects\\ruxel-app"
-    : "/home/developer/projects/ruxel-app";
-const mockBaseDir = isWindows
-    ? "C:\\Users\\developer\\projects\\ruxel-app\\src"
-    : "/home/developer/projects/ruxel-app/src";
+const mockHostBase = path.resolve(os.tmpdir(), "ruxel-asset-resolver-mock");
+const mockWorkspaceRoot = path.join(mockHostBase, "projects", "ruxel-app");
+const mockBaseDir = path.join(mockWorkspaceRoot, "src");
 
 function mockToWebviewUri(fsPath) {
-    const normalized = fsPath.replace(/\\/g, "/");
-    return `vscode-webview-resource://authority/${normalized.replace(/^([a-zA-Z]):/, "$1")}`;
+    return `vscode-webview-resource://authority${pathToFileURL(fsPath).pathname}`;
 }
 
 test("isPathContainedInRoots: allows paths strictly inside workspace root", () => {
@@ -31,7 +28,6 @@ test("isPathContainedInRoots: allows paths strictly inside workspace root", () =
 });
 
 test("isPathContainedInRoots: REJECTS directory traversal attacks", () => {
-    // Escaping via ../
     const traversal1 = path.join(mockWorkspaceRoot, "..", "..", "..", "etc", "passwd");
     const traversal2 = path.join(mockBaseDir, "..", "..", "..", "etc", "shadow");
     const traversal3 = path.join(mockWorkspaceRoot, "assets", "..", "..", "..", "secret.env");
@@ -40,16 +36,12 @@ test("isPathContainedInRoots: REJECTS directory traversal attacks", () => {
     assert.equal(isPathContainedInRoots(traversal2, [mockWorkspaceRoot]), false);
     assert.equal(isPathContainedInRoots(traversal3, [mockWorkspaceRoot]), false);
 
-    // Absolute system paths
-    const systemPath = isWindows ? "C:\\Windows\\System32\\cmd.exe" : "/etc/passwd";
+    const systemPath = path.join(mockHostBase, "system", "restricted.bin");
     assert.equal(isPathContainedInRoots(systemPath, [mockWorkspaceRoot]), false);
 });
 
 test("isPathContainedInRoots: prevents sibling folder prefix attacks", () => {
-    // Sibling folder sharing the same prefix name should NOT be considered inside root
-    const siblingDir = isWindows
-        ? "C:\\Users\\developer\\projects\\ruxel-app-attacker\\evil.png"
-        : "/home/developer/projects/ruxel-app-attacker/evil.png";
+    const siblingDir = path.join(mockHostBase, "projects", "ruxel-app-attacker", "evil.png");
 
     assert.equal(isPathContainedInRoots(siblingDir, [mockWorkspaceRoot]), false);
 });
@@ -132,7 +124,7 @@ test("resolveAssetPath: BLOCKS traversal attempt and returns empty webviewUri", 
         baseDir: mockBaseDir,
         workspaceRoots: [mockWorkspaceRoot],
         toWebviewUri: mockToWebviewUri,
-        fileExists: async () => true, // Even if attacker file existed
+        fileExists: async () => true,
         realpath: async (p) => p,
     });
 
@@ -142,15 +134,14 @@ test("resolveAssetPath: BLOCKS traversal attempt and returns empty webviewUri", 
 });
 
 test("resolveAssetPath: BLOCKS symlink that escapes workspace boundary", async () => {
-    const symlinkInside = path.join(mockWorkspaceRoot, "assets", "link.png");
-    const escapedTarget = isWindows ? "C:\\secret\\file.png" : "/etc/passwd";
+    const escapedTarget = path.join(mockHostBase, "secret", "file.png");
 
     const result = await resolveAssetPath("assets/link.png", {
         baseDir: mockBaseDir,
         workspaceRoots: [mockWorkspaceRoot],
         toWebviewUri: mockToWebviewUri,
         fileExists: async () => true,
-        realpath: async () => escapedTarget, // Real target is outside workspace!
+        realpath: async () => escapedTarget,
     });
 
     assert.equal(result.webviewUri, "");

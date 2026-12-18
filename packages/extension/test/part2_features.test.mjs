@@ -19,7 +19,7 @@ import {
 import { buildWebviewCsp } from "../dist/editor/WebviewCsp.js";
 
 test("Phase 1: writeThemeFileValidated enforces workspace containment", async () => {
-    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "ruxel-theme-test-"));
+    const tmpRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "ruxel-theme-test-")));
     const workspace = path.join(tmpRoot, "workspace");
     const outside = path.join(tmpRoot, "workspace_sibling");
     fs.mkdirSync(workspace, { recursive: true });
@@ -229,7 +229,7 @@ test("Phase 5: WasmPreviewCoordinator enforces trust, detects dynamic CSP ports,
     assert.ok(frameSrcDirective.includes("http://localhost:59876"));
     assert.equal(frameSrcDirective.includes(":*"), false);
 
-    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), "ruxel-wasm-bundle-"));
+    const tmpRoot = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "ruxel-wasm-bundle-")));
     const workspace = path.join(tmpRoot, "proj");
     const outside = path.join(tmpRoot, "outside");
     fs.mkdirSync(workspace, { recursive: true });
