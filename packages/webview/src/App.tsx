@@ -8,14 +8,16 @@ import { MultiplayerModal } from "./panels/MultiplayerModal";
 import { SavePresetModal } from "./panels/SavePresetModal";
 import { FrameworkSyncModal } from "./panels/FrameworkSyncModal";
 import { ValidationDrawer } from "./panels/ValidationDrawer";
+import { AiPromptModal } from "./panels/AiPromptModal";
+import { SharePreviewModal } from "./panels/SharePreviewModal";
 import { useExtensionIpc } from "./hooks/useExtensionIpc";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import { useDocumentMutation } from "./hooks/useDocumentMutation";
 import { useEditorStore } from "./state/editorStore";
 import { removeChild, duplicateNode } from "./utils/treeTraversal";
 import { collectAllIds } from "./utils/widgetFactory";
-import { sharedCrdtBridge } from "./state/crdtStore";
-import { uint8ArrayToBase64 } from "./crdt/crdtBridge";
+import { sharedCrdtBridge, useCrdtStore } from "./state/crdtStore";
+import { shouldDispatchCrdtDelta, uint8ArrayToBase64 } from "./crdt/crdtBridge";
 
 export const App: FC = () => {
     const viewMode = useEditorStore((state) => state.viewMode);
@@ -38,6 +40,9 @@ export const App: FC = () => {
 
     useEffect(() => {
         const unsubscribe = sharedCrdtBridge.onLocalDelta((delta, stateVector) => {
+            if (!shouldDispatchCrdtDelta(useCrdtStore.getState().connectionStatus)) {
+                return;
+            }
             const deltaBase64 = uint8ArrayToBase64(delta);
             const svBase64 = uint8ArrayToBase64(stateVector);
             sendCrdtDelta(deltaBase64, svBase64, "CRDT Local Mutation");
@@ -126,6 +131,8 @@ export const App: FC = () => {
             <SavePresetModal />
             <FrameworkSyncModal />
             <ValidationDrawer />
+            <AiPromptModal onDocumentChange={sendDocumentChange} />
+            <SharePreviewModal />
         </div>
     );
 };

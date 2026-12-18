@@ -74,6 +74,15 @@ export type AnimatedProperty =
     | "width"
     | "height";
 
+export type AnimationLoopMode = "once" | "loop" | "ping_pong";
+
+export interface AnimationKeyframe {
+    readonly id: string;
+    readonly time_ms: number;
+    readonly value: number | string;
+    readonly easing?: InterpolationCurve;
+}
+
 export interface AnimationDefinition {
     readonly id: string;
     readonly trigger: AnimationTrigger;
@@ -87,6 +96,8 @@ export interface AnimationDefinition {
     readonly spring_damping?: number;
     readonly iterations?: number;
     readonly auto_reverse?: boolean;
+    readonly keyframes?: readonly AnimationKeyframe[];
+    readonly loop_mode?: AnimationLoopMode;
 }
 
 export type PropertyValue =
@@ -149,6 +160,10 @@ export interface WidgetProperties {
     readonly style?: string;
     readonly spacing?: number;
     readonly padding?: number;
+    readonly spacing_token?: string;
+    readonly padding_token?: string;
+    readonly radius_token?: string;
+    readonly typography_token?: string;
     readonly fill_width?: boolean;
     readonly fill_height?: boolean;
     readonly custom_properties?: Readonly<Record<string, unknown>>;

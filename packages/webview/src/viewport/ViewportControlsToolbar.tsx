@@ -1,6 +1,7 @@
-import { FC, useCallback } from "react";
+import { FC, useCallback, useMemo } from "react";
 import {
     useViewportStore,
+    calculateEffectiveDimensions,
     type DevicePreset,
     DEVICE_PRESETS,
 } from "../state/viewportStore";
@@ -28,11 +29,11 @@ export const ViewportControlsToolbar: FC<ViewportControlsToolbarProps> = ({
     const resetToDefaultResolution = useViewportStore(
         (state) => state.resetToDefaultResolution
     );
-    const getEffectiveDimensions = useViewportStore(
-        (state) => state.getEffectiveDimensions
-    );
 
-    const effective = getEffectiveDimensions();
+    const effective = useMemo(
+        () => calculateEffectiveDimensions(deviceMode, orientation, customDimensions),
+        [deviceMode, orientation, customDimensions]
+    );
 
     const handleSelectPreset = useCallback(
         (preset: DevicePreset) => {
@@ -61,14 +62,12 @@ export const ViewportControlsToolbar: FC<ViewportControlsToolbarProps> = ({
             data-testid="viewport-controls-toolbar"
             className={`h-9 bg-zinc-900 border-b border-zinc-800 flex items-center justify-between px-3 shrink-0 text-xs select-none z-20 ${className}`}
         >
-            {/* Left: Device Presets Toggle Group */}
             <div className="flex items-center gap-1">
                 <span className="text-[11px] font-semibold text-zinc-400 mr-1.5 uppercase tracking-wider flex items-center gap-1">
                     <span>📱</span>
                     <span>Preview:</span>
                 </span>
 
-                {/* Mobile Button */}
                 <button
                     type="button"
                     data-testid="viewport-mode-mobile"
@@ -96,7 +95,6 @@ export const ViewportControlsToolbar: FC<ViewportControlsToolbarProps> = ({
                     </span>
                 </button>
 
-                {/* Tablet Button */}
                 <button
                     type="button"
                     data-testid="viewport-mode-tablet"
@@ -124,7 +122,6 @@ export const ViewportControlsToolbar: FC<ViewportControlsToolbarProps> = ({
                     </span>
                 </button>
 
-                {/* Desktop Button */}
                 <button
                     type="button"
                     data-testid="viewport-mode-desktop"
@@ -153,7 +150,6 @@ export const ViewportControlsToolbar: FC<ViewportControlsToolbarProps> = ({
                     </span>
                 </button>
 
-                {/* Responsive / Custom Button */}
                 <button
                     type="button"
                     data-testid="viewport-mode-responsive"
@@ -182,7 +178,6 @@ export const ViewportControlsToolbar: FC<ViewportControlsToolbarProps> = ({
                 </button>
             </div>
 
-            {/* Center: Dimensions Display & Editing / Rotation */}
             <div className="flex items-center gap-2">
                 <div className="flex items-center bg-zinc-950/80 border border-zinc-800 rounded px-2 py-0.5 gap-1.5 font-mono text-[11px] text-zinc-300">
                     {deviceMode === "responsive" ? (
@@ -222,7 +217,6 @@ export const ViewportControlsToolbar: FC<ViewportControlsToolbarProps> = ({
                     )}
                 </div>
 
-                {/* Rotate Orientation Toggle */}
                 {deviceMode !== "responsive" && (
                     <button
                         type="button"
@@ -249,7 +243,6 @@ export const ViewportControlsToolbar: FC<ViewportControlsToolbarProps> = ({
                 )}
             </div>
 
-            {/* Right: Scaling & Auto-Fit Indicator */}
             <div className="flex items-center gap-2">
                 <button
                     type="button"

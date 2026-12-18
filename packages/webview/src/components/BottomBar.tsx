@@ -46,7 +46,7 @@ export const BottomBar: FC<BottomBarProps> = ({
     const canUndo = useHistoryStore((state) => state.canUndo);
     const canRedo = useHistoryStore((state) => state.canRedo);
 
-    const { sendExportCode } = useExtensionIpc();
+    const { sendExportCode, sendDocumentChange } = useExtensionIpc();
 
     const handleModeClick = (mode: ViewMode) => {
         setViewMode(mode);
@@ -59,13 +59,27 @@ export const BottomBar: FC<BottomBarProps> = ({
     };
 
     const handleUndoClick = () => {
-        undo();
-        onUndo?.();
+        const popped = undo();
+        if (!popped) {
+            return;
+        }
+        if (onUndo) {
+            onUndo();
+        } else {
+            sendDocumentChange(useEditorStore.getState().rawText, "Undo");
+        }
     };
 
     const handleRedoClick = () => {
-        redo();
-        onRedo?.();
+        const popped = redo();
+        if (!popped) {
+            return;
+        }
+        if (onRedo) {
+            onRedo();
+        } else {
+            sendDocumentChange(useEditorStore.getState().rawText, "Redo");
+        }
     };
 
     const handleExportClick = () => {
@@ -305,10 +319,10 @@ export const BottomBar: FC<BottomBarProps> = ({
                     type="button"
                     onClick={() => setIsThemeEditorOpen(true)}
                     className="flex items-center gap-1 px-2 py-0.5 rounded bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs text-amber-300 transition-colors"
-                    title="Open Theme & Design System Builder"
+                    title="Open Design System & Token Manager"
                 >
                     <span>🎨</span>
-                    <span className="font-mono text-[11px]">Theme</span>
+                    <span className="font-mono text-[11px]">Design System</span>
                 </button>
 
                 <button

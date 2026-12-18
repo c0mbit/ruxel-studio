@@ -9,6 +9,7 @@ export interface BinaryResolverOptions {
     customConfigPath?: string;
     envTargetDir?: string;
     homeDir?: string;
+    isTrusted?: boolean;
     fileChecker?: (filePath: string) => boolean;
     chmodRunner?: (filePath: string, mode: number) => void;
 }
@@ -56,23 +57,35 @@ export function resolveBinary(
     const arch = options.arch || process.arch;
     const fileChecker = options.fileChecker || fs.existsSync;
     const chmodRunner = options.chmodRunner || fs.chmodSync;
+    const isTrusted = options.isTrusted !== false;
 
     const binaryFileName = getBinaryFileName(baseName, platform);
     const platformArch = getPlatformArchKey(platform, arch);
+
+    const bundledCandidates: string[] = [];
+    if (options.extensionPath) {
+        bundledCandidates.push(
+            path.join(options.extensionPath, "bin", platformArch, binaryFileName),
+            path.join(options.extensionPath, "bin", binaryFileName)
+        );
+    }
+
+    if (!isTrusted) {
+        for (const candidate of bundledCandidates) {
+            if (fileChecker(candidate)) {
+                enforceExecutablePermissions(candidate, platform, fileChecker, chmodRunner);
+                return candidate;
+            }
+        }
+        return null;
+    }
 
     if (options.customConfigPath && fileChecker(options.customConfigPath)) {
         enforceExecutablePermissions(options.customConfigPath, platform, fileChecker, chmodRunner);
         return options.customConfigPath;
     }
 
-    const candidatePaths: string[] = [];
-
-    if (options.extensionPath) {
-        candidatePaths.push(
-            path.join(options.extensionPath, "bin", platformArch, binaryFileName),
-            path.join(options.extensionPath, "bin", binaryFileName)
-        );
-    }
+    const candidatePaths: string[] = [...bundledCandidates];
 
     const envTarget = options.envTargetDir ?? process.env.CARGO_TARGET_DIR;
     if (envTarget) {

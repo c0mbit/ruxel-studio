@@ -11,7 +11,7 @@ use crate::events::{generate_ui_message_tokens, BoundEvent};
 use crate::generator::CodegenDiagnostic;
 use crate::handler::generate_ui_handler_tokens;
 use crate::plugin::{
-    CodeGenerator, CodegenOptions, CodegenOutput, FrameworkProfile, TargetFramework,
+    CodeGenerator, CodegenOptions, CodegenOutput, FrameworkProfile, GeneratedFile, TargetFramework,
 };
 use crate::sanitizer::{make_ident, to_snake_case};
 use crate::state::{generate_app_state_tokens, InferredField};
@@ -78,27 +78,84 @@ impl DioxusPlugin {
 
                 let on_click_handler = events
                     .iter()
-                    .find(|ev| ev.widget_id == node.id && ev.event_kind == "on_click");
+                    .find(|ev| ev.widget_id == node.id && (ev.event_kind == "on_click" || ev.event_kind == "on_press"));
+                let on_hover_handler = events
+                    .iter()
+                    .find(|ev| ev.widget_id == node.id && ev.event_kind == "on_hover");
+                let on_focus_handler = events
+                    .iter()
+                    .find(|ev| ev.widget_id == node.id && ev.event_kind == "on_focus");
 
-                if let Some(ev) = on_click_handler {
+                let click_attr = if let Some(ev) = on_click_handler {
                     let msg_variant = make_ident(&ev.message_variant);
                     quote! {
-                        button {
-                            onclick: {
-                                let mut state = state.clone();
-                                let mut handler = handler.clone();
-                                move |_| {
-                                    handler.dispatch(&mut state, UiMessage::#msg_variant);
-                                }
-                            },
-                            #btn_text
-                        }
+                        onclick: {
+                            let mut state = state.clone();
+                            let mut handler = handler.clone();
+                            move |_| {
+                                handler.dispatch(&mut state, UiMessage::#msg_variant);
+                            }
+                        },
                     }
                 } else {
+                    quote! {}
+                };
+
+                let hover_attr = if let Some(ev) = on_hover_handler {
+                    let msg_variant = make_ident(&ev.message_variant);
                     quote! {
-                        button {
-                            #btn_text
-                        }
+                        onmouseenter: {
+                            let mut state = state.clone();
+                            let mut handler = handler.clone();
+                            move |_| {
+                                handler.dispatch(&mut state, UiMessage::#msg_variant);
+                            }
+                        },
+                    }
+                } else {
+                    quote! {}
+                };
+
+                let focus_attr = if let Some(ev) = on_focus_handler {
+                    let msg_variant = make_ident(&ev.message_variant);
+                    quote! {
+                        onfocus: {
+                            let mut state = state.clone();
+                            let mut handler = handler.clone();
+                            move |_| {
+                                handler.dispatch(&mut state, UiMessage::#msg_variant);
+                            }
+                        },
+                    }
+                } else {
+                    quote! {}
+                };
+
+                let anim_style_attr = if node.animations.is_empty() {
+                    quote! {}
+                } else {
+                    let css_anim = node
+                        .animations
+                        .iter()
+                        .map(|a| {
+                            let delay = a.delay_ms.unwrap_or(0.0).round() as i64;
+                            let dur = a.duration_ms.max(1.0).round() as i64;
+                            let name = format!("rux_{}_{}", to_snake_case(&node.id), to_snake_case(&a.id));
+                            format!("{} {}ms ease {}ms", name, dur, delay)
+                        })
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    let style_str = format!("animation: {};", css_anim);
+                    quote! { style: #style_str, }
+                };
+
+                quote! {
+                    button {
+                        #anim_style_attr
+                        #click_attr
+                        #hover_attr
+                        #focus_attr
+                        #btn_text
                     }
                 }
             }
@@ -133,28 +190,67 @@ impl DioxusPlugin {
                 let on_input_handler = events.iter().find(|ev| {
                     ev.widget_id == node.id && (ev.event_kind == "on_change" || ev.event_kind == "on_input")
                 });
+                let on_submit_handler = events.iter().find(|ev| {
+                    ev.widget_id == node.id && ev.event_kind == "on_submit"
+                });
+                let on_focus_handler = events.iter().find(|ev| {
+                    ev.widget_id == node.id && ev.event_kind == "on_focus"
+                });
 
-                if let Some(ev) = on_input_handler {
+                let oninput_attr = if let Some(ev) = on_input_handler {
                     let msg_variant = make_ident(&ev.message_variant);
                     quote! {
-                        input {
-                            r#type: "text",
-                            value: format!("{}", state.#field_ident),
-                            oninput: {
-                                let mut state = state.clone();
-                                let mut handler = handler.clone();
-                                move |evt: FormEvent| {
-                                    handler.dispatch(&mut state, UiMessage::#msg_variant(evt.value()));
-                                }
+                        oninput: {
+                            let mut state = state.clone();
+                            let mut handler = handler.clone();
+                            move |evt: FormEvent| {
+                                handler.dispatch(&mut state, UiMessage::#msg_variant(evt.value()));
                             }
-                        }
+                        },
                     }
                 } else {
+                    quote! {}
+                };
+
+                let onkeydown_attr = if let Some(ev) = on_submit_handler {
+                    let msg_variant = make_ident(&ev.message_variant);
                     quote! {
-                        input {
-                            r#type: "text",
-                            value: format!("{}", state.#field_ident),
-                        }
+                        onkeydown: {
+                            let mut state = state.clone();
+                            let mut handler = handler.clone();
+                            move |evt: KeyboardEvent| {
+                                if evt.key() == Key::Enter {
+                                    handler.dispatch(&mut state, UiMessage::#msg_variant(state.borrow().#field_ident.clone()));
+                                }
+                            }
+                        },
+                    }
+                } else {
+                    quote! {}
+                };
+
+                let onfocus_attr = if let Some(ev) = on_focus_handler {
+                    let msg_variant = make_ident(&ev.message_variant);
+                    quote! {
+                        onfocus: {
+                            let mut state = state.clone();
+                            let mut handler = handler.clone();
+                            move |_| {
+                                handler.dispatch(&mut state, UiMessage::#msg_variant);
+                            }
+                        },
+                    }
+                } else {
+                    quote! {}
+                };
+
+                quote! {
+                    input {
+                        r#type: "text",
+                        value: format!("{}", state.#field_ident),
+                        #oninput_attr
+                        #onkeydown_attr
+                        #onfocus_attr
                     }
                 }
             }
@@ -454,13 +550,25 @@ impl CodeGenerator for DioxusPlugin {
         });
 
         let theme_file = crate::view::generate_theme_file(doc, TargetFramework::Dioxus);
+        let mut auxiliary_files = vec![theme_file];
+        if let Some(anim_file) = crate::animations::generate_animations_file(doc, TargetFramework::Dioxus) {
+            auxiliary_files.push(anim_file);
+        }
+        let keyframes_css = crate::animations::generate_dioxus_keyframes_css(doc);
+        if !keyframes_css.is_empty() {
+            auxiliary_files.push(GeneratedFile {
+                filename: "animations.css".to_string(),
+                content: keyframes_css,
+                file_type: "css".to_string(),
+            });
+        }
 
         Ok(CodegenOutput {
             ui_generated_filename: "ui_generated.rs".to_string(),
             ui_generated_code,
             controller_filename: "controller.rs".to_string(),
             controller_code,
-            auxiliary_files: vec![theme_file],
+            auxiliary_files,
             diagnostics,
             target_framework: TargetFramework::Dioxus,
             framework_version: "0.5".to_string(),

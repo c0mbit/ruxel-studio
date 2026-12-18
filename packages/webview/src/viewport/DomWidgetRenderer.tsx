@@ -1,4 +1,4 @@
-import { FC, useEffect, useRef, useState, useMemo, useCallback } from "react";
+import { FC, memo, useEffect, useRef, useState, useMemo, useCallback } from "react";
 import type {
     FlexContainer,
     GridContainer,
@@ -10,7 +10,10 @@ import type {
     WidgetType,
 } from "@ruxel/shared-types";
 import { useEditorStore } from "../state/editorStore";
-import { useViewportStore } from "../state/viewportStore";
+import {
+    calculateEffectiveDimensions,
+    useViewportStore,
+} from "../state/viewportStore";
 import { useDocumentMutation } from "../hooks/useDocumentMutation";
 import {
     validateWidgetTree,
@@ -32,6 +35,15 @@ import {
     getWidgetTypeLabel,
     isContainerWidget,
 } from "../utils/widgetFactory";
+import {
+    resolveActivePalette,
+    resolveColorToken,
+    resolveRadiusToken,
+    resolveShadowTokenCss,
+    resolveSpacingToken,
+    resolveTypographyToken,
+} from "../utils/themeTokens";
+import { evaluateNodeAnimatedStyles } from "../utils/animationEngine";
 
 interface DomWidgetRendererProps {
     readonly document: RuxDocument;
@@ -60,13 +72,27 @@ function regenerateNodeIds(
     };
 }
 
-export const DomWidgetRenderer: FC<DomWidgetRendererProps> = ({
+export interface ParentQueryableElement {
+    readonly parentElement?: {
+        readonly closest: (selector: string) => {
+            getAttribute: (name: string) => string | null;
+        } | null;
+    } | null;
+}
+
+export function resolveParentNodeId(el: ParentQueryableElement | null | undefined): string | undefined {
+    const parentEl = el?.parentElement?.closest("[data-node-id]");
+    const parentId = parentEl?.getAttribute("data-node-id");
+    return parentId ? parentId : undefined;
+}
+
+export const DomWidgetRenderer: FC<DomWidgetRendererProps> = memo(({
     document,
     onDocumentChange,
 }) => {
     const windowContainerRef = useRef<HTMLDivElement>(null);
     const scrollContainerRef = useRef<HTMLDivElement>(null);
-    const camera = useViewportStore((state) => state.camera);
+    const cameraZoom = useViewportStore((state) => state.camera.zoom);
     const batchRegisterBounds = useViewportStore(
         (state) => state.batchRegisterBounds
     );
@@ -77,8 +103,11 @@ export const DomWidgetRenderer: FC<DomWidgetRendererProps> = ({
     const setSelectedNodeId = useEditorStore((state) => state.setSelectedNodeId);
 
     const deviceMode = useViewportStore((state) => state.deviceMode);
-    const effectiveDimensions = useViewportStore((state) =>
-        state.getEffectiveDimensions()
+    const orientation = useViewportStore((state) => state.orientation);
+    const customDimensions = useViewportStore((state) => state.customDimensions);
+    const effectiveDimensions = useMemo(
+        () => calculateEffectiveDimensions(deviceMode, orientation, customDimensions),
+        [deviceMode, orientation, customDimensions]
     );
 
     const [dragOverContainerId, setDragOverContainerId] = useState<string | null>(null);
@@ -106,6 +135,7 @@ export const DomWidgetRenderer: FC<DomWidgetRendererProps> = ({
             const boundsList: {
                 id: string;
                 rect: { x: number; y: number; width: number; height: number };
+                parentId?: string;
             }[] = [];
 
             elements.forEach((el) => {
@@ -119,6 +149,7 @@ export const DomWidgetRenderer: FC<DomWidgetRendererProps> = ({
                 const worldY = (elRect.top - containerRect.top) / currentZoom;
                 const worldWidth = elRect.width / currentZoom;
                 const worldHeight = elRect.height / currentZoom;
+                const parentId = resolveParentNodeId(el);
 
                 boundsList.push({
                     id,
@@ -128,6 +159,7 @@ export const DomWidgetRenderer: FC<DomWidgetRendererProps> = ({
                         width: Math.round(worldWidth),
                         height: Math.round(worldHeight),
                     },
+                    ...(parentId ? { parentId } : {}),
                 });
             });
 
@@ -154,87 +186,74 @@ export const DomWidgetRenderer: FC<DomWidgetRendererProps> = ({
         };
     }, [document, effectiveDimensions, batchRegisterBounds]);
 
-    const activePalette =
-        theme.color_palettes[
-            theme.active_scheme === "light" ? "light" : "dark"
-        ];
+    const activePalette = resolveActivePalette(theme);
 
     return (
         <div
-            className="absolute top-0 left-0 select-none pointer-events-auto"
+            ref={windowContainerRef}
+            data-testid="viewport-device-frame"
+            data-device-mode={deviceMode}
             style={{
-                transform: `translate3d(${camera.panX}px, ${camera.panY}px, 0) scale(${camera.zoom})`,
-                transformOrigin: "0 0",
+                width: `${effectiveDimensions.width}px`,
+                height: `${effectiveDimensions.height}px`,
+                backgroundColor: activePalette?.background ?? "#09090b",
+                color: activePalette?.on_background ?? "#f4f4f5",
             }}
+            className={`relative shadow-2xl flex flex-col border border-zinc-700/80 rounded-t-lg transition-[width,height] duration-75 ${
+                deviceMode === "mobile"
+                    ? "rounded-b-2xl border-zinc-600/90 shadow-[0_25px_60px_-15px_rgba(0,0,0,0.7)]"
+                    : ""
+            }`}
         >
-            <div
-                ref={windowContainerRef}
-                data-testid="viewport-device-frame"
-                data-device-mode={deviceMode}
-                style={{
-                    width: `${effectiveDimensions.width}px`,
-                    height: `${effectiveDimensions.height}px`,
-                    backgroundColor: activePalette.background,
-                    color: activePalette.on_background,
-                }}
-                className={`relative shadow-2xl flex flex-col border border-zinc-700/80 rounded-t-lg transition-[width,height] duration-75 ${
-                    deviceMode === "mobile"
-                        ? "rounded-b-2xl border-zinc-600/90 shadow-[0_25px_60px_-15px_rgba(0,0,0,0.7)]"
-                        : ""
-                }`}
-            >
-                {/* Draggable Viewport Frame Resize Handles for Custom Mode */}
-                {deviceMode === "responsive" && (
-                    <ViewportResizeHandles
-                        effectiveDimensions={effectiveDimensions}
-                        zoom={camera.zoom}
-                    />
-                )}
+            {deviceMode === "responsive" && (
+                <ViewportResizeHandles
+                    effectiveDimensions={effectiveDimensions}
+                    zoom={cameraZoom}
+                />
+            )}
 
-                {winConfig.decorations && (
-                    <header className="h-8 bg-zinc-900 border-b border-zinc-800 flex items-center justify-between px-3 shrink-0 select-none">
-                        <div className="flex items-center gap-2">
-                            <span className="w-3 h-3 rounded-full bg-rose-500/80" />
-                            <span className="w-3 h-3 rounded-full bg-amber-500/80" />
-                            <span className="w-3 h-3 rounded-full bg-emerald-500/80" />
-                            <span className="ml-2 text-xs font-medium text-zinc-300">
-                                {winConfig.title}
-                            </span>
-                            {deviceMode !== "responsive" && (
-                                <span className="ml-1.5 px-1.5 py-0.2 rounded bg-blue-500/20 text-blue-400 font-mono text-[10px] uppercase font-semibold">
-                                    {deviceMode}
-                                </span>
-                            )}
-                        </div>
-                        <span className="text-[10px] text-zinc-500 font-mono">
-                            {effectiveDimensions.width} &times; {effectiveDimensions.height}
+            {winConfig.decorations && (
+                <header className="h-8 bg-zinc-900 border-b border-zinc-800 flex items-center justify-between px-3 shrink-0 select-none">
+                    <div className="flex items-center gap-2">
+                        <span className="w-3 h-3 rounded-full bg-rose-500/80" />
+                        <span className="w-3 h-3 rounded-full bg-amber-500/80" />
+                        <span className="w-3 h-3 rounded-full bg-emerald-500/80" />
+                        <span className="ml-2 text-xs font-medium text-zinc-300">
+                            {winConfig.title}
                         </span>
-                    </header>
-                )}
+                        {deviceMode !== "responsive" && (
+                            <span className="ml-1.5 px-1.5 py-0.2 rounded bg-blue-500/20 text-blue-400 font-mono text-[10px] uppercase font-semibold">
+                                {deviceMode}
+                            </span>
+                        )}
+                    </div>
+                    <span className="text-[10px] text-zinc-500 font-mono">
+                        {effectiveDimensions.width} &times; {effectiveDimensions.height}
+                    </span>
+                </header>
+            )}
 
-                {/* Device Simulated Scroll Area */}
-                <div
-                    ref={scrollContainerRef}
-                    data-testid="viewport-scroll-container"
-                    className="flex-1 relative overflow-y-auto overflow-x-hidden flex flex-col scrollbar-thin scrollbar-thumb-zinc-700 scrollbar-track-transparent"
-                >
-                    <WidgetDomNode
-                        node={root}
-                        rootNode={root}
-                        selectedNodeId={selectedNodeId}
-                        setHoveredNodeId={setHoveredNodeId}
-                        setSelectedNodeId={setSelectedNodeId}
-                        validationMap={validationMap}
-                        dragOverContainerId={dragOverContainerId}
-                        setDragOverContainerId={setDragOverContainerId}
-                        executeNodeMutation={executeNodeMutation}
-                        cameraZoom={camera.zoom}
-                    />
-                </div>
+            <div
+                ref={scrollContainerRef}
+                data-testid="viewport-scroll-container"
+                className="flex-1 relative overflow-y-auto overflow-x-hidden flex flex-col scrollbar-thin scrollbar-thumb-zinc-700 scrollbar-track-transparent"
+            >
+                <WidgetDomNode
+                    node={root}
+                    rootNode={root}
+                    selectedNodeId={selectedNodeId}
+                    setHoveredNodeId={setHoveredNodeId}
+                    setSelectedNodeId={setSelectedNodeId}
+                    validationMap={validationMap}
+                    dragOverContainerId={dragOverContainerId}
+                    setDragOverContainerId={setDragOverContainerId}
+                    executeNodeMutation={executeNodeMutation}
+                    cameraZoom={cameraZoom}
+                />
             </div>
         </div>
     );
-};
+});
 
 interface WidgetDomNodeProps {
     readonly node: WidgetNode;
@@ -268,13 +287,29 @@ const WidgetDomNode: FC<WidgetDomNodeProps> = ({
     const { id, widget_type, properties, layout, children } = node;
     const theme = useEditorStore((state) => state.document?.theme);
     const resolvedAssets = useEditorStore((state) => state.resolvedAssets);
+    const animationPreviewActive = useEditorStore((state) => state.animationPreviewActive);
+    const animationCurrentTimeMs = useEditorStore((state) => state.animationCurrentTimeMs);
 
     const isContainer = isContainerWidget(widget_type);
     const isDropTarget = dragOverContainerId === id;
     const errors = validationMap.get(id);
     const hasErrors = errors && errors.length > 0;
 
-    const style = computeNodeStyle(properties, layout, theme);
+    const baseStyle = computeNodeStyle(properties, layout, theme);
+    const animatedStyle =
+        animationPreviewActive && node.animations && node.animations.length > 0
+            ? evaluateNodeAnimatedStyles(node, animationCurrentTimeMs)
+            : null;
+    const style: React.CSSProperties = animatedStyle
+        ? {
+              ...baseStyle,
+              ...animatedStyle,
+              transform:
+                  baseStyle.transform && animatedStyle.transform
+                      ? `${baseStyle.transform} ${animatedStyle.transform}`
+                      : (animatedStyle.transform as string | undefined) ?? baseStyle.transform,
+          }
+        : baseStyle;
 
     const handleMouseEnter = (e: React.MouseEvent) => {
         e.stopPropagation();
@@ -366,7 +401,6 @@ const WidgetDomNode: FC<WidgetDomNodeProps> = ({
                     );
                     setSelectedNodeId(freshNode.id);
                 } catch {
-                    // Ignore parse error
                 }
             } else if (widgetType) {
                 const freshNode = createDefaultWidgetNode(widgetType, existingIds);
@@ -403,7 +437,6 @@ const WidgetDomNode: FC<WidgetDomNodeProps> = ({
                         : ""
                 } ${getContainerClasses(widget_type, layout)}`}
             >
-                {/* Visual Drop Zone Indicator Badge */}
                 {isDropTarget && (
                     <div className="absolute top-1 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded bg-blue-600 text-white font-mono text-[9px] font-semibold shadow-lg z-50 pointer-events-none flex items-center gap-1 border border-blue-400 whitespace-nowrap">
                         <span>↳</span>
@@ -411,7 +444,6 @@ const WidgetDomNode: FC<WidgetDomNodeProps> = ({
                     </div>
                 )}
 
-                {/* Visual Validation Error Badge & Tooltip */}
                 {hasErrors && (
                     <div
                         className="group absolute -top-2.5 -right-2.5 z-40"
@@ -433,7 +465,6 @@ const WidgetDomNode: FC<WidgetDomNodeProps> = ({
                     </div>
                 )}
 
-                {/* Visual Layout Handles for Selected Widget */}
                 {isSelected && (
                     <WidgetLayoutHandles
                         node={node}
@@ -491,35 +522,6 @@ function resolvePropertyValue(prop?: unknown, fallback = ""): string {
         if ("binding" in obj && typeof obj.binding === "string") return obj.binding;
     }
     return String(prop);
-}
-
-function resolveColorToken(
-    value?: string,
-    theme?: ThemeConfig | null
-): string | undefined {
-    if (!value) {
-        return undefined;
-    }
-    if (value.startsWith("#") || value.startsWith("rgb") || value.startsWith("hsl")) {
-        return value;
-    }
-    const tokenKey = value.startsWith("theme:")
-        ? value.slice("theme:".length)
-        : value.startsWith("theme.")
-        ? value.slice("theme.".length)
-        : value;
-    if (theme && theme.color_palettes) {
-        const activeScheme = theme.active_scheme === "dark" ? "dark" : "light";
-        const palette = theme.color_palettes[activeScheme];
-        if (palette && tokenKey in palette) {
-            return palette[tokenKey as keyof typeof palette];
-        }
-        const altPalette = activeScheme === "dark" ? theme.color_palettes.light : theme.color_palettes.dark;
-        if (altPalette && tokenKey in altPalette) {
-            return altPalette[tokenKey as keyof typeof altPalette];
-        }
-    }
-    return value;
 }
 
 function formatCssFlexAlign(val?: string): string | undefined {
@@ -582,9 +584,28 @@ function computeNodeStyle(
         }
         if (props.corner_radius !== undefined) {
             style.borderRadius = `${props.corner_radius}px`;
+        } else {
+            const radiusPx = resolveRadiusToken(props.radius_token, theme);
+            if (radiusPx !== undefined) {
+                style.borderRadius = `${radiusPx}px`;
+            }
+        }
+        if (props.shadow_ref) {
+            const boxShadow = resolveShadowTokenCss(props.shadow_ref, theme);
+            if (boxShadow) {
+                style.boxShadow = boxShadow;
+            }
         }
         if (props.text_color) {
             style.color = resolveColorToken(props.text_color, theme);
+        }
+        const typeToken = resolveTypographyToken(props.typography_token, theme);
+        if (typeToken) {
+            style.fontFamily = typeToken.font_family;
+            style.fontWeight = typeToken.font_weight;
+            style.fontSize = `${typeToken.font_size}px`;
+            style.lineHeight = `${typeToken.line_height}px`;
+            style.letterSpacing = `${typeToken.letter_spacing}px`;
         }
         if (props.font_size) {
             style.fontSize = `${props.font_size}px`;
@@ -597,9 +618,19 @@ function computeNodeStyle(
         }
         if (props.spacing !== undefined) {
             style.gap = `${props.spacing}px`;
+        } else {
+            const spacingPx = resolveSpacingToken(props.spacing_token, theme);
+            if (spacingPx !== undefined) {
+                style.gap = `${spacingPx}px`;
+            }
         }
         if (props.padding !== undefined) {
             style.padding = `${props.padding}px`;
+        } else {
+            const paddingPx = resolveSpacingToken(props.padding_token, theme);
+            if (paddingPx !== undefined) {
+                style.padding = `${paddingPx}px`;
+            }
         }
     }
 
@@ -646,7 +677,6 @@ function computeNodeStyle(
             }
         }
 
-        // Rust Flexbox behaviors: fill_width and fill_height
         if (props?.fill_width) {
             style.flexGrow = layout.flex_item?.grow ?? 1;
             style.alignSelf = style.alignSelf ?? "stretch";
@@ -1054,32 +1084,60 @@ function renderWidgetContent(
                     theme={theme}
                 />
             );
-        case "button":
+        case "button": {
+            const palette = resolveActivePalette(theme);
+            const btnBg = resolveColorToken(properties?.background_color, theme) ?? palette?.primary;
+            const btnColor = resolveColorToken(properties?.text_color, theme) ?? palette?.on_primary;
+            const btnRadius = properties?.corner_radius ?? resolveRadiusToken(properties?.radius_token, theme) ?? theme?.border_radii?.md;
             return (
                 <button
                     type="button"
                     disabled={properties?.disabled}
-                    className="px-4 py-2 rounded bg-blue-600 hover:bg-blue-500 text-white font-medium text-sm transition-colors shadow-sm disabled:opacity-50 select-none"
+                    style={{
+                        ...(btnBg ? { backgroundColor: btnBg } : {}),
+                        ...(btnColor ? { color: btnColor } : {}),
+                        ...(btnRadius !== undefined ? { borderRadius: `${btnRadius}px` } : {}),
+                    }}
+                    className="px-4 py-2 rounded bg-blue-600 hover:opacity-90 text-white font-medium text-sm transition-all shadow-sm disabled:opacity-50 select-none"
                 >
                     {resolvePropertyValue(properties?.text, "Button")}
                 </button>
             );
-        case "label":
+        }
+        case "label": {
+            const palette = resolveActivePalette(theme);
+            const labelColor = resolveColorToken(properties?.text_color, theme) ?? palette?.on_background;
             return (
-                <span className="text-sm text-zinc-200 select-none">
+                <span
+                    style={labelColor ? { color: labelColor } : undefined}
+                    className="text-sm text-zinc-200 select-none"
+                >
                     {resolvePropertyValue(properties?.text, "Label")}
                 </span>
             );
-        case "text_input":
+        }
+        case "text_input": {
+            const palette = resolveActivePalette(theme);
+            const inputBg = resolveColorToken(properties?.background_color, theme) ?? palette?.surface;
+            const inputBorder = resolveColorToken(properties?.border_color, theme) ?? palette?.outline;
+            const inputText = resolveColorToken(properties?.text_color, theme) ?? palette?.on_surface;
+            const inputRadius = properties?.corner_radius ?? resolveRadiusToken(properties?.radius_token, theme) ?? theme?.border_radii?.sm;
             return (
                 <input
                     type="text"
                     readOnly
                     placeholder={resolvePropertyValue(properties?.placeholder, "Input...")}
                     value={resolvePropertyValue(properties?.text, "")}
+                    style={{
+                        ...(inputBg ? { backgroundColor: inputBg } : {}),
+                        ...(inputBorder ? { borderColor: inputBorder } : {}),
+                        ...(inputText ? { color: inputText } : {}),
+                        ...(inputRadius !== undefined ? { borderRadius: `${inputRadius}px` } : {}),
+                    }}
                     className="px-3 py-1.5 rounded bg-zinc-900 border border-zinc-700 text-zinc-200 text-sm outline-none w-full"
                 />
             );
+        }
         case "checkbox":
             return (
                 <label className="flex items-center gap-2 text-sm text-zinc-300 cursor-pointer">

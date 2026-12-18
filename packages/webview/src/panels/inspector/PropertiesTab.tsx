@@ -11,7 +11,11 @@ import type {
 } from "@ruxel/shared-types";
 import { useEditorStore } from "../../state/editorStore";
 import { useDocumentMutation } from "../../hooks/useDocumentMutation";
+import { useExtensionIpc } from "../../hooks/useExtensionIpc";
 import { findNodeById } from "../../utils/treeTraversal";
+import { inferDocumentStateFields } from "../../utils/stateInference";
+import { THEME_COLOR_BINDING_OPTIONS } from "../../utils/themeTokens";
+import { StateAutocompleteInput } from "../../components/StateAutocompleteInput";
 import {
     ColorPickerInput,
     EnumSelectInput,
@@ -136,24 +140,29 @@ const BoundPropertyRow: FC<BoundPropertyRowProps> = ({
 }) => {
     const isBinding = isBindingValue(value);
     const strVal = extractPropString(value);
+    const document = useEditorStore((state) => state.document);
+    const bindingCompletions = useEditorStore((state) => state.bindingCompletions);
+    const { requestBindingCompletions } = useExtensionIpc();
+    const inferredFields = useMemo(
+        () => inferDocumentStateFields(document),
+        [document]
+    );
 
     return (
         <PropertyRow label={label}>
             <div className="flex-1 flex items-center gap-1.5 min-w-0">
                 {isBinding ? (
                     <div className="relative flex-1 min-w-0">
-                        <input
-                            type="text"
+                        <StateAutocompleteInput
                             value={strVal}
-                            placeholder="e.g. self.var_name"
-                            onChange={(e) =>
-                                onChange({ type: "binding", value: e.target.value })
+                            onChange={(nextVal) =>
+                                onChange({ type: "binding", value: nextVal })
                             }
-                            className="w-full h-6 px-2 pr-10 rounded bg-zinc-950 border border-cyan-500/70 font-mono text-xs text-cyan-200 outline-none focus:border-cyan-400"
+                            inferredFields={inferredFields}
+                            lspCompletions={bindingCompletions}
+                            onRequestCompletions={requestBindingCompletions}
+                            placeholder="e.g. self.var_name"
                         />
-                        <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[9px] font-mono text-cyan-400/80 pointer-events-none select-none">
-                            bind
-                        </span>
                     </div>
                 ) : (
                     <div className="flex-1 min-w-0">{renderStatic()}</div>
@@ -404,6 +413,28 @@ export const PropertiesTab: FC<PropertiesTabProps> = ({
                         />
                     )}
 
+                    <PropertyRow label="Type Token">
+                        <EnumSelectInput
+                            value={props.typography_token ?? ""}
+                            options={[
+                                { value: "", label: "Custom" },
+                                { value: "display_large", label: "Display Large" },
+                                { value: "headline_medium", label: "Headline Medium" },
+                                { value: "title_large", label: "Title Large" },
+                                { value: "title_medium", label: "Title Medium" },
+                                { value: "body_large", label: "Body Large" },
+                                { value: "body_medium", label: "Body Medium" },
+                                { value: "body_small", label: "Body Small" },
+                                { value: "label_medium", label: "Label Medium" },
+                            ]}
+                            onChange={(val) =>
+                                val
+                                    ? updateProperty("typography_token", val)
+                                    : removeProperty("typography_token")
+                            }
+                        />
+                    </PropertyRow>
+
                     <PropertyRow label="Font">
                         <EnumSelectInput
                             value={props.font_alias ?? ""}
@@ -514,12 +545,30 @@ export const PropertiesTab: FC<PropertiesTabProps> = ({
                             )
                         }
                         renderStatic={() => (
-                            <ColorPickerInput
-                                value={extractPropString(props.text_color)}
-                                onChange={(c) => updateProperty("text_color", c)}
-                                onClear={() => removeProperty("text_color")}
-                                placeholder="#ffffff"
-                            />
+                            <div className="space-y-1">
+                                <ColorPickerInput
+                                    value={extractPropString(props.text_color)}
+                                    onChange={(c) => updateProperty("text_color", c)}
+                                    onClear={() => removeProperty("text_color")}
+                                    placeholder="#ffffff"
+                                />
+                                <select
+                                    value={extractPropString(props.text_color).startsWith("theme:") ? extractPropString(props.text_color) : ""}
+                                    onChange={(e) =>
+                                        e.target.value
+                                            ? updateProperty("text_color", e.target.value)
+                                            : removeProperty("text_color")
+                                    }
+                                    className="w-full h-5 px-1 rounded bg-zinc-900 border border-zinc-800 text-[10px] font-mono text-zinc-400 outline-none"
+                                >
+                                    <option value="">Bind theme token...</option>
+                                    {THEME_COLOR_BINDING_OPTIONS.map((opt) => (
+                                        <option key={opt.token} value={opt.token}>
+                                            {opt.label} ({opt.token})
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
                         )}
                     />
                 )}
@@ -537,12 +586,30 @@ export const PropertiesTab: FC<PropertiesTabProps> = ({
                         )
                     }
                     renderStatic={() => (
-                        <ColorPickerInput
-                            value={extractPropString(props.background_color)}
-                            onChange={(c) => updateProperty("background_color", c)}
-                            onClear={() => removeProperty("background_color")}
-                            placeholder="#18181b"
-                        />
+                        <div className="space-y-1">
+                            <ColorPickerInput
+                                value={extractPropString(props.background_color)}
+                                onChange={(c) => updateProperty("background_color", c)}
+                                onClear={() => removeProperty("background_color")}
+                                placeholder="#18181b"
+                            />
+                            <select
+                                value={extractPropString(props.background_color).startsWith("theme:") ? extractPropString(props.background_color) : ""}
+                                onChange={(e) =>
+                                    e.target.value
+                                        ? updateProperty("background_color", e.target.value)
+                                        : removeProperty("background_color")
+                                }
+                                className="w-full h-5 px-1 rounded bg-zinc-900 border border-zinc-800 text-[10px] font-mono text-zinc-400 outline-none"
+                            >
+                                <option value="">Bind theme token...</option>
+                                {THEME_COLOR_BINDING_OPTIONS.map((opt) => (
+                                    <option key={opt.token} value={opt.token}>
+                                        {opt.label} ({opt.token})
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
                     )}
                 />
 
@@ -559,12 +626,30 @@ export const PropertiesTab: FC<PropertiesTabProps> = ({
                         )
                     }
                     renderStatic={() => (
-                        <ColorPickerInput
-                            value={extractPropString(props.border_color)}
-                            onChange={(c) => updateProperty("border_color", c)}
-                            onClear={() => removeProperty("border_color")}
-                            placeholder="#3f3f46"
-                        />
+                        <div className="space-y-1">
+                            <ColorPickerInput
+                                value={extractPropString(props.border_color)}
+                                onChange={(c) => updateProperty("border_color", c)}
+                                onClear={() => removeProperty("border_color")}
+                                placeholder="#3f3f46"
+                            />
+                            <select
+                                value={extractPropString(props.border_color).startsWith("theme:") ? extractPropString(props.border_color) : ""}
+                                onChange={(e) =>
+                                    e.target.value
+                                        ? updateProperty("border_color", e.target.value)
+                                        : removeProperty("border_color")
+                                }
+                                className="w-full h-5 px-1 rounded bg-zinc-900 border border-zinc-800 text-[10px] font-mono text-zinc-400 outline-none"
+                            >
+                                <option value="">Bind theme token...</option>
+                                {THEME_COLOR_BINDING_OPTIONS.map((opt) => (
+                                    <option key={opt.token} value={opt.token}>
+                                        {opt.label} ({opt.token})
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
                     )}
                 />
             </CollapsibleSection>
@@ -645,6 +730,62 @@ export const PropertiesTab: FC<PropertiesTabProps> = ({
                         />
                     )}
                 />
+
+                <PropertyRow label="Radius Token">
+                    <EnumSelectInput
+                        value={props.radius_token ?? ""}
+                        options={[
+                            { value: "", label: "Custom" },
+                            { value: "none", label: "none" },
+                            { value: "sm", label: "sm" },
+                            { value: "md", label: "md" },
+                            { value: "lg", label: "lg" },
+                            { value: "xl", label: "xl" },
+                            { value: "full", label: "full" },
+                        ]}
+                        onChange={(v) =>
+                            v ? updateProperty("radius_token", v) : removeProperty("radius_token")
+                        }
+                    />
+                </PropertyRow>
+
+                <PropertyRow label="Spacing Token">
+                    <EnumSelectInput
+                        value={props.spacing_token ?? ""}
+                        options={[
+                            { value: "", label: "Custom" },
+                            { value: "none", label: "none" },
+                            { value: "xs", label: "xs" },
+                            { value: "sm", label: "sm" },
+                            { value: "md", label: "md" },
+                            { value: "lg", label: "lg" },
+                            { value: "xl", label: "xl" },
+                            { value: "xxl", label: "xxl" },
+                        ]}
+                        onChange={(v) =>
+                            v ? updateProperty("spacing_token", v) : removeProperty("spacing_token")
+                        }
+                    />
+                </PropertyRow>
+
+                <PropertyRow label="Padding Token">
+                    <EnumSelectInput
+                        value={props.padding_token ?? ""}
+                        options={[
+                            { value: "", label: "Custom" },
+                            { value: "none", label: "none" },
+                            { value: "xs", label: "xs" },
+                            { value: "sm", label: "sm" },
+                            { value: "md", label: "md" },
+                            { value: "lg", label: "lg" },
+                            { value: "xl", label: "xl" },
+                            { value: "xxl", label: "xxl" },
+                        ]}
+                        onChange={(v) =>
+                            v ? updateProperty("padding_token", v) : removeProperty("padding_token")
+                        }
+                    />
+                </PropertyRow>
 
                 <PropertyRow label="Shadow">
                     <select

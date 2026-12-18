@@ -2,6 +2,7 @@ import { FC, useState } from "react";
 import type { WidgetNode } from "@ruxel/shared-types";
 import { useEditorStore } from "../state/editorStore";
 import { usePresetStore } from "../state/presetStore";
+import { useExtensionIpc } from "../hooks/useExtensionIpc";
 import { findNodeById } from "../utils/treeTraversal";
 import { getWidgetTypeLabel, getWidgetTypeIcon } from "../utils/widgetFactory";
 import { PropertiesTab } from "./inspector/PropertiesTab";
@@ -35,6 +36,7 @@ export const InspectorPanel: FC<InspectorPanelProps> = ({
     const setIsSavePresetModalOpen = usePresetStore(
         (state) => state.setIsSavePresetModalOpen
     );
+    const { sendJumpToCode } = useExtensionIpc();
 
     const selectedNode: WidgetNode | null =
         document && selectedNodeId
@@ -55,15 +57,38 @@ export const InspectorPanel: FC<InspectorPanelProps> = ({
                         <span className="text-[10px] font-mono text-zinc-500 truncate">
                             #{selectedNode.id}
                         </span>
-                        <button
-                            type="button"
-                            onClick={() => setIsSavePresetModalOpen(true)}
-                            className="ml-auto flex items-center gap-1 px-1.5 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-[10px] transition-colors"
-                            title="Save this widget as a team cloud preset"
-                        >
-                            <span>☁️</span>
-                            <span>Preset</span>
-                        </button>
+                        <div className="ml-auto flex items-center gap-1">
+                            <button
+                                type="button"
+                                onClick={() => sendJumpToCode(selectedNode.id)}
+                                className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-zinc-800 hover:bg-blue-900/60 text-zinc-300 hover:text-blue-300 text-[10px] transition-colors"
+                                title="Jump to widget definition in code"
+                            >
+                                <svg
+                                    className="w-3 h-3"
+                                    fill="none"
+                                    viewBox="0 0 24 24"
+                                    stroke="currentColor"
+                                    strokeWidth={2}
+                                >
+                                    <path
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
+                                        d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"
+                                    />
+                                </svg>
+                                <span>Code</span>
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => setIsSavePresetModalOpen(true)}
+                                className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-[10px] transition-colors"
+                                title="Save this widget as a team cloud preset"
+                            >
+                                <span>☁️</span>
+                                <span>Preset</span>
+                            </button>
+                        </div>
                     </div>
                 ) : (
                     <div className="px-3 py-1.5">

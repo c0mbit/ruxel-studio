@@ -12,12 +12,17 @@ import {
     type WindowConfig,
     type AssetRegistry,
     type ThemeConfig,
+    type RoomConnectionStatus,
     createDefaultTheme,
 } from "@ruxel/shared-types";
 
 export const CRDT_ORIGIN_LOCAL = "zustand-local";
 export const CRDT_ORIGIN_REMOTE = "crdt-remote";
 export const CRDT_ORIGIN_INIT = "crdt-init";
+
+export function shouldDispatchCrdtDelta(status: RoomConnectionStatus): boolean {
+    return status === "connected";
+}
 
 export function uint8ArrayToBase64(bytes: Uint8Array): string {
     let binary = "";
@@ -41,6 +46,60 @@ export function base64ToUint8Array(base64: string): Uint8Array {
     return bytes;
 }
 
+const RESERVED_NODE_KEYS: ReadonlySet<string> = new Set([
+    "id",
+    "widget_type",
+    "slot",
+    "properties",
+    "layout",
+    "events",
+    "bindings",
+    "animations",
+    "children",
+]);
+
+const EXTRA_KEY_PREFIX = "x:";
+
+function collectExtraFields(node: WidgetNode): Record<string, unknown> {
+    const extras: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(node as unknown as Record<string, unknown>)) {
+        if (RESERVED_NODE_KEYS.has(key) || key === "_order" || value === undefined) {
+            continue;
+        }
+        extras[key] = value;
+    }
+    return extras;
+}
+
+function syncExtraFields(node: WidgetNode, targetMap: Y.Map<unknown>): void {
+    const extras = collectExtraFields(node);
+    const staleKeys: string[] = [];
+    targetMap.forEach((_, key) => {
+        if (key.startsWith(EXTRA_KEY_PREFIX) && !(key.slice(EXTRA_KEY_PREFIX.length) in extras)) {
+            staleKeys.push(key);
+        }
+    });
+    for (const key of staleKeys) {
+        targetMap.delete(key);
+    }
+    for (const [key, value] of Object.entries(extras)) {
+        const yKey = `${EXTRA_KEY_PREFIX}${key}`;
+        if (JSON.stringify(targetMap.get(yKey)) !== JSON.stringify(value)) {
+            targetMap.set(yKey, value);
+        }
+    }
+}
+
+function readExtraFields(map: Y.Map<unknown>): Record<string, unknown> {
+    const extras: Record<string, unknown> = {};
+    map.forEach((value, key) => {
+        if (key.startsWith(EXTRA_KEY_PREFIX)) {
+            extras[key.slice(EXTRA_KEY_PREFIX.length)] = value;
+        }
+    });
+    return extras;
+}
+
 export function populateWidgetNodeToYMap(
     node: WidgetNode,
     targetMap: Y.Map<unknown>
@@ -52,6 +111,7 @@ export function populateWidgetNodeToYMap(
     } else {
         targetMap.delete("slot");
     }
+    syncExtraFields(node, targetMap);
 
     const propMap = new Y.Map<unknown>();
     targetMap.set("properties", propMap);
@@ -94,10 +154,12 @@ export function populateWidgetNodeToYMap(
     const childrenArray = new Y.Array<Y.Map<unknown>>();
     targetMap.set("children", childrenArray);
     if (node.children && node.children.length > 0) {
-        for (const child of node.children) {
+        for (let idx = 0; idx < node.children.length; idx++) {
+            const child = node.children[idx];
             const childMap = new Y.Map<unknown>();
             childrenArray.push([childMap]);
             populateWidgetNodeToYMap(child, childMap);
+            childMap.set("_order", idx);
         }
     }
 }
@@ -152,16 +214,23 @@ export function yMapToWidgetNode(map: Y.Map<unknown>): WidgetNode {
             : undefined;
 
     const childArray = map.get("children") as Y.Array<Y.Map<unknown>> | undefined;
-    const children: WidgetNode[] = [];
+    const childEntries: { order: number; arrIdx: number; map: Y.Map<unknown> }[] = [];
     if (childArray && typeof childArray.forEach === "function") {
+        let arrIdx = 0;
         childArray.forEach((childMap) => {
             if (childMap instanceof Y.Map) {
-                children.push(yMapToWidgetNode(childMap));
+                const rawOrder = childMap.get("_order");
+                const order = typeof rawOrder === "number" ? rawOrder : arrIdx;
+                childEntries.push({ order, arrIdx, map: childMap });
             }
+            arrIdx++;
         });
     }
+    childEntries.sort((a, b) => (a.order !== b.order ? a.order - b.order : a.arrIdx - b.arrIdx));
+    const children: WidgetNode[] = childEntries.map((entry) => yMapToWidgetNode(entry.map));
 
     return {
+        ...readExtraFields(map),
         id,
         widget_type: widgetType,
         ...(slot ? { slot } : {}),
@@ -178,50 +247,42 @@ export function reconcileChildrenArray(
     incomingChildren: readonly WidgetNode[],
     childArray: Y.Array<Y.Map<unknown>>
 ): void {
-    const existing: { id: string; map: Y.Map<unknown> }[] = [];
-    for (let i = 0; i < childArray.length; i++) {
-        const item = childArray.get(i);
-        if (item instanceof Y.Map) {
-            existing.push({ id: item.get("id") as string, map: item });
-        }
-    }
     const incomingIds = new Set(incomingChildren.map((c) => c.id));
 
-    // 1. Remove deleted items in reverse order to maintain index stability
-    for (let i = existing.length - 1; i >= 0; i--) {
-        if (!incomingIds.has(existing[i].id)) {
+    for (let i = childArray.length - 1; i >= 0; i--) {
+        const item = childArray.get(i);
+        const itemId = item instanceof Y.Map ? (item.get("id") as string | undefined) : undefined;
+        if (!itemId || !incomingIds.has(itemId)) {
             childArray.delete(i, 1);
         }
     }
 
-    // 2. Align childArray to incomingChildren sequence
-    for (let i = 0; i < incomingChildren.length; i++) {
-        const inc = incomingChildren[i];
-        const currentItem = i < childArray.length ? childArray.get(i) : null;
-        const currentId = currentItem instanceof Y.Map ? currentItem.get("id") : null;
+    const existingById = new Map<string, Y.Map<unknown>>();
+    for (let i = 0; i < childArray.length; i++) {
+        const item = childArray.get(i);
+        if (item instanceof Y.Map) {
+            const id = item.get("id");
+            if (typeof id === "string" && !existingById.has(id)) {
+                existingById.set(id, item);
+            }
+        }
+    }
 
-        if (currentId === inc.id) {
-            reconcileWidgetNodeToYMap(inc, currentItem as Y.Map<unknown>);
+    for (let targetOrder = 0; targetOrder < incomingChildren.length; targetOrder++) {
+        const inc = incomingChildren[targetOrder];
+        const existingMap = existingById.get(inc.id);
+        if (existingMap) {
+            if (existingMap.get("_order") !== targetOrder) {
+                existingMap.set("_order", targetOrder);
+            }
+            reconcileWidgetNodeToYMap(inc, existingMap);
         } else {
-            // Check if inc.id exists further down
-            let foundIdx = -1;
-            for (let j = i + 1; j < childArray.length; j++) {
-                const cand = childArray.get(j);
-                if (cand instanceof Y.Map && cand.get("id") === inc.id) {
-                    foundIdx = j;
-                    break;
-                }
-            }
-            if (foundIdx !== -1) {
-                childArray.delete(foundIdx, 1);
-                const newMap = new Y.Map<unknown>();
-                populateWidgetNodeToYMap(inc, newMap);
-                childArray.insert(i, [newMap]);
-            } else {
-                const newMap = new Y.Map<unknown>();
-                populateWidgetNodeToYMap(inc, newMap);
-                childArray.insert(i, [newMap]);
-            }
+            const newMap = new Y.Map<unknown>();
+            const insertPos = Math.min(targetOrder, childArray.length);
+            childArray.insert(insertPos, [newMap]);
+            populateWidgetNodeToYMap(inc, newMap);
+            newMap.set("_order", targetOrder);
+            existingById.set(inc.id, newMap);
         }
     }
 }
@@ -243,6 +304,7 @@ export function reconcileWidgetNodeToYMap(
     } else {
         yMap.delete("slot");
     }
+    syncExtraFields(node, yMap);
 
     let propMap = yMap.get("properties") as Y.Map<unknown> | undefined;
     if (!propMap || !(propMap instanceof Y.Map)) {

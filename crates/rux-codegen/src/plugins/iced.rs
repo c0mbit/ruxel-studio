@@ -132,7 +132,7 @@ impl IcedPlugin {
 
                 let on_press_handler = events
                     .iter()
-                    .find(|ev| ev.widget_id == node.id && ev.event_kind == "on_click");
+                    .find(|ev| ev.widget_id == node.id && (ev.event_kind == "on_click" || ev.event_kind == "on_press"));
 
                 let btn_core = if let Some(target_screen) = nav_target {
                     let screen_ident = make_ident(&to_pascal_case(target_screen));
@@ -250,8 +250,11 @@ impl IcedPlugin {
                 let on_input_handler = events.iter().find(|ev| {
                     ev.widget_id == node.id && (ev.event_kind == "on_change" || ev.event_kind == "on_input")
                 });
+                let on_submit_handler = events.iter().find(|ev| {
+                    ev.widget_id == node.id && ev.event_kind == "on_submit"
+                });
 
-                if let Some(ev) = on_input_handler {
+                let input_base = if let Some(ev) = on_input_handler {
                     let msg_variant = make_ident(&ev.message_variant);
                     quote! {
                         text_input(#placeholder, #val_expr).on_input(UiMessage::#msg_variant)
@@ -260,6 +263,15 @@ impl IcedPlugin {
                     quote! {
                         text_input(#placeholder, #val_expr)
                     }
+                };
+
+                if let Some(ev) = on_submit_handler {
+                    let submit_variant = make_ident(&ev.message_variant);
+                    quote! {
+                        #input_base.on_submit(UiMessage::#submit_variant(#val_expr.to_string()))
+                    }
+                } else {
+                    input_base
                 }
             }
             WidgetType::Checkbox => {
@@ -278,7 +290,10 @@ impl IcedPlugin {
                 };
 
                 let on_toggle_handler = events.iter().find(|ev| {
-                    ev.widget_id == node.id && (ev.event_kind == "on_change" || ev.event_kind == "on_click")
+                    ev.widget_id == node.id
+                        && (ev.event_kind == "on_change"
+                            || ev.event_kind == "on_click"
+                            || ev.event_kind == "on_toggle")
                 });
 
                 if let Some(ev) = on_toggle_handler {
@@ -527,8 +542,20 @@ impl IcedPlugin {
             modifiers.push(quote!(.padding([#p_top, #p_right, #p_bottom, #p_left])));
         }
 
-        quote! {
+        let styled_expr = quote! {
             #base_expr #(#modifiers)*
+        };
+
+        if let Some(hover_ev) = events
+            .iter()
+            .find(|ev| ev.widget_id == node.id && ev.event_kind == "on_hover")
+        {
+            let hover_variant = make_ident(&hover_ev.message_variant);
+            quote! {
+                mouse_area(#styled_expr).on_enter(UiMessage::#hover_variant)
+            }
+        } else {
+            styled_expr
         }
     }
 }
@@ -573,7 +600,7 @@ impl CodeGenerator for IcedPlugin {
 
         let view_tokens = quote! {
             pub fn view<'a>(state: &'a AppState) -> iced::Element<'a, UiMessage> {
-                use iced::widget::{button, checkbox, column, container, pick_list, progress_bar, radio, row, scrollable, slider, text, text_input};
+                use iced::widget::{button, checkbox, column, container, mouse_area, pick_list, progress_bar, radio, row, scrollable, slider, text, text_input};
                 use iced::{theme, Alignment, Length};
 
                 #root_expr.into()
@@ -637,6 +664,9 @@ impl CodeGenerator for IcedPlugin {
 
         let theme_file = crate::view::generate_theme_file(doc, TargetFramework::Iced);
         let mut auxiliary_files = vec![theme_file];
+        if let Some(anim_file) = crate::animations::generate_animations_file(doc, TargetFramework::Iced) {
+            auxiliary_files.push(anim_file);
+        }
         let mut i18n_files = crate::view::generate_localization_files(doc);
         auxiliary_files.append(&mut i18n_files);
 

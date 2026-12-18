@@ -1,12 +1,14 @@
 import * as path from "path";
 import * as vscode from "vscode";
 import type { DaemonClient } from "../daemon/DaemonClient";
+import { ActiveEditorTracker } from "./ActiveEditorTracker";
 import { RuxDocumentManager } from "./RuxDocumentManager";
+import { buildWebviewCsp } from "./WebviewCsp";
 
 export class RuxEditorProvider implements vscode.CustomTextEditorProvider {
     public static readonly viewType = "ruxel.ruxEditor";
 
-    private readonly documentManagers: Map<string, RuxDocumentManager> = new Map();
+    private readonly tracker = new ActiveEditorTracker<RuxDocumentManager>();
 
     constructor(
         private readonly context: vscode.ExtensionContext,
@@ -36,29 +38,85 @@ export class RuxEditorProvider implements vscode.CustomTextEditorProvider {
             ],
         };
 
-        webviewPanel.webview.html = this.getHtmlForWebview(webviewPanel.webview);
+        let previewPorts: number[] | undefined;
+        await this.waitForDaemonConnection(3000);
+        if (this.daemonClient.status === "connected") {
+            try {
+                const status = await this.daemonClient.getWasmPreviewStatus();
+                if (status && typeof status.port === "number" && status.port > 0) {
+                    previewPorts = [status.port];
+                }
+            } catch {
+                previewPorts = undefined;
+            }
+        }
+
+        webviewPanel.webview.html = this.getHtmlForWebview(webviewPanel.webview, previewPorts);
+
+        const allowedPreviewPorts = new Set<number>(previewPorts ?? []);
 
         const manager = new RuxDocumentManager(
             document,
             webviewPanel,
             this.daemonClient,
-            this.diagnosticCollection
+            this.diagnosticCollection,
+            {
+                secrets: this.context.secrets,
+                initialAllowedPreviewPorts: allowedPreviewPorts,
+                refreshWebviewHtmlForPorts: (ports) => {
+                    webviewPanel.webview.html = this.getHtmlForWebview(
+                        webviewPanel.webview,
+                        ports
+                    );
+                },
+            }
         );
 
         const documentKey = document.uri.toString();
-        this.documentManagers.set(documentKey, manager);
+        this.tracker.register(documentKey, manager, webviewPanel.active);
+
+        const viewStateDisposable = webviewPanel.onDidChangeViewState((event) => {
+            this.tracker.setActiveState(manager, event.webviewPanel.active);
+        });
 
         webviewPanel.onDidDispose(() => {
+            viewStateDisposable.dispose();
+            this.tracker.unregister(documentKey, manager);
             manager.dispose();
-            this.documentManagers.delete(documentKey);
         });
     }
 
-    public getManagerForDocument(uri: vscode.Uri): RuxDocumentManager | undefined {
-        return this.documentManagers.get(uri.toString());
+    private waitForDaemonConnection(timeoutMs: number): Promise<void> {
+        if (this.daemonClient.status === "connected") {
+            return Promise.resolve();
+        }
+        return new Promise<void>((resolve) => {
+            const timer = setTimeout(() => {
+                subscription.dispose();
+                resolve();
+            }, timeoutMs);
+            const subscription = this.daemonClient.onDidChangeStatus((status) => {
+                if (status === "connected") {
+                    clearTimeout(timer);
+                    subscription.dispose();
+                    resolve();
+                }
+            });
+        });
     }
 
-    private getHtmlForWebview(webview: vscode.Webview): string {
+    public getActiveManager(): RuxDocumentManager | undefined {
+        return this.tracker.getActive();
+    }
+
+    public getManagerForDocument(uri: vscode.Uri): RuxDocumentManager | undefined {
+        return this.tracker.getByKey(uri.toString());
+    }
+
+    private getHtmlForWebview(
+        webview: vscode.Webview,
+        previewPorts?: readonly number[]
+    ): string {
         const scriptUri = webview.asWebviewUri(
             vscode.Uri.joinPath(this.context.extensionUri, "webview-dist", "assets", "index.js")
         );
@@ -68,13 +126,20 @@ export class RuxEditorProvider implements vscode.CustomTextEditorProvider {
 
         const cspSource = webview.cspSource;
         const nonce = getNonce();
+        const syncServerUrl = vscode.workspace
+            .getConfiguration("ruxel")
+            .get<string>("collaboration.serverUrl", "ws://127.0.0.1:4040");
+        const csp = buildWebviewCsp(cspSource, nonce, {
+            syncServerUrl,
+            previewPorts,
+        });
 
         return `<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src ${cspSource} https: data: blob:; style-src ${cspSource} 'unsafe-inline'; script-src 'nonce-${nonce}' ${cspSource}; font-src ${cspSource} data:; connect-src ${cspSource} ws: wss: http: https:; frame-src ${cspSource} http://127.0.0.1:* http://localhost:*;">
+    <meta http-equiv="Content-Security-Policy" content="${csp}">
     <link rel="stylesheet" href="${styleUri}" />
     <title>Ruxel Studio</title>
 </head>

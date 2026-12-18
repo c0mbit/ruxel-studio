@@ -17,7 +17,7 @@ use crate::plugin::{
 use crate::reverse_parser::PropertyPatch;
 use crate::sanitizer::{make_ident, to_snake_case};
 use crate::state::{generate_app_state_tokens, InferredField, StateType};
-use crate::view::generate_widget_ids_tokens;
+use crate::view::{generate_theme_file, generate_widget_ids_tokens};
 
 fn get_gap(node: &WidgetNode) -> f64 {
     if let Some(ref layout) = node.layout {
@@ -125,6 +125,23 @@ impl SlintPlugin {
 
         self.generate_slint_node(&mut out, &doc.root, events, 1);
 
+        out.push_str("}\n\n");
+
+        let palette = if matches!(doc.theme.active_scheme, rux_ast::theme::ColorScheme::Light) {
+            &doc.theme.color_palettes.light
+        } else {
+            &doc.theme.color_palettes.dark
+        };
+        out.push_str("export global ThemeTokens {\n");
+        out.push_str(&format!("    out property <color> primary: {};\n", palette.primary));
+        out.push_str(&format!("    out property <color> secondary: {};\n", palette.secondary));
+        out.push_str(&format!("    out property <color> background: {};\n", palette.background));
+        out.push_str(&format!("    out property <color> surface: {};\n", palette.surface));
+        out.push_str(&format!("    out property <color> on-background: {};\n", palette.on_background));
+        out.push_str(&format!("    out property <color> outline: {};\n", palette.outline));
+        out.push_str(&format!("    out property <color> tertiary: {};\n", palette.tertiary));
+        out.push_str(&format!("    out property <length> spacing-md: {}px;\n", doc.theme.spacing.md));
+        out.push_str(&format!("    out property <length> radius-md: {}px;\n", doc.theme.border_radii.md));
         out.push_str("}\n");
         out
     }
@@ -177,11 +194,15 @@ impl SlintPlugin {
 
                 let on_click = events
                     .iter()
-                    .find(|ev| ev.widget_id == node.id && ev.event_kind == "on_click");
+                    .find(|ev| ev.widget_id == node.id && (ev.event_kind == "on_click" || ev.event_kind == "on_press"));
 
                 if let Some(ev) = on_click {
                     let cb_name = format!("on_{}", to_snake_case(&ev.handler_name));
                     out.push_str(&format!("{}    clicked => {{ root.{}(); }}\n", indent, cb_name));
+                }
+
+                for anim_block in crate::animations::generate_slint_animate_blocks(node) {
+                    out.push_str(&format!("{}    {}\n", indent, anim_block));
                 }
 
                 out.push_str(&format!("{}}}\n", indent));
@@ -198,6 +219,9 @@ impl SlintPlugin {
                         .as_deref()
                         .unwrap_or(node.id.as_str());
                     out.push_str(&format!("{}    text: \"{}\";\n", indent, txt));
+                }
+                for anim_block in crate::animations::generate_slint_animate_blocks(node) {
+                    out.push_str(&format!("{}    {}\n", indent, anim_block));
                 }
                 out.push_str(&format!("{}}}\n", indent));
             }
@@ -217,6 +241,15 @@ impl SlintPlugin {
                 if let Some(ev) = on_change {
                     let cb_name = format!("on_{}", to_snake_case(&ev.handler_name));
                     out.push_str(&format!("{}    edited(val) => {{ root.{}(val); }}\n", indent, cb_name));
+                }
+
+                let on_submit = events.iter().find(|ev| {
+                    ev.widget_id == node.id && ev.event_kind == "on_submit"
+                });
+
+                if let Some(ev) = on_submit {
+                    let cb_name = format!("on_{}", to_snake_case(&ev.handler_name));
+                    out.push_str(&format!("{}    accepted(val) => {{ root.{}(val); }}\n", indent, cb_name));
                 }
 
                 out.push_str(&format!("{}}}\n", indent));
@@ -315,6 +348,9 @@ impl SlintPlugin {
                 }
                 if let Some(h) = get_height(node) {
                     out.push_str(&format!("{}    height: {}px;\n", indent, h));
+                }
+                for anim_block in crate::animations::generate_slint_animate_blocks(node) {
+                    out.push_str(&format!("{}    {}\n", indent, anim_block));
                 }
                 for child in &node.children {
                     self.generate_slint_node(out, child, events, indent_level + 1);
@@ -525,11 +561,17 @@ impl CodeGenerator for SlintPlugin {
             _ => generate_initial_controller(events),
         };
 
-        let auxiliary_files = vec![GeneratedFile {
-            filename: "ui_generated.slint".to_string(),
-            content: slint_content,
-            file_type: "slint".to_string(),
-        }];
+        let mut auxiliary_files = vec![
+            GeneratedFile {
+                filename: "ui_generated.slint".to_string(),
+                content: slint_content,
+                file_type: "slint".to_string(),
+            },
+            generate_theme_file(doc, TargetFramework::Slint),
+        ];
+        if let Some(anim_file) = crate::animations::generate_animations_file(doc, TargetFramework::Slint) {
+            auxiliary_files.push(anim_file);
+        }
 
         diagnostics.push(CodegenDiagnostic {
             level: "info".to_string(),
@@ -881,6 +923,16 @@ impl<'a> SlintParser<'a> {
 
             if word == "in-out" || word == "in" || word == "out" || word == "property" {
                 while self.pos < self.chars.len() && self.chars[self.pos].1 != ';' {
+                    self.pos += 1;
+                }
+                if self.pos < self.chars.len() {
+                    self.pos += 1;
+                }
+                continue;
+            }
+
+            if word == "animate" {
+                while self.pos < self.chars.len() && self.chars[self.pos].1 != '}' {
                     self.pos += 1;
                 }
                 if self.pos < self.chars.len() {

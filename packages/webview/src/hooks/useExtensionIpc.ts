@@ -12,6 +12,7 @@ import { CRDT_ORIGIN_REMOTE } from "../crdt/crdtBridge";
 import { sharedCrdtBridge } from "../state/crdtStore";
 import { useEditorStore } from "../state/editorStore";
 import { useHistoryStore } from "../state/historyStore";
+import { usePresetStore } from "../state/presetStore";
 import { vscodeApi } from "../vscode";
 
 function cleanPayloadText(rawText: string): string {
@@ -95,12 +96,30 @@ function dispatchIncomingExtensionMessage(event: MessageEvent<ExtensionToWebview
             break;
         case "WASM_PREVIEW_RESULT":
             useEditorStore.getState().setIsCompilingWasm(false);
+            useEditorStore.getState().setWasmBuildMeta({
+                wasmSizeBytes: message.wasmSizeBytes,
+                buildTimeMs: message.buildTimeMs,
+                log: message.log,
+                targetFramework: message.targetFramework,
+                cspRefreshed: message.cspRefreshed,
+            });
             if (message.success && message.previewUrl) {
                 useEditorStore.getState().setWasmPreviewUrl(message.previewUrl);
                 useEditorStore.getState().setWasmError(null);
+                if (message.autoOpenPreview) {
+                    useEditorStore.getState().setIsNativePreview(true);
+                }
             } else if (message.error) {
                 useEditorStore.getState().setWasmError(message.error);
             }
+            break;
+        case "EXPORT_WASM_BUNDLE_RESULT":
+            useEditorStore.getState().setWasmBundleExportResult({
+                success: message.success,
+                outputDir: message.outputDir,
+                files: message.files,
+                error: message.error,
+            });
             break;
         case "IMPORT_ASSET_RESULT":
             if (message.success && message.result) {
@@ -117,6 +136,49 @@ function dispatchIncomingExtensionMessage(event: MessageEvent<ExtensionToWebview
             break;
         case "ASSET_MAP_UPDATE":
             useEditorStore.getState().setResolvedAssets(message.assets);
+            break;
+        case "FETCH_PRESETS_RESULT":
+            usePresetStore.getState().handleFetchPresetsResult(message);
+            break;
+        case "SAVE_PRESET_RESULT":
+            usePresetStore.getState().handleSavePresetResult(message);
+            break;
+        case "DELETE_PRESET_RESULT":
+            usePresetStore.getState().handleDeletePresetResult(message);
+            break;
+        case "JUMP_TO_CODE_RESULT":
+            break;
+        case "BINDING_COMPLETIONS_RESULT":
+            useEditorStore.getState().setBindingCompletions(message.items);
+            break;
+        case "HOT_RELOAD_STATUS":
+            useEditorStore.getState().setHotReloadState(message.payload);
+            break;
+        case "EXPORT_THEME_RESULT":
+            useEditorStore.getState().setLastThemeExportResult({
+                success: message.success,
+                filePath: message.filePath,
+                filename: message.filename,
+                content: message.content,
+                error: message.error,
+            });
+            break;
+        case "AI_UI_GENERATION_RESULT":
+            useEditorStore.getState().setAiGenerationState({
+                isLoading: false,
+                requestId: message.requestId,
+                error: message.success ? null : message.error ?? "AI generation failed",
+                lastResult: message.success
+                    ? {
+                          requestId: message.requestId,
+                          success: true,
+                          mode: message.mode,
+                          targetParentId: message.targetParentId,
+                          document: message.document,
+                          widgetNode: message.widgetNode,
+                      }
+                    : null,
+            });
             break;
         case "CRDT_DELTA_UPDATE": {
             try {
@@ -358,6 +420,121 @@ export function useExtensionIpc() {
         [postMessage]
     );
 
+    const sendJumpToCode = useCallback(
+        (nodeId: string) => {
+            postMessage({
+                type: "JUMP_TO_CODE",
+                nodeId,
+            });
+        },
+        [postMessage]
+    );
+
+    const requestBindingCompletions = useCallback(
+        (prefix: string) => {
+            const requestId = `bind_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+            postMessage({
+                type: "REQUEST_BINDING_COMPLETIONS",
+                requestId,
+                prefix,
+            });
+        },
+        [postMessage]
+    );
+
+    const sendToggleHotReload = useCallback(
+        (enabled: boolean, mode: "check" | "run" = "check") => {
+            postMessage({
+                type: "TOGGLE_HOT_RELOAD",
+                enabled,
+                mode,
+            });
+        },
+        [postMessage]
+    );
+
+    const sendExportTheme = useCallback(
+        (rawText: string, outputDir?: string, targetFramework?: TargetFramework) => {
+            useEditorStore.getState().setLastThemeExportResult(null);
+            postMessage({
+                type: "EXPORT_THEME_TO_DISK",
+                rawText: cleanPayloadText(rawText),
+                outputDir,
+                targetFramework,
+            });
+        },
+        [postMessage]
+    );
+
+    const sendGenerateUiFromPrompt = useCallback(
+        (
+            prompt: string,
+            mode: "replace" | "insert",
+            targetParentId?: string,
+            targetFramework?: TargetFramework
+        ) => {
+            const requestId = `ai_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+            useEditorStore.getState().setAiGenerationState({
+                isLoading: true,
+                requestId,
+                error: null,
+                lastResult: null,
+            });
+            postMessage({
+                type: "GENERATE_UI_FROM_PROMPT",
+                requestId,
+                prompt,
+                mode,
+                targetParentId,
+                targetFramework,
+            });
+        },
+        [postMessage]
+    );
+
+    const sendCancelAiGeneration = useCallback(
+        (requestId: string) => {
+            useEditorStore.getState().setAiGenerationState({
+                isLoading: false,
+                requestId: null,
+                error: null,
+                lastResult: null,
+            });
+            postMessage({
+                type: "CANCEL_AI_UI_GENERATION",
+                requestId,
+            });
+        },
+        [postMessage]
+    );
+
+    const sendOpenAiKeySettings = useCallback(() => {
+        postMessage({ type: "OPEN_AI_KEY_SETTINGS" });
+    }, [postMessage]);
+
+    const sendOpenWasmPreviewExternal = useCallback(
+        (previewUrl: string, mode: "external" | "simple_browser" = "external") => {
+            postMessage({
+                type: "OPEN_WASM_PREVIEW_EXTERNAL",
+                previewUrl,
+                mode,
+            });
+        },
+        [postMessage]
+    );
+
+    const sendExportWasmWebBundle = useCallback(
+        (outputDir?: string, targetFramework?: TargetFramework) => {
+            useEditorStore.getState().setWasmBundleExportResult(null);
+            postMessage({
+                type: "EXPORT_WASM_WEB_BUNDLE",
+                outputDir,
+                targetFramework,
+            });
+        },
+        [postMessage]
+    );
+
     return {
         sendDocumentChange,
         sendCrdtDelta,
@@ -374,5 +551,14 @@ export function useExtensionIpc() {
         sendGetWasmStatus,
         sendImportAsset,
         requestFrameworkSyncStatus,
+        sendJumpToCode,
+        requestBindingCompletions,
+        sendToggleHotReload,
+        sendExportTheme,
+        sendGenerateUiFromPrompt,
+        sendCancelAiGeneration,
+        sendOpenAiKeySettings,
+        sendOpenWasmPreviewExternal,
+        sendExportWasmWebBundle,
     };
 }

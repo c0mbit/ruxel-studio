@@ -1,3 +1,4 @@
+pub mod animations;
 pub mod ast_cache;
 pub mod controller_merge;
 pub mod error;
@@ -14,6 +15,7 @@ pub mod sanitizer;
 pub mod state;
 pub mod view;
 
+pub use animations::{generate_animations_file, has_animations};
 pub use ast_cache::{AstCache, AstCacheStats};
 pub use controller_merge::{generate_initial_controller, merge_controller};
 pub use error::CodegenError;
@@ -34,4 +36,4 @@ pub use reverse_parser::{
 };
 pub use router::RouterGenerator;
 pub use state::{InferredField, StateInferenceEngine, StateType};
-pub use view::generate_localization_files;
+pub use view::{generate_localization_files, generate_theme_file};

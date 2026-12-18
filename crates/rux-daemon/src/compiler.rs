@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex, RwLock};
 use std::thread;
 use std::time::Instant;
 
+use base64::prelude::*;
 use rux_ast::document::RuxDocument;
 use serde::{Deserialize, Serialize};
 
@@ -28,10 +29,19 @@ pub struct WasmPreviewStatus {
     pub last_build_time_ms: u64,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WasmBundleFiles {
+    pub html: String,
+    pub js: String,
+    pub wasm_base64: String,
+    pub framework: String,
+}
+
 struct HttpServerState {
     html_content: String,
     js_content: String,
     wasm_bytes: Vec<u8>,
+    last_framework: String,
 }
 
 pub struct WasmCompiler {
@@ -43,7 +53,15 @@ pub struct WasmCompiler {
 
 impl WasmCompiler {
     pub fn new() -> Result<Self, std::io::Error> {
-        let listener = TcpListener::bind("127.0.0.1:0")?;
+        Self::new_with_port(None)
+    }
+
+    pub fn new_with_port(preferred_port: Option<u16>) -> Result<Self, std::io::Error> {
+        let listener = match preferred_port {
+            Some(p) if p > 0 => TcpListener::bind(("127.0.0.1", p))
+                .or_else(|_| TcpListener::bind("127.0.0.1:0"))?,
+            _ => TcpListener::bind("127.0.0.1:0")?,
+        };
         let port = listener.local_addr()?.port();
 
         let temp_dir = std::env::temp_dir().join("rux-wasm-cache");
@@ -55,6 +73,7 @@ impl WasmCompiler {
             html_content: Self::generate_default_html(800, 600, "Ruxel App"),
             js_content: Self::generate_default_js(),
             wasm_bytes: Self::generate_fallback_wasm(),
+            last_framework: "egui".to_string(),
         }));
 
         let state_clone = Arc::clone(&initial_state);
@@ -176,6 +195,7 @@ impl WasmCompiler {
             state.html_content = Self::generate_default_html(width, height, title);
             state.js_content = Self::generate_enhanced_js(doc);
             state.wasm_bytes = wasm_binary.clone();
+            state.last_framework = fw.to_string();
         }
 
         let build_time_ms = start_time.elapsed().as_millis() as u64;
@@ -240,7 +260,7 @@ impl WasmCompiler {
                     stream.write_all(bytes)?;
                 }
             }
-            "/preview/app.wasm" => {
+            "/preview/app.wasm" | "/app.wasm" => {
                 let wasm = {
                     let guard = state.read().unwrap();
                     guard.wasm_bytes.clone()
@@ -254,7 +274,7 @@ impl WasmCompiler {
                     stream.write_all(&wasm)?;
                 }
             }
-            "/preview/wasm_runner.js" => {
+            "/preview/wasm_runner.js" | "/wasm_runner.js" => {
                 let js = {
                     let guard = state.read().unwrap();
                     guard.js_content.clone()
@@ -289,6 +309,23 @@ impl WasmCompiler {
 
         stream.flush()?;
         Ok(())
+    }
+
+    pub fn get_bundle_files(&self) -> WasmBundleFiles {
+        let guard = self.server_state.read().unwrap();
+        let html = guard
+            .html_content
+            .replace("/preview/wasm_runner.js", "./wasm_runner.js");
+        let js = guard
+            .js_content
+            .replace("/preview/app.wasm", "./app.wasm");
+        let wasm_base64 = BASE64_STANDARD.encode(&guard.wasm_bytes);
+        WasmBundleFiles {
+            html,
+            js,
+            wasm_base64,
+            framework: guard.last_framework.clone(),
+        }
     }
 
     fn generate_wasm_cargo_toml(framework: &str) -> String {
@@ -576,5 +613,54 @@ impl RuxWasmApp {{
 "###,
             doc_json
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::TcpStream;
+
+    #[test]
+    fn test_wasm_compiler_reuses_single_bound_port_and_serves_assets() {
+        let compiler = WasmCompiler::new().expect("WasmCompiler must bind localhost port");
+        let initial_port = compiler.port();
+        assert!(initial_port > 0);
+        assert_eq!(
+            compiler.preview_url(),
+            format!("http://127.0.0.1:{}/preview", initial_port)
+        );
+
+        let mut doc = RuxDocument::default();
+        doc.window.title = "StablePortApp".to_string();
+
+        let first = compiler.compile(&doc, Some("egui"));
+        assert!(first.success);
+        assert_eq!(compiler.port(), initial_port);
+        assert_eq!(first.preview_url, format!("http://127.0.0.1:{}/preview", initial_port));
+
+        doc.window.title = "UpdatedPortApp".to_string();
+        let second = compiler.compile(&doc, Some("dioxus"));
+        assert!(second.success);
+        assert_eq!(compiler.port(), initial_port);
+        assert_eq!(second.preview_url, first.preview_url);
+
+        let mut stream = TcpStream::connect(("127.0.0.1", initial_port)).expect("HTTP server reachable");
+        stream
+            .write_all(b"GET /status HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+            .unwrap();
+        let mut resp = String::new();
+        let _ = stream.read_to_string(&mut resp);
+        assert!(resp.contains("200 OK"));
+        assert!(resp.contains("rux-wasm-daemon"));
+
+        let bundle = compiler.get_bundle_files();
+        assert_eq!(bundle.framework, "dioxus");
+        assert!(bundle.html.contains("./wasm_runner.js"));
+        assert!(!bundle.html.contains("/preview/wasm_runner.js"));
+        assert!(bundle.js.contains("./app.wasm"));
+        assert!(bundle.js.contains("UpdatedPortApp"));
+        let decoded = BASE64_STANDARD.decode(&bundle.wasm_base64).expect("Valid base64 wasm");
+        assert!(decoded.starts_with(&[0x00, 0x61, 0x73, 0x6d]));
     }
 }

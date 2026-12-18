@@ -452,53 +452,78 @@ impl EguiPlugin {
 
                 let on_press_handler = events
                     .iter()
-                    .find(|ev| ev.widget_id == node.id && ev.event_kind == "on_click");
+                    .find(|ev| ev.widget_id == node.id && (ev.event_kind == "on_click" || ev.event_kind == "on_press"));
+                let on_hover_handler = events
+                    .iter()
+                    .find(|ev| ev.widget_id == node.id && ev.event_kind == "on_hover");
+                let on_focus_handler = events
+                    .iter()
+                    .find(|ev| ev.widget_id == node.id && ev.event_kind == "on_focus");
 
-                
-
-                if let Some(target_screen) = nav_target {
-                    let screen_ident = make_ident(&to_pascal_case(target_screen));
-                    if let Some(aria) = &node.properties.aria_label {
-                        quote! {
-                            let btn_res = ui.button(#btn_text_expr);
-                            btn_res.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, #aria));
-                            if btn_res.clicked() {
-                                handler.dispatch(state, UiMessage::Navigate(AppScreen::#screen_ident));
-                            }
+                let extra_hover = if let Some(ev) = on_hover_handler {
+                    let msg_variant = make_ident(&ev.message_variant);
+                    quote! {
+                        if btn_res.hovered() {
+                            handler.dispatch(state, UiMessage::#msg_variant);
                         }
-                    } else {
-                        quote! {
-                            if ui.button(#btn_text_expr).clicked() {
-                                handler.dispatch(state, UiMessage::Navigate(AppScreen::#screen_ident));
-                            }
+                    }
+                } else {
+                    quote! {}
+                };
+
+                let extra_focus = if let Some(ev) = on_focus_handler {
+                    let msg_variant = make_ident(&ev.message_variant);
+                    quote! {
+                        if btn_res.gained_focus() {
+                            handler.dispatch(state, UiMessage::#msg_variant);
+                        }
+                    }
+                } else {
+                    quote! {}
+                };
+
+                let click_stmt = if let Some(target_screen) = nav_target {
+                    let screen_ident = make_ident(&to_pascal_case(target_screen));
+                    quote! {
+                        if btn_res.clicked() {
+                            handler.dispatch(state, UiMessage::Navigate(AppScreen::#screen_ident));
                         }
                     }
                 } else if let Some(ev) = on_press_handler {
                     let msg_variant = make_ident(&ev.message_variant);
-                    if let Some(aria) = &node.properties.aria_label {
-                        quote! {
-                            let btn_res = ui.button(#btn_text_expr);
-                            btn_res.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, #aria));
-                            if btn_res.clicked() {
-                                handler.dispatch(state, UiMessage::#msg_variant);
-                            }
-                        }
-                    } else {
-                        quote! {
-                            if ui.button(#btn_text_expr).clicked() {
-                                handler.dispatch(state, UiMessage::#msg_variant);
-                            }
+                    quote! {
+                        if btn_res.clicked() {
+                            handler.dispatch(state, UiMessage::#msg_variant);
                         }
                     }
                 } else {
-                    if let Some(aria) = &node.properties.aria_label {
-                        quote! {
-                            ui.button(#btn_text_expr).widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, #aria));
-                        }
-                    } else {
-                        quote! {
-                            let _ = ui.button(#btn_text_expr);
-                        }
+                    quote! {}
+                };
+
+                let aria_stmt = if let Some(aria) = &node.properties.aria_label {
+                    quote! {
+                        btn_res.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, #aria));
+                    }
+                } else {
+                    quote! {}
+                };
+
+                if nav_target.is_some()
+                    || on_press_handler.is_some()
+                    || on_hover_handler.is_some()
+                    || on_focus_handler.is_some()
+                    || node.properties.aria_label.is_some()
+                {
+                    quote! {
+                        let btn_res = ui.button(#btn_text_expr);
+                        #aria_stmt
+                        #click_stmt
+                        #extra_hover
+                        #extra_focus
+                    }
+                } else {
+                    quote! {
+                        let _ = ui.button(#btn_text_expr);
                     }
                 }
             }
@@ -560,13 +585,52 @@ impl EguiPlugin {
                 let on_input_handler = events.iter().find(|ev| {
                     ev.widget_id == node.id && (ev.event_kind == "on_change" || ev.event_kind == "on_input")
                 });
+                let on_submit_handler = events.iter().find(|ev| {
+                    ev.widget_id == node.id && ev.event_kind == "on_submit"
+                });
+                let on_focus_handler = events.iter().find(|ev| {
+                    ev.widget_id == node.id && ev.event_kind == "on_focus"
+                });
 
-                if let Some(ev) = on_input_handler {
+                let change_stmt = if let Some(ev) = on_input_handler {
                     let msg_variant = make_ident(&ev.message_variant);
                     quote! {
-                        if ui.text_edit_singleline(&mut state.#field_ident).changed() {
+                        if input_res.changed() {
                             handler.dispatch(state, UiMessage::#msg_variant(state.#field_ident.clone()));
                         }
+                    }
+                } else {
+                    quote! {}
+                };
+
+                let submit_stmt = if let Some(ev) = on_submit_handler {
+                    let msg_variant = make_ident(&ev.message_variant);
+                    quote! {
+                        if input_res.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                            handler.dispatch(state, UiMessage::#msg_variant(state.#field_ident.clone()));
+                        }
+                    }
+                } else {
+                    quote! {}
+                };
+
+                let focus_stmt = if let Some(ev) = on_focus_handler {
+                    let msg_variant = make_ident(&ev.message_variant);
+                    quote! {
+                        if input_res.gained_focus() {
+                            handler.dispatch(state, UiMessage::#msg_variant);
+                        }
+                    }
+                } else {
+                    quote! {}
+                };
+
+                if on_input_handler.is_some() || on_submit_handler.is_some() || on_focus_handler.is_some() {
+                    quote! {
+                        let input_res = ui.text_edit_singleline(&mut state.#field_ident);
+                        #change_stmt
+                        #submit_stmt
+                        #focus_stmt
                     }
                 } else {
                     quote! {
@@ -964,6 +1028,9 @@ impl CodeGenerator for EguiPlugin {
 
         let theme_file = crate::view::generate_theme_file(doc, TargetFramework::Egui);
         let mut auxiliary_files = vec![theme_file];
+        if let Some(anim_file) = crate::animations::generate_animations_file(doc, TargetFramework::Egui) {
+            auxiliary_files.push(anim_file);
+        }
         let mut i18n_files = crate::view::generate_localization_files(doc);
         auxiliary_files.append(&mut i18n_files);
 

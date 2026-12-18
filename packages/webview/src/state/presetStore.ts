@@ -1,17 +1,39 @@
 import { create } from "zustand";
-import type { TeamPreset, CreateTeamPresetRequest } from "@ruxel/shared-types";
-import { useCrdtStore } from "./crdtStore";
+import type {
+    TeamPreset,
+    CreateTeamPresetRequest,
+    WebviewToExtensionMessage,
+} from "@ruxel/shared-types";
+import { useCrdtStore } from "./crdtStore.ts";
+import { vscodeApi } from "../vscode.ts";
 
-function getHttpApiUrl(): string {
-    try {
-        const wsUrl = useCrdtStore.getState().serverUrl || "ws://127.0.0.1:4040/ws";
-        const parsed = new URL(wsUrl);
-        const protocol = parsed.protocol === "wss:" ? "https:" : "http:";
-        return `${protocol}//${parsed.host}/api/presets`;
-    } catch {
-        return "http://127.0.0.1:4040/api/presets";
-    }
+const PRESET_IPC_TIMEOUT_MS = 10000;
+
+let presetIpcTransport: (message: WebviewToExtensionMessage) => void = (message) => {
+    vscodeApi.postMessage(message);
+};
+
+export function setPresetIpcTransport(
+    transport: ((message: WebviewToExtensionMessage) => void) | null
+): void {
+    presetIpcTransport = transport ?? ((message) => vscodeApi.postMessage(message));
 }
+
+let requestCounter = 0;
+
+function nextRequestId(prefix: string): string {
+    requestCounter += 1;
+    return `${prefix}_${Date.now()}_${requestCounter}`;
+}
+
+interface PendingRequest<T> {
+    readonly resolve: (value: T) => void;
+    readonly timer: ReturnType<typeof setTimeout>;
+}
+
+const pendingFetchRequests = new Map<string, PendingRequest<void>>();
+const pendingSaveRequests = new Map<string, PendingRequest<TeamPreset | null>>();
+const pendingDeleteRequests = new Map<string, PendingRequest<boolean>>();
 
 export interface PresetState {
     readonly presets: readonly TeamPreset[];
@@ -23,6 +45,24 @@ export interface PresetState {
     readonly fetchPresets: () => Promise<void>;
     readonly savePreset: (request: CreateTeamPresetRequest) => Promise<TeamPreset | null>;
     readonly deletePreset: (id: string) => Promise<boolean>;
+    readonly handleFetchPresetsResult: (payload: {
+        readonly requestId?: string;
+        readonly success: boolean;
+        readonly presets?: readonly TeamPreset[];
+        readonly error?: string;
+    }) => void;
+    readonly handleSavePresetResult: (payload: {
+        readonly requestId?: string;
+        readonly success: boolean;
+        readonly preset?: TeamPreset;
+        readonly error?: string;
+    }) => void;
+    readonly handleDeletePresetResult: (payload: {
+        readonly requestId?: string;
+        readonly success: boolean;
+        readonly presetId: string;
+        readonly error?: string;
+    }) => void;
 }
 
 export const usePresetStore = create<PresetState>((set) => ({
@@ -34,65 +74,136 @@ export const usePresetStore = create<PresetState>((set) => ({
     setIsSavePresetModalOpen: (isSavePresetModalOpen) =>
         set({ isSavePresetModalOpen }),
 
-    fetchPresets: async () => {
+    fetchPresets: () => {
+        const requestId = nextRequestId("fetch_presets");
+        const serverUrl = useCrdtStore.getState().serverUrl;
         set({ isLoading: true, error: null });
-        try {
-            const resp = await fetch(getHttpApiUrl());
-            if (!resp.ok) {
-                throw new Error(`Failed to fetch presets: ${resp.status}`);
-            }
-            const data: TeamPreset[] = await resp.json();
-            set({ presets: data, isLoading: false });
-        } catch (err) {
+
+        return new Promise<void>((resolve) => {
+            const timer = setTimeout(() => {
+                if (pendingFetchRequests.delete(requestId)) {
+                    set({ error: "Preset request timed out", isLoading: false });
+                    resolve();
+                }
+            }, PRESET_IPC_TIMEOUT_MS);
+
+            pendingFetchRequests.set(requestId, { resolve, timer });
+            presetIpcTransport({
+                type: "FETCH_PRESETS",
+                requestId,
+                serverUrl,
+            });
+        });
+    },
+
+    savePreset: (request: CreateTeamPresetRequest) => {
+        const requestId = nextRequestId("save_preset");
+        const serverUrl = useCrdtStore.getState().serverUrl;
+        set({ isLoading: true, error: null });
+
+        return new Promise<TeamPreset | null>((resolve) => {
+            const timer = setTimeout(() => {
+                if (pendingSaveRequests.delete(requestId)) {
+                    set({ error: "Save preset request timed out", isLoading: false });
+                    resolve(null);
+                }
+            }, PRESET_IPC_TIMEOUT_MS);
+
+            pendingSaveRequests.set(requestId, { resolve, timer });
+            presetIpcTransport({
+                type: "SAVE_PRESET",
+                requestId,
+                serverUrl,
+                preset: request,
+            });
+        });
+    },
+
+    deletePreset: (id: string) => {
+        const requestId = nextRequestId("delete_preset");
+        const serverUrl = useCrdtStore.getState().serverUrl;
+
+        return new Promise<boolean>((resolve) => {
+            const timer = setTimeout(() => {
+                if (pendingDeleteRequests.delete(requestId)) {
+                    resolve(false);
+                }
+            }, PRESET_IPC_TIMEOUT_MS);
+
+            pendingDeleteRequests.set(requestId, { resolve, timer });
+            presetIpcTransport({
+                type: "DELETE_PRESET",
+                requestId,
+                serverUrl,
+                presetId: id,
+            });
+        });
+    },
+
+    handleFetchPresetsResult: (payload) => {
+        if (payload.success) {
             set({
-                error: err instanceof Error ? err.message : "Failed to load presets",
+                presets: payload.presets ?? [],
+                isLoading: false,
+                error: null,
+            });
+        } else {
+            set({
+                error: payload.error ?? "Failed to load presets",
                 isLoading: false,
             });
         }
+
+        if (payload.requestId) {
+            const pending = pendingFetchRequests.get(payload.requestId);
+            if (pending) {
+                clearTimeout(pending.timer);
+                pendingFetchRequests.delete(payload.requestId);
+                pending.resolve();
+            }
+        }
     },
 
-    savePreset: async (request: CreateTeamPresetRequest) => {
-        set({ isLoading: true, error: null });
-        try {
-            const resp = await fetch(getHttpApiUrl(), {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(request),
-            });
-            if (!resp.ok) {
-                throw new Error(`Failed to save preset: ${resp.status}`);
-            }
-            const created: TeamPreset = await resp.json();
+    handleSavePresetResult: (payload) => {
+        if (payload.success && payload.preset) {
+            const created = payload.preset;
             set((state) => ({
                 presets: [created, ...state.presets],
                 isLoading: false,
                 isSavePresetModalOpen: false,
+                error: null,
             }));
-            return created;
-        } catch (err) {
+        } else {
             set({
-                error: err instanceof Error ? err.message : "Failed to save preset",
+                error: payload.error ?? "Failed to save preset",
                 isLoading: false,
             });
-            return null;
+        }
+
+        if (payload.requestId) {
+            const pending = pendingSaveRequests.get(payload.requestId);
+            if (pending) {
+                clearTimeout(pending.timer);
+                pendingSaveRequests.delete(payload.requestId);
+                pending.resolve(payload.success && payload.preset ? payload.preset : null);
+            }
         }
     },
 
-    deletePreset: async (id: string) => {
-        try {
-            const resp = await fetch(`${getHttpApiUrl()}/${id}`, {
-                method: "DELETE",
-            });
-            if (!resp.ok) {
-                return false;
-            }
+    handleDeletePresetResult: (payload) => {
+        if (payload.success) {
             set((state) => ({
-                presets: state.presets.filter((p) => p.id !== id),
+                presets: state.presets.filter((p) => p.id !== payload.presetId),
             }));
-            return true;
-        } catch {
-            return false;
+        }
+
+        if (payload.requestId) {
+            const pending = pendingDeleteRequests.get(payload.requestId);
+            if (pending) {
+                clearTimeout(pending.timer);
+                pendingDeleteRequests.delete(payload.requestId);
+                pending.resolve(payload.success);
+            }
         }
     },
 }));
-

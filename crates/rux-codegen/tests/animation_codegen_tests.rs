@@ -49,6 +49,8 @@ fn test_egui_animation_state_tracking() {
             spring_damping: None,
             iterations: Some(1),
             auto_reverse: None,
+            keyframes: None,
+            loop_mode: None,
         },
         AnimationDefinition {
             id: "spring_scale".to_string(),
@@ -63,6 +65,8 @@ fn test_egui_animation_state_tracking() {
             spring_damping: Some(14.0),
             iterations: None,
             auto_reverse: Some(true),
+            keyframes: None,
+            loop_mode: None,
         },
     ];
 
@@ -138,6 +142,8 @@ fn test_animation_ast_roundtrip() {
         spring_damping: Some(18.0),
         iterations: Some(1),
         auto_reverse: Some(false),
+        keyframes: None,
+        loop_mode: None,
     };
 
     let serialized = serde_json::to_string(&anim).unwrap();

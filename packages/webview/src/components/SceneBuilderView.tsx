@@ -9,6 +9,7 @@ import { ComponentPalette } from "../panels/ComponentPalette";
 import { HierarchyTree } from "../panels/HierarchyTree";
 import { InspectorPanel } from "../panels/InspectorPanel";
 import { AnimationTimeline } from "../panels/AnimationTimeline";
+import { InteractionNodeEditor } from "../panels/InteractionNodeEditor";
 
 interface SceneBuilderViewProps {
     readonly onSelectNode?: (nodeId: string) => void;
@@ -34,6 +35,9 @@ export const SceneBuilderView: FC<SceneBuilderViewProps> = ({
     const setViewMode = useEditorStore((state) => state.setViewMode);
     const setRawText = useEditorStore((state) => state.setRawText);
     const setSelectedNodeId = useEditorStore((state) => state.setSelectedNodeId);
+    const workspaceTab = useEditorStore((state) => state.workspaceTab);
+    const setWorkspaceTab = useEditorStore((state) => state.setWorkspaceTab);
+    const setIsAiPromptOpen = useEditorStore((state) => state.setIsAiPromptOpen);
 
     const [leftWidth, setLeftWidth] = useState(DEFAULT_LEFT_WIDTH);
     const [rightWidth, setRightWidth] = useState(DEFAULT_RIGHT_WIDTH);
@@ -214,11 +218,57 @@ export const SceneBuilderView: FC<SceneBuilderViewProps> = ({
             </div>
 
             <main className="flex-1 flex flex-col h-full overflow-hidden relative min-w-0">
-                <div className="flex-1 relative overflow-hidden">
-                    <ViewportContainer
-                        document={document}
-                        onDocumentChange={onDocumentChange}
-                    />
+                <div className="h-8 px-3 bg-zinc-900/95 border-b border-zinc-800 flex items-center justify-between shrink-0 text-xs z-20">
+                    <div className="inline-flex items-center bg-zinc-950 p-0.5 rounded-md border border-zinc-800">
+                        <button
+                            type="button"
+                            onClick={() => setWorkspaceTab("canvas")}
+                            className={`px-3 py-0.5 rounded text-[11px] font-medium transition-colors ${
+                                workspaceTab === "canvas"
+                                    ? "bg-blue-600 text-white shadow-sm"
+                                    : "text-zinc-400 hover:text-zinc-200"
+                            }`}
+                        >
+                            Canvas
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setWorkspaceTab("interactions")}
+                            className={`px-3 py-0.5 rounded text-[11px] font-medium transition-colors ${
+                                workspaceTab === "interactions"
+                                    ? "bg-blue-600 text-white shadow-sm"
+                                    : "text-zinc-400 hover:text-zinc-200"
+                            }`}
+                        >
+                            Interactions
+                        </button>
+                    </div>
+                    <div className="flex items-center gap-3">
+                        <button
+                            type="button"
+                            onClick={() => setIsAiPromptOpen(true)}
+                            className="px-2.5 py-0.5 rounded bg-blue-600/20 hover:bg-blue-600/35 border border-blue-500/40 text-blue-300 text-[11px] font-medium flex items-center gap-1"
+                            title="Generate UI with AI Prompt-to-Canvas"
+                        >
+                            <span>✨</span>
+                            <span>AI UI</span>
+                        </button>
+                        <span className="text-[10px] font-mono text-zinc-500">
+                            {workspaceTab === "canvas"
+                                ? "Visual Layout & Live Preview"
+                                : "Visual Event Wiring -> Rust Mutators"}
+                        </span>
+                    </div>
+                </div>
+                <div className="flex-1 relative overflow-hidden flex flex-col">
+                    {workspaceTab === "interactions" ? (
+                        <InteractionNodeEditor onDocumentChange={onDocumentChange} />
+                    ) : (
+                        <ViewportContainer
+                            document={document}
+                            onDocumentChange={onDocumentChange}
+                        />
+                    )}
                 </div>
                 <AnimationTimeline onDocumentChange={onDocumentChange} />
             </main>

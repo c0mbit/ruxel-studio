@@ -3,6 +3,7 @@ import * as path from "path";
 import * as vscode from "vscode";
 import {
     type AstPatchedFromCodePayload,
+    type CreateTeamPresetRequest,
     type DaemonStatus,
     type DaemonValidationResult,
     type ExtensionToWebviewMessage,
@@ -10,6 +11,7 @@ import {
     type RuxDocument,
     type TargetFramework,
     type TargetLanguage,
+    type TeamPreset,
     type WebviewToExtensionMessage,
     createDefaultStarterDocument,
     parseRuxDocument,
@@ -17,11 +19,36 @@ import {
 } from "@ruxel/shared-types";
 import type { DaemonClient } from "../daemon/DaemonClient";
 import { SmartDebounceController } from "./DebounceQueue";
+import { AsyncEditQueue } from "./EditQueue";
 import {
     isPathContainedInRoots,
     resolveAssetPath,
     resolveAstAssets,
 } from "./AssetResolver";
+import {
+    extractNodeHandlerNames,
+    findNodeLineInRustCode,
+    findNodeLineInRuxText,
+} from "./CodeJumpResolver";
+import { resolveWorkspaceBindingCompletions } from "./BindingCompletionService";
+import { HotReloadService } from "./HotReloadService";
+import { writeThemeFileValidated } from "./ThemeExporter";
+import {
+    type AiProvider,
+    AiUiGeneratorService,
+} from "./AiUiGeneratorService";
+import {
+    checkWasmCompileTrust,
+    exportWasmWebBundleValidated,
+    isLocalPreviewUrlSafe,
+    shouldRefreshWebviewCspForUrl,
+} from "./WasmPreviewCoordinator";
+
+export interface RuxDocumentManagerOptions {
+    readonly secrets?: vscode.SecretStorage;
+    readonly initialAllowedPreviewPorts?: ReadonlySet<number>;
+    readonly refreshWebviewHtmlForPorts?: (ports: readonly number[]) => void;
+}
 
 export class RuxDocumentManager implements vscode.Disposable {
     private isDisposed: boolean = false;
@@ -29,15 +56,61 @@ export class RuxDocumentManager implements vscode.Disposable {
     private revision: number = 0;
     private validationDebounceTimer: NodeJS.Timeout | null = null;
     private readonly documentDebouncer = new SmartDebounceController<string>(300);
+    private readonly editQueue = new AsyncEditQueue();
+    private readonly hotReloadService: HotReloadService;
+    private readonly aiGeneratorService: AiUiGeneratorService;
+    private readonly allowedPreviewPorts: Set<number>;
+    private readonly refreshWebviewHtmlForPorts?: (ports: readonly number[]) => void;
+    private pendingWasmPreviewResult: Extract<
+        ExtensionToWebviewMessage,
+        { type: "WASM_PREVIEW_RESULT" }
+    > | null = null;
     private readonly disposables: vscode.Disposable[] = [];
 
     constructor(
         private readonly document: vscode.TextDocument,
         private readonly webviewPanel: vscode.WebviewPanel,
         private readonly daemonClient: DaemonClient,
-        private readonly diagnosticCollection: vscode.DiagnosticCollection
+        private readonly diagnosticCollection: vscode.DiagnosticCollection,
+        options?: RuxDocumentManagerOptions
     ) {
+        this.allowedPreviewPorts = new Set(options?.initialAllowedPreviewPorts ?? []);
+        this.refreshWebviewHtmlForPorts = options?.refreshWebviewHtmlForPorts;
+        this.hotReloadService = new HotReloadService((payload) => {
+            this.postMessage({
+                type: "HOT_RELOAD_STATUS",
+                payload,
+            });
+        });
+        this.aiGeneratorService = new AiUiGeneratorService({
+            getConfig: () => {
+                const cfg = vscode.workspace.getConfiguration("ruxel");
+                return {
+                    provider: cfg.get<AiProvider>("ai.provider", "local"),
+                    endpoint: cfg.get<string>(
+                        "ai.endpoint",
+                        "http://127.0.0.1:11434/v1/chat/completions"
+                    ),
+                    model: cfg.get<string>("ai.model", "llama3.2"),
+                };
+            },
+            secrets: options?.secrets ?? {
+                get: async () => undefined,
+            },
+        });
         this.setupListeners();
+    }
+
+    public getDocumentText(): string {
+        return this.document.getText();
+    }
+
+    public getDocumentUri(): vscode.Uri {
+        return this.document.uri;
+    }
+
+    public enqueueDocumentEdit<T>(task: () => Promise<T>): Promise<T> {
+        return this.editQueue.enqueue(task);
     }
 
     private setupListeners(): void {
@@ -163,6 +236,403 @@ export class RuxDocumentManager implements vscode.Disposable {
             case "EXECUTE_COMMAND":
                 void this.executeCommand(message.command);
                 break;
+            case "FETCH_PRESETS":
+                void this.handleFetchPresets(message.requestId, message.serverUrl);
+                break;
+            case "SAVE_PRESET":
+                void this.handleSavePreset(message.preset, message.requestId, message.serverUrl);
+                break;
+            case "DELETE_PRESET":
+                void this.handleDeletePreset(message.presetId, message.requestId, message.serverUrl);
+                break;
+            case "JUMP_TO_CODE":
+                void this.jumpToCode(message.nodeId);
+                break;
+            case "REQUEST_BINDING_COMPLETIONS":
+                void this.handleRequestBindingCompletions(
+                    message.requestId,
+                    message.prefix
+                );
+                break;
+            case "TOGGLE_HOT_RELOAD":
+                this.hotReloadService.toggle(
+                    message.enabled,
+                    path.dirname(this.document.uri.fsPath),
+                    message.mode ?? "check"
+                );
+                break;
+            case "EXPORT_THEME_TO_DISK":
+                void this.exportThemeToDisk(
+                    message.rawText,
+                    message.outputDir,
+                    message.targetFramework
+                );
+                break;
+            case "GENERATE_UI_FROM_PROMPT":
+                void this.handleGenerateUiFromPrompt(message);
+                break;
+            case "CANCEL_AI_UI_GENERATION":
+                this.aiGeneratorService.cancel(message.requestId);
+                break;
+            case "OPEN_AI_KEY_SETTINGS":
+                void vscode.commands.executeCommand("ruxel.setAiApiKey");
+                break;
+            case "OPEN_WASM_PREVIEW_EXTERNAL":
+                void this.openWasmPreviewExternal(message.previewUrl, message.mode);
+                break;
+            case "EXPORT_WASM_WEB_BUNDLE":
+                void this.exportWasmWebBundle(
+                    message.outputDir,
+                    message.targetFramework
+                );
+                break;
+        }
+    }
+
+    private async exportThemeToDisk(
+        rawText: string,
+        customOutputDir?: string,
+        targetFramework?: TargetFramework
+    ): Promise<void> {
+        if (this.isDisposed) {
+            return;
+        }
+
+        const docDir = path.dirname(this.document.uri.fsPath);
+        const outputDir = customOutputDir
+            ? path.isAbsolute(customOutputDir)
+                ? customOutputDir
+                : path.resolve(docDir, customOutputDir)
+            : docDir;
+
+        const allowedRoots = [
+            docDir,
+            ...(vscode.workspace.workspaceFolders || []).map((f) => f.uri.fsPath),
+        ];
+
+        if (!isPathContainedInRoots(outputDir, allowedRoots)) {
+            const errorMsg = `Theme export path outside authorized workspace root: ${outputDir}`;
+            void vscode.window.showErrorMessage(`Security Alert: ${errorMsg}`);
+            this.postMessage({
+                type: "EXPORT_THEME_RESULT",
+                success: false,
+                error: errorMsg,
+            });
+            return;
+        }
+
+        try {
+            const contentToExport = rawText || this.document.getText();
+            const generated = await this.daemonClient.generateTheme({
+                content: contentToExport,
+                target_framework: targetFramework,
+            });
+
+            const writeResult = await writeThemeFileValidated(
+                outputDir,
+                allowedRoots,
+                generated.filename || "theme.rs",
+                generated.content
+            );
+
+            if (!writeResult.success || !writeResult.filePath) {
+                this.postMessage({
+                    type: "EXPORT_THEME_RESULT",
+                    success: false,
+                    error: writeResult.error || "Failed to write theme file",
+                });
+                return;
+            }
+
+            this.postMessage({
+                type: "EXPORT_THEME_RESULT",
+                success: true,
+                filePath: writeResult.filePath,
+                filename: generated.filename,
+                content: generated.content,
+            });
+
+            const openAction = "Open theme.rs";
+            void vscode.window
+                .showInformationMessage(
+                    `Ruxel Studio: Exported ${generated.filename} to ${outputDir}`,
+                    openAction
+                )
+                .then(async (selection) => {
+                    if (selection === openAction && writeResult.filePath) {
+                        try {
+                            const targetUri = vscode.Uri.file(writeResult.filePath);
+                            const doc = await vscode.workspace.openTextDocument(targetUri);
+                            await vscode.window.showTextDocument(doc, {
+                                viewColumn: vscode.ViewColumn.Beside,
+                                preview: false,
+                            });
+                        } catch {}
+                    }
+                });
+        } catch (error) {
+            const message = error instanceof Error ? error.message : String(error);
+            void vscode.window.showErrorMessage(`Failed to export theme: ${message}`);
+            this.postMessage({
+                type: "EXPORT_THEME_RESULT",
+                success: false,
+                error: message,
+            });
+        }
+    }
+
+    private async handleGenerateUiFromPrompt(
+        message: Extract<WebviewToExtensionMessage, { type: "GENERATE_UI_FROM_PROMPT" }>
+    ): Promise<void> {
+        if (this.isDisposed) {
+            return;
+        }
+        const result = await this.aiGeneratorService.generate({
+            requestId: message.requestId,
+            prompt: message.prompt,
+            mode: message.mode,
+            targetParentId: message.targetParentId,
+            targetFramework: message.targetFramework,
+        });
+        if (this.isDisposed) {
+            return;
+        }
+        this.postMessage({
+            type: "AI_UI_GENERATION_RESULT",
+            requestId: result.requestId,
+            success: result.success,
+            mode: result.mode,
+            targetParentId: result.targetParentId,
+            document: result.document,
+            widgetNode: result.widgetNode,
+            provider: result.provider,
+            model: result.model,
+            error: result.error,
+        });
+    }
+
+    private async handleRequestBindingCompletions(
+        requestId: string,
+        prefix: string
+    ): Promise<void> {
+        if (this.isDisposed) {
+            return;
+        }
+        try {
+            const { items, source } = await resolveWorkspaceBindingCompletions(
+                this.document.uri,
+                prefix
+            );
+            this.postMessage({
+                type: "BINDING_COMPLETIONS_RESULT",
+                requestId,
+                prefix,
+                items,
+                source,
+            });
+        } catch {
+            this.postMessage({
+                type: "BINDING_COMPLETIONS_RESULT",
+                requestId,
+                prefix,
+                items: [],
+                source: "fallback",
+            });
+        }
+    }
+
+    private async revealFileAtLocation(
+        targetUri: vscode.Uri,
+        line: number,
+        character: number
+    ): Promise<void> {
+        const doc =
+            targetUri.toString() === this.document.uri.toString()
+                ? this.document
+                : await vscode.workspace.openTextDocument(targetUri);
+        const editor = await vscode.window.showTextDocument(doc, {
+            viewColumn: vscode.ViewColumn.Beside,
+            preview: false,
+        });
+        const clampedLine = Math.max(0, Math.min(line, Math.max(0, doc.lineCount - 1)));
+        const lineText = doc.lineAt(clampedLine).text;
+        const clampedChar = Math.max(0, Math.min(character, lineText.length));
+        const startPos = new vscode.Position(clampedLine, clampedChar);
+        const endPos = new vscode.Position(clampedLine, lineText.length);
+        editor.selection = new vscode.Selection(startPos, endPos);
+        editor.revealRange(
+            new vscode.Range(startPos, endPos),
+            vscode.TextEditorRevealType.InCenter
+        );
+    }
+
+    public async jumpToCode(nodeId: string): Promise<void> {
+        if (this.isDisposed || !nodeId) {
+            return;
+        }
+
+        const ruxText = this.document.getText();
+        const parsedDoc = parseRuxDocument(ruxText);
+        const handlerNames = extractNodeHandlerNames(parsedDoc, nodeId);
+
+        const docDir = path.dirname(this.document.uri.fsPath);
+        const candidateRustPaths = [
+            path.join(docDir, "ui_generated.rs"),
+            path.join(docDir, "src", "ui_generated.rs"),
+            path.join(docDir, "controller.rs"),
+            path.join(docDir, "src", "controller.rs"),
+        ];
+
+        for (const rsPath of candidateRustPaths) {
+            if (!fs.existsSync(rsPath)) {
+                continue;
+            }
+            try {
+                const rsContent = await fs.promises.readFile(rsPath, "utf-8");
+                const rustLoc = findNodeLineInRustCode(rsContent, nodeId, handlerNames);
+                if (rustLoc) {
+                    await this.revealFileAtLocation(
+                        vscode.Uri.file(rsPath),
+                        rustLoc.line,
+                        rustLoc.character
+                    );
+                    this.postMessage({
+                        type: "JUMP_TO_CODE_RESULT",
+                        nodeId,
+                        found: true,
+                        filePath: rsPath,
+                        line: rustLoc.line + 1,
+                    });
+                    return;
+                }
+            } catch {
+                continue;
+            }
+        }
+
+        const ruxLoc = findNodeLineInRuxText(ruxText, nodeId);
+        if (ruxLoc) {
+            await this.revealFileAtLocation(
+                this.document.uri,
+                ruxLoc.line,
+                ruxLoc.character
+            );
+            this.postMessage({
+                type: "JUMP_TO_CODE_RESULT",
+                nodeId,
+                found: true,
+                filePath: this.document.uri.fsPath,
+                line: ruxLoc.line + 1,
+            });
+            return;
+        }
+
+        this.postMessage({
+            type: "JUMP_TO_CODE_RESULT",
+            nodeId,
+            found: false,
+        });
+    }
+
+    private resolvePresetsApiUrl(overrideServerUrl?: string): string {
+        const rawUrl =
+            overrideServerUrl ||
+            vscode.workspace
+                .getConfiguration("ruxel")
+                .get<string>("collaboration.serverUrl", "ws://127.0.0.1:4040");
+        try {
+            const parsed = new URL(rawUrl);
+            const protocol = parsed.protocol === "wss:" ? "https:" : "http:";
+            return `${protocol}//${parsed.host}/api/presets`;
+        } catch {
+            return "http://127.0.0.1:4040/api/presets";
+        }
+    }
+
+    private async handleFetchPresets(
+        requestId?: string,
+        serverUrl?: string
+    ): Promise<void> {
+        try {
+            const resp = await fetch(this.resolvePresetsApiUrl(serverUrl));
+            if (!resp.ok) {
+                throw new Error(`Failed to fetch presets: ${resp.status}`);
+            }
+            const presets = (await resp.json()) as TeamPreset[];
+            this.postMessage({
+                type: "FETCH_PRESETS_RESULT",
+                requestId,
+                success: true,
+                presets,
+            });
+        } catch (error) {
+            this.postMessage({
+                type: "FETCH_PRESETS_RESULT",
+                requestId,
+                success: false,
+                error: error instanceof Error ? error.message : "Failed to load presets",
+            });
+        }
+    }
+
+    private async handleSavePreset(
+        preset: CreateTeamPresetRequest,
+        requestId?: string,
+        serverUrl?: string
+    ): Promise<void> {
+        try {
+            const resp = await fetch(this.resolvePresetsApiUrl(serverUrl), {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify(preset),
+            });
+            if (!resp.ok) {
+                throw new Error(`Failed to save preset: ${resp.status}`);
+            }
+            const created = (await resp.json()) as TeamPreset;
+            this.postMessage({
+                type: "SAVE_PRESET_RESULT",
+                requestId,
+                success: true,
+                preset: created,
+            });
+        } catch (error) {
+            this.postMessage({
+                type: "SAVE_PRESET_RESULT",
+                requestId,
+                success: false,
+                error: error instanceof Error ? error.message : "Failed to save preset",
+            });
+        }
+    }
+
+    private async handleDeletePreset(
+        presetId: string,
+        requestId?: string,
+        serverUrl?: string
+    ): Promise<void> {
+        try {
+            const baseUrl = this.resolvePresetsApiUrl(serverUrl);
+            const resp = await fetch(`${baseUrl}/${encodeURIComponent(presetId)}`, {
+                method: "DELETE",
+            });
+            if (!resp.ok) {
+                throw new Error(`Failed to delete preset: ${resp.status}`);
+            }
+            this.postMessage({
+                type: "DELETE_PRESET_RESULT",
+                requestId,
+                success: true,
+                presetId,
+            });
+        } catch (error) {
+            this.postMessage({
+                type: "DELETE_PRESET_RESULT",
+                requestId,
+                success: false,
+                presetId,
+                error: error instanceof Error ? error.message : "Failed to delete preset",
+            });
         }
     }
 
@@ -193,13 +663,22 @@ export class RuxDocumentManager implements vscode.Disposable {
             rawText = serializeRuxDocument(parsedDoc);
             this.lastSentText = rawText;
 
-            const entireRange = new vscode.Range(
-                this.document.positionAt(0),
-                this.document.positionAt(this.document.getText().length)
-            );
-            const edit = new vscode.WorkspaceEdit();
-            edit.replace(this.document.uri, entireRange, rawText);
-            void vscode.workspace.applyEdit(edit).then(async (applied) => {
+            const starterText = rawText;
+            void this.enqueueDocumentEdit(async () => {
+                if (this.isDisposed) {
+                    return;
+                }
+                const currentText = this.document.getText();
+                if (currentText.trim().length > 0) {
+                    return;
+                }
+                const entireRange = new vscode.Range(
+                    this.document.positionAt(0),
+                    this.document.positionAt(currentText.length)
+                );
+                const edit = new vscode.WorkspaceEdit();
+                edit.replace(this.document.uri, entireRange, starterText);
+                const applied = await vscode.workspace.applyEdit(edit);
                 if (applied) {
                     await this.document.save();
                 }
@@ -235,6 +714,12 @@ export class RuxDocumentManager implements vscode.Disposable {
 
         void this.runValidation(rawText);
         void this.resolveAndSendAssets(parsedDoc);
+
+        if (this.pendingWasmPreviewResult) {
+            const pending = this.pendingWasmPreviewResult;
+            this.pendingWasmPreviewResult = null;
+            this.postMessage(pending);
+        }
     }
 
     private handleExternalDocumentChange(): void {
@@ -258,7 +743,6 @@ export class RuxDocumentManager implements vscode.Disposable {
                 const normalizedFresh = freshText.replace(/\r\n/g, "\n");
                 const normalizedDebounced = debouncedText.replace(/\r\n/g, "\n");
 
-                // If newer edits have occurred or if already synced, skip stale debounce
                 if (normalizedFresh !== normalizedDebounced) {
                     return;
                 }
@@ -299,27 +783,37 @@ export class RuxDocumentManager implements vscode.Disposable {
         const payloadPath = path.normalize(payload.rux_path).toLowerCase();
         if (currentFsPath !== payloadPath) return;
         
-        // Reject disk patch if the user has dirty, unsaved changes in the editor
         if (this.document.isDirty) {
             void vscode.window.showWarningMessage(
                 "Ruxel Studio: Reverse synchronization paused. Save your active .rux changes first to prevent overwriting."
             );
             return;
         }
-        
-        // Cancel any pending debounced text buffer change to avoid stale overwriting
+
         this.documentDebouncer.cancel(this.document.uri.toString());
 
         const newRawText = JSON.stringify(payload.document, null, 2);
-        if (newRawText === this.document.getText()) return;
-        this.lastSentText = newRawText;
-        const entireRange = new vscode.Range(
-            this.document.positionAt(0),
-            this.document.positionAt(this.document.getText().length)
-        );
-        const edit = new vscode.WorkspaceEdit();
-        edit.replace(this.document.uri, entireRange, newRawText);
-        await vscode.workspace.applyEdit(edit);
+        const applied = await this.enqueueDocumentEdit(async () => {
+            if (this.isDisposed) {
+                return false;
+            }
+            const currentText = this.document.getText();
+            if (newRawText === currentText) {
+                return false;
+            }
+            this.lastSentText = newRawText;
+            const entireRange = new vscode.Range(
+                this.document.positionAt(0),
+                this.document.positionAt(currentText.length)
+            );
+            const edit = new vscode.WorkspaceEdit();
+            edit.replace(this.document.uri, entireRange, newRawText);
+            return vscode.workspace.applyEdit(edit);
+        });
+
+        if (!applied) {
+            return;
+        }
 
         this.postMessage({
             type: "AST_UPDATED_FROM_CODE",
@@ -336,31 +830,35 @@ export class RuxDocumentManager implements vscode.Disposable {
         newText: string,
         _summary?: string
     ): Promise<void> {
-        // CRITICAL: Cancel any pending text-buffer debounced updates immediately.
-        // Canvas-to-Code sync must remain instant, and stale keystrokes must never overwrite fresh visual changes.
         this.documentDebouncer.cancel(this.document.uri.toString());
 
-        const normalizedNew = newText.replace(/\r\n/g, "\n");
-        const normalizedDoc = this.document.getText().replace(/\r\n/g, "\n");
-        if (normalizedNew === normalizedDoc) {
-            return;
-        }
+        await this.enqueueDocumentEdit(async () => {
+            if (this.isDisposed) {
+                return;
+            }
+            const currentText = this.document.getText();
+            const normalizedNew = newText.replace(/\r\n/g, "\n");
+            const normalizedDoc = currentText.replace(/\r\n/g, "\n");
+            if (normalizedNew === normalizedDoc) {
+                return;
+            }
 
-        this.lastSentText = newText;
-        const entireRange = new vscode.Range(
-            this.document.positionAt(0),
-            this.document.positionAt(this.document.getText().length)
-        );
-
-        const edit = new vscode.WorkspaceEdit();
-        edit.replace(this.document.uri, entireRange, newText);
-
-        const applied = await vscode.workspace.applyEdit(edit);
-        if (!applied) {
-            console.error(
-                `Failed to apply edit from webview to ${this.document.uri.fsPath}`
+            this.lastSentText = newText;
+            const entireRange = new vscode.Range(
+                this.document.positionAt(0),
+                this.document.positionAt(currentText.length)
             );
-        }
+
+            const edit = new vscode.WorkspaceEdit();
+            edit.replace(this.document.uri, entireRange, newText);
+
+            const applied = await vscode.workspace.applyEdit(edit);
+            if (!applied) {
+                console.error(
+                    `Failed to apply edit from webview to ${this.document.uri.fsPath}`
+                );
+            }
+        });
 
         this.scheduleValidation(newText);
         try {
@@ -373,8 +871,6 @@ export class RuxDocumentManager implements vscode.Disposable {
         deltaBase64: string,
         _summary?: string
     ): Promise<void> {
-        // CRITICAL: Cancel pending text debounces immediately.
-        // Canvas visual CRDT mutations are authoritative and must never be overwritten by stale keystrokes.
         this.documentDebouncer.cancel(this.document.uri.toString());
 
         try {
@@ -385,15 +881,26 @@ export class RuxDocumentManager implements vscode.Disposable {
 
             if (result.success && result.updated_ast) {
                 const serialized = serializeRuxDocument(result.updated_ast);
-                this.lastSentText = serialized;
-
-                const entireRange = new vscode.Range(
-                    this.document.positionAt(0),
-                    this.document.positionAt(this.document.getText().length)
-                );
-                const edit = new vscode.WorkspaceEdit();
-                edit.replace(this.document.uri, entireRange, serialized);
-                await vscode.workspace.applyEdit(edit);
+                await this.enqueueDocumentEdit(async () => {
+                    if (this.isDisposed) {
+                        return;
+                    }
+                    const currentText = this.document.getText();
+                    if (
+                        serialized.replace(/\r\n/g, "\n") ===
+                        currentText.replace(/\r\n/g, "\n")
+                    ) {
+                        return;
+                    }
+                    this.lastSentText = serialized;
+                    const entireRange = new vscode.Range(
+                        this.document.positionAt(0),
+                        this.document.positionAt(currentText.length)
+                    );
+                    const edit = new vscode.WorkspaceEdit();
+                    edit.replace(this.document.uri, entireRange, serialized);
+                    await vscode.workspace.applyEdit(edit);
+                });
 
                 this.scheduleValidation(serialized);
             }
@@ -717,19 +1224,87 @@ export class RuxDocumentManager implements vscode.Disposable {
         rawText: string,
         targetFramework?: TargetFramework
     ): Promise<void> {
+        const trust = checkWasmCompileTrust(vscode.workspace.isTrusted);
+        if (!trust.allowed) {
+            this.postMessage({
+                type: "WASM_PREVIEW_RESULT",
+                success: false,
+                targetFramework,
+                error: trust.error,
+            });
+            return;
+        }
+
         try {
             const result = await this.daemonClient.compileWasm({
                 content: rawText,
                 target_framework: targetFramework,
             });
-            this.postMessage({
+            const payload: Extract<
+                ExtensionToWebviewMessage,
+                { type: "WASM_PREVIEW_RESULT" }
+            > = {
                 type: "WASM_PREVIEW_RESULT",
                 success: result.success,
                 previewUrl: result.preview_url,
                 wasmSizeBytes: result.wasm_size_bytes,
                 buildTimeMs: result.build_time_ms,
                 log: result.log,
+                targetFramework,
+                autoOpenPreview: true,
+            };
+
+            const cspCheck = shouldRefreshWebviewCspForUrl(
+                result.preview_url,
+                this.allowedPreviewPorts
+            );
+            if (cspCheck.needsRefresh && cspCheck.port !== null && this.refreshWebviewHtmlForPorts) {
+                this.allowedPreviewPorts.add(cspCheck.port);
+                this.pendingWasmPreviewResult = {
+                    ...payload,
+                    cspRefreshed: true,
+                };
+                this.refreshWebviewHtmlForPorts(Array.from(this.allowedPreviewPorts));
+                return;
+            }
+
+            this.postMessage(payload);
+        } catch (error) {
+            this.postMessage({
+                type: "WASM_PREVIEW_RESULT",
+                success: false,
+                targetFramework,
+                error: (error as Error).message,
             });
+        }
+    }
+
+    private async getWasmStatus(): Promise<void> {
+        try {
+            const status = await this.daemonClient.getWasmPreviewStatus();
+            const payload: Extract<
+                ExtensionToWebviewMessage,
+                { type: "WASM_PREVIEW_RESULT" }
+            > = {
+                type: "WASM_PREVIEW_RESULT",
+                success: status.is_running,
+                previewUrl: status.preview_url,
+                buildTimeMs: status.last_build_time_ms,
+            };
+            const cspCheck = shouldRefreshWebviewCspForUrl(
+                status.preview_url,
+                this.allowedPreviewPorts
+            );
+            if (cspCheck.needsRefresh && cspCheck.port !== null && this.refreshWebviewHtmlForPorts) {
+                this.allowedPreviewPorts.add(cspCheck.port);
+                this.pendingWasmPreviewResult = {
+                    ...payload,
+                    cspRefreshed: true,
+                };
+                this.refreshWebviewHtmlForPorts(Array.from(this.allowedPreviewPorts));
+                return;
+            }
+            this.postMessage(payload);
         } catch (error) {
             this.postMessage({
                 type: "WASM_PREVIEW_RESULT",
@@ -739,20 +1314,86 @@ export class RuxDocumentManager implements vscode.Disposable {
         }
     }
 
-    private async getWasmStatus(): Promise<void> {
-        try {
-            const status = await this.daemonClient.getWasmPreviewStatus();
+    private async openWasmPreviewExternal(
+        previewUrl: string,
+        mode: "external" | "simple_browser"
+    ): Promise<void> {
+        if (!isLocalPreviewUrlSafe(previewUrl)) {
+            void vscode.window.showErrorMessage(
+                `Blocked unsafe preview URL: ${previewUrl}`
+            );
+            return;
+        }
+        if (mode === "simple_browser") {
+            await vscode.commands.executeCommand("simpleBrowser.show", previewUrl);
+            return;
+        }
+        await vscode.env.openExternal(vscode.Uri.parse(previewUrl));
+    }
+
+    private async exportWasmWebBundle(
+        customOutputDir?: string,
+        targetFramework?: TargetFramework
+    ): Promise<void> {
+        if (this.isDisposed) {
+            return;
+        }
+
+        const trust = checkWasmCompileTrust(vscode.workspace.isTrusted);
+        if (!trust.allowed) {
             this.postMessage({
-                type: "WASM_PREVIEW_RESULT",
-                success: status.is_running,
-                previewUrl: status.preview_url,
-                buildTimeMs: status.last_build_time_ms,
-            });
-        } catch (error) {
-            this.postMessage({
-                type: "WASM_PREVIEW_RESULT",
+                type: "EXPORT_WASM_BUNDLE_RESULT",
                 success: false,
-                error: (error as Error).message,
+                error: trust.error,
+            });
+            return;
+        }
+
+        const docDir = path.dirname(this.document.uri.fsPath);
+        const outputDir = customOutputDir?.trim()
+            ? path.isAbsolute(customOutputDir)
+                ? customOutputDir
+                : path.resolve(docDir, customOutputDir)
+            : path.join(docDir, "wasm-bundle");
+
+        const allowedRoots = [
+            docDir,
+            ...(vscode.workspace.workspaceFolders || []).map((f) => f.uri.fsPath),
+        ];
+
+        try {
+            await this.daemonClient.compileWasm({
+                content: this.document.getText(),
+                target_framework: targetFramework,
+            });
+            const bundle = await this.daemonClient.getWasmBundle();
+            const exportResult = await exportWasmWebBundleValidated(
+                outputDir,
+                allowedRoots,
+                {
+                    html: bundle.html,
+                    js: bundle.js,
+                    wasmBase64: bundle.wasm_base64,
+                }
+            );
+            this.postMessage({
+                type: "EXPORT_WASM_BUNDLE_RESULT",
+                success: exportResult.success,
+                outputDir: exportResult.outputDir,
+                files: exportResult.files,
+                error: exportResult.error,
+            });
+            if (exportResult.success && exportResult.outputDir) {
+                void vscode.window.showInformationMessage(
+                    `Ruxel Studio: Exported static WASM web bundle to ${exportResult.outputDir}`
+                );
+            }
+        } catch (error) {
+            const msg = error instanceof Error ? error.message : String(error);
+            this.postMessage({
+                type: "EXPORT_WASM_BUNDLE_RESULT",
+                success: false,
+                error: msg,
             });
         }
     }
@@ -878,6 +1519,8 @@ export class RuxDocumentManager implements vscode.Disposable {
         this.isDisposed = true;
 
         this.documentDebouncer.dispose();
+        this.hotReloadService.dispose();
+        this.aiGeneratorService.dispose();
         if (this.validationDebounceTimer) {
             clearTimeout(this.validationDebounceTimer);
             this.validationDebounceTimer = null;

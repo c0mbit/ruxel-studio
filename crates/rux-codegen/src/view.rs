@@ -284,6 +284,10 @@ pub fn generate_theme_file(doc: &RuxDocument, framework: TargetFramework) -> Gen
             }
         }
         _ => {
+            fn escape_rust_str(s: &str) -> String {
+                s.replace('\\', "\\\\").replace('"', "\\\"")
+            }
+
             let mut content = String::new();
             content.push_str("use serde::{Deserialize, Serialize};\n\n");
 
@@ -291,14 +295,26 @@ pub fn generate_theme_file(doc: &RuxDocument, framework: TargetFramework) -> Gen
             content.push_str("pub struct ColorPalette {\n");
             content.push_str("    pub primary: &'static str,\n");
             content.push_str("    pub on_primary: &'static str,\n");
+            content.push_str("    pub primary_container: &'static str,\n");
+            content.push_str("    pub on_primary_container: &'static str,\n");
             content.push_str("    pub secondary: &'static str,\n");
             content.push_str("    pub on_secondary: &'static str,\n");
+            content.push_str("    pub secondary_container: &'static str,\n");
+            content.push_str("    pub on_secondary_container: &'static str,\n");
+            content.push_str("    pub tertiary: &'static str,\n");
+            content.push_str("    pub on_tertiary: &'static str,\n");
             content.push_str("    pub surface: &'static str,\n");
             content.push_str("    pub on_surface: &'static str,\n");
+            content.push_str("    pub surface_variant: &'static str,\n");
+            content.push_str("    pub on_surface_variant: &'static str,\n");
+            content.push_str("    pub outline: &'static str,\n");
+            content.push_str("    pub outline_variant: &'static str,\n");
             content.push_str("    pub background: &'static str,\n");
             content.push_str("    pub on_background: &'static str,\n");
             content.push_str("    pub error: &'static str,\n");
             content.push_str("    pub on_error: &'static str,\n");
+            content.push_str("    pub error_container: &'static str,\n");
+            content.push_str("    pub on_error_container: &'static str,\n");
             content.push_str("}\n\n");
 
             content.push_str("#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]\n");
@@ -309,6 +325,37 @@ pub fn generate_theme_file(doc: &RuxDocument, framework: TargetFramework) -> Gen
             content.push_str("    pub lg: f32,\n");
             content.push_str("    pub xl: f32,\n");
             content.push_str("    pub full: f32,\n");
+            content.push_str("}\n\n");
+
+            content.push_str("#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]\n");
+            content.push_str("pub struct SpacingTokens {\n");
+            content.push_str("    pub none: f32,\n");
+            content.push_str("    pub xs: f32,\n");
+            content.push_str("    pub sm: f32,\n");
+            content.push_str("    pub md: f32,\n");
+            content.push_str("    pub lg: f32,\n");
+            content.push_str("    pub xl: f32,\n");
+            content.push_str("    pub xxl: f32,\n");
+            content.push_str("}\n\n");
+
+            content.push_str("#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]\n");
+            content.push_str("pub struct TypeStyleToken {\n");
+            content.push_str("    pub font_family: &'static str,\n");
+            content.push_str("    pub font_weight: &'static str,\n");
+            content.push_str("    pub font_size: f32,\n");
+            content.push_str("    pub line_height: f32,\n");
+            content.push_str("    pub letter_spacing: f32,\n");
+            content.push_str("}\n\n");
+
+            content.push_str("#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]\n");
+            content.push_str("pub struct TypographyTokens {\n");
+            content.push_str("    pub display_large: TypeStyleToken,\n");
+            content.push_str("    pub headline_medium: TypeStyleToken,\n");
+            content.push_str("    pub title_medium: TypeStyleToken,\n");
+            content.push_str("    pub body_large: TypeStyleToken,\n");
+            content.push_str("    pub body_medium: TypeStyleToken,\n");
+            content.push_str("    pub body_small: TypeStyleToken,\n");
+            content.push_str("    pub label_medium: TypeStyleToken,\n");
             content.push_str("}\n\n");
 
             content.push_str("#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]\n");
@@ -327,38 +374,59 @@ pub fn generate_theme_file(doc: &RuxDocument, framework: TargetFramework) -> Gen
             content.push_str("    pub light: ColorPalette,\n");
             content.push_str("    pub dark: ColorPalette,\n");
             content.push_str("    pub shape: ShapeRadii,\n");
+            content.push_str("    pub spacing: SpacingTokens,\n");
+            content.push_str("    pub typography: TypographyTokens,\n");
             content.push_str("    pub shadows: &'static [ShadowElevation],\n");
             content.push_str("}\n\n");
+
+            let write_palette = |out: &mut String, indent: &str, p: &rux_ast::theme::ColorPalette| {
+                out.push_str(&format!("{}primary: \"{}\",\n", indent, escape_rust_str(&p.primary)));
+                out.push_str(&format!("{}on_primary: \"{}\",\n", indent, escape_rust_str(&p.on_primary)));
+                out.push_str(&format!("{}primary_container: \"{}\",\n", indent, escape_rust_str(&p.primary_container)));
+                out.push_str(&format!("{}on_primary_container: \"{}\",\n", indent, escape_rust_str(&p.on_primary_container)));
+                out.push_str(&format!("{}secondary: \"{}\",\n", indent, escape_rust_str(&p.secondary)));
+                out.push_str(&format!("{}on_secondary: \"{}\",\n", indent, escape_rust_str(&p.on_secondary)));
+                out.push_str(&format!("{}secondary_container: \"{}\",\n", indent, escape_rust_str(&p.secondary_container)));
+                out.push_str(&format!("{}on_secondary_container: \"{}\",\n", indent, escape_rust_str(&p.on_secondary_container)));
+                out.push_str(&format!("{}tertiary: \"{}\",\n", indent, escape_rust_str(&p.tertiary)));
+                out.push_str(&format!("{}on_tertiary: \"{}\",\n", indent, escape_rust_str(&p.on_tertiary)));
+                out.push_str(&format!("{}surface: \"{}\",\n", indent, escape_rust_str(&p.surface)));
+                out.push_str(&format!("{}on_surface: \"{}\",\n", indent, escape_rust_str(&p.on_surface)));
+                out.push_str(&format!("{}surface_variant: \"{}\",\n", indent, escape_rust_str(&p.surface_variant)));
+                out.push_str(&format!("{}on_surface_variant: \"{}\",\n", indent, escape_rust_str(&p.on_surface_variant)));
+                out.push_str(&format!("{}outline: \"{}\",\n", indent, escape_rust_str(&p.outline)));
+                out.push_str(&format!("{}outline_variant: \"{}\",\n", indent, escape_rust_str(&p.outline_variant)));
+                out.push_str(&format!("{}background: \"{}\",\n", indent, escape_rust_str(&p.background)));
+                out.push_str(&format!("{}on_background: \"{}\",\n", indent, escape_rust_str(&p.on_background)));
+                out.push_str(&format!("{}error: \"{}\",\n", indent, escape_rust_str(&p.error)));
+                out.push_str(&format!("{}on_error: \"{}\",\n", indent, escape_rust_str(&p.on_error)));
+                out.push_str(&format!("{}error_container: \"{}\",\n", indent, escape_rust_str(&p.error_container)));
+                out.push_str(&format!("{}on_error_container: \"{}\",\n", indent, escape_rust_str(&p.on_error_container)));
+            };
+
+            let write_type_style = |out: &mut String, field_name: &str, ts: &rux_ast::theme::TypeStyle| {
+                out.push_str(&format!("        {}: TypeStyleToken {{\n", field_name));
+                out.push_str(&format!("            font_family: \"{}\",\n", escape_rust_str(&ts.font_family)));
+                out.push_str(&format!("            font_weight: \"{}\",\n", escape_rust_str(&ts.font_weight)));
+                out.push_str(&format!("            font_size: {:.1},\n", ts.font_size));
+                out.push_str(&format!("            line_height: {:.1},\n", ts.line_height));
+                out.push_str(&format!("            letter_spacing: {:.2},\n", ts.letter_spacing));
+                out.push_str("        },\n");
+            };
 
             let light = &doc.theme.color_palettes.light;
             let dark = &doc.theme.color_palettes.dark;
             let shape = &doc.theme.border_radii;
+            let spacing = &doc.theme.spacing;
+            let typo = &doc.theme.typography;
 
             content.push_str("pub const THEME: AppTheme = AppTheme {\n");
             content.push_str(&format!("    active_scheme: \"{}\",\n", scheme_str));
             content.push_str("    light: ColorPalette {\n");
-            content.push_str(&format!("        primary: \"{}\",\n", light.primary));
-            content.push_str(&format!("        on_primary: \"{}\",\n", light.on_primary));
-            content.push_str(&format!("        secondary: \"{}\",\n", light.secondary));
-            content.push_str(&format!("        on_secondary: \"{}\",\n", light.on_secondary));
-            content.push_str(&format!("        surface: \"{}\",\n", light.surface));
-            content.push_str(&format!("        on_surface: \"{}\",\n", light.on_surface));
-            content.push_str(&format!("        background: \"{}\",\n", light.background));
-            content.push_str(&format!("        on_background: \"{}\",\n", light.on_background));
-            content.push_str(&format!("        error: \"{}\",\n", light.error));
-            content.push_str(&format!("        on_error: \"{}\",\n", light.on_error));
+            write_palette(&mut content, "        ", light);
             content.push_str("    },\n");
             content.push_str("    dark: ColorPalette {\n");
-            content.push_str(&format!("        primary: \"{}\",\n", dark.primary));
-            content.push_str(&format!("        on_primary: \"{}\",\n", dark.on_primary));
-            content.push_str(&format!("        secondary: \"{}\",\n", dark.secondary));
-            content.push_str(&format!("        on_secondary: \"{}\",\n", dark.on_secondary));
-            content.push_str(&format!("        surface: \"{}\",\n", dark.surface));
-            content.push_str(&format!("        on_surface: \"{}\",\n", dark.on_surface));
-            content.push_str(&format!("        background: \"{}\",\n", dark.background));
-            content.push_str(&format!("        on_background: \"{}\",\n", dark.on_background));
-            content.push_str(&format!("        error: \"{}\",\n", dark.error));
-            content.push_str(&format!("        on_error: \"{}\",\n", dark.on_error));
+            write_palette(&mut content, "        ", dark);
             content.push_str("    },\n");
             content.push_str("    shape: ShapeRadii {\n");
             content.push_str(&format!("        none: {:.1},\n", shape.none));
@@ -368,17 +436,124 @@ pub fn generate_theme_file(doc: &RuxDocument, framework: TargetFramework) -> Gen
             content.push_str(&format!("        xl: {:.1},\n", shape.xl));
             content.push_str(&format!("        full: {:.1},\n", shape.full));
             content.push_str("    },\n");
-            content.push_str("    shadows: &[],\n");
+            content.push_str("    spacing: SpacingTokens {\n");
+            content.push_str(&format!("        none: {:.1},\n", spacing.none));
+            content.push_str(&format!("        xs: {:.1},\n", spacing.xs));
+            content.push_str(&format!("        sm: {:.1},\n", spacing.sm));
+            content.push_str(&format!("        md: {:.1},\n", spacing.md));
+            content.push_str(&format!("        lg: {:.1},\n", spacing.lg));
+            content.push_str(&format!("        xl: {:.1},\n", spacing.xl));
+            content.push_str(&format!("        xxl: {:.1},\n", spacing.xxl));
+            content.push_str("    },\n");
+            content.push_str("    typography: TypographyTokens {\n");
+            write_type_style(&mut content, "display_large", &typo.display_large);
+            write_type_style(&mut content, "headline_medium", &typo.headline_medium);
+            write_type_style(&mut content, "title_medium", &typo.title_medium);
+            write_type_style(&mut content, "body_large", &typo.body_large);
+            write_type_style(&mut content, "body_medium", &typo.body_medium);
+            write_type_style(&mut content, "body_small", &typo.body_small);
+            write_type_style(&mut content, "label_medium", &typo.label_medium);
+            content.push_str("    },\n");
+
+            if doc.theme.shadows.is_empty() {
+                content.push_str("    shadows: &[],\n");
+            } else {
+                content.push_str("    shadows: &[\n");
+                for sh in &doc.theme.shadows {
+                    content.push_str("        ShadowElevation {\n");
+                    content.push_str(&format!("            name: \"{}\",\n", escape_rust_str(&sh.name)));
+                    content.push_str(&format!("            offset_x: {:.1},\n", sh.offset_x));
+                    content.push_str(&format!("            offset_y: {:.1},\n", sh.offset_y));
+                    content.push_str(&format!("            blur_radius: {:.1},\n", sh.blur_radius));
+                    content.push_str(&format!("            spread_radius: {:.1},\n", sh.spread_radius));
+                    content.push_str(&format!("            color: \"{}\",\n", escape_rust_str(&sh.color)));
+                    content.push_str("        },\n");
+                }
+                content.push_str("    ],\n");
+            }
             content.push_str("};\n\n");
 
             content.push_str("impl AppTheme {\n");
             content.push_str("    pub fn active_palette(&self) -> &'static ColorPalette {\n");
-            content.push_str("        if self.active_scheme == \"dark\" {\n");
-            content.push_str("            &THEME.dark\n");
-            content.push_str("        } else {\n");
+            content.push_str("        if self.active_scheme == \"light\" {\n");
             content.push_str("            &THEME.light\n");
+            content.push_str("        } else {\n");
+            content.push_str("            &THEME.dark\n");
             content.push_str("        }\n");
             content.push_str("    }\n");
+
+            match framework {
+                TargetFramework::Iced => {
+                    content.push_str("\n    pub fn parse_hex_rgb(hex: &str) -> [f32; 3] {\n");
+                    content.push_str("        let clean = hex.trim_start_matches('#');\n");
+                    content.push_str("        if clean.len() >= 6 {\n");
+                    content.push_str("            let r = u8::from_str_radix(&clean[0..2], 16).unwrap_or(0) as f32 / 255.0;\n");
+                    content.push_str("            let g = u8::from_str_radix(&clean[2..4], 16).unwrap_or(0) as f32 / 255.0;\n");
+                    content.push_str("            let b = u8::from_str_radix(&clean[4..6], 16).unwrap_or(0) as f32 / 255.0;\n");
+                    content.push_str("            [r, g, b]\n");
+                    content.push_str("        } else {\n");
+                    content.push_str("            [0.0, 0.0, 0.0]\n");
+                    content.push_str("        }\n");
+                    content.push_str("    }\n\n");
+                    content.push_str("    pub fn iced_palette_rgb(&self) -> ([f32; 3], [f32; 3], [f32; 3], [f32; 3]) {\n");
+                    content.push_str("        let p = self.active_palette();\n");
+                    content.push_str("        (\n");
+                    content.push_str("            Self::parse_hex_rgb(p.background),\n");
+                    content.push_str("            Self::parse_hex_rgb(p.on_background),\n");
+                    content.push_str("            Self::parse_hex_rgb(p.primary),\n");
+                    content.push_str("            Self::parse_hex_rgb(p.error),\n");
+                    content.push_str("        )\n");
+                    content.push_str("    }\n");
+                }
+                TargetFramework::Egui => {
+                    content.push_str("\n    pub fn parse_hex_rgb_u8(hex: &str) -> [u8; 3] {\n");
+                    content.push_str("        let clean = hex.trim_start_matches('#');\n");
+                    content.push_str("        if clean.len() >= 6 {\n");
+                    content.push_str("            let r = u8::from_str_radix(&clean[0..2], 16).unwrap_or(0);\n");
+                    content.push_str("            let g = u8::from_str_radix(&clean[2..4], 16).unwrap_or(0);\n");
+                    content.push_str("            let b = u8::from_str_radix(&clean[4..6], 16).unwrap_or(0);\n");
+                    content.push_str("            [r, g, b]\n");
+                    content.push_str("        } else {\n");
+                    content.push_str("            [0, 0, 0]\n");
+                    content.push_str("        }\n");
+                    content.push_str("    }\n\n");
+                    content.push_str("    pub fn egui_palette_rgb(&self) -> ([u8; 3], [u8; 3], [u8; 3], [u8; 3]) {\n");
+                    content.push_str("        let p = self.active_palette();\n");
+                    content.push_str("        (\n");
+                    content.push_str("            Self::parse_hex_rgb_u8(p.background),\n");
+                    content.push_str("            Self::parse_hex_rgb_u8(p.surface),\n");
+                    content.push_str("            Self::parse_hex_rgb_u8(p.primary),\n");
+                    content.push_str("            Self::parse_hex_rgb_u8(p.on_background),\n");
+                    content.push_str("        )\n");
+                    content.push_str("    }\n");
+                }
+                TargetFramework::Slint => {
+                    content.push_str("\n    pub fn slint_palette_tokens(&self) -> [(&'static str, &'static str); 8] {\n");
+                    content.push_str("        let p = self.active_palette();\n");
+                    content.push_str("        [\n");
+                    content.push_str("            (\"primary\", p.primary),\n");
+                    content.push_str("            (\"secondary\", p.secondary),\n");
+                    content.push_str("            (\"background\", p.background),\n");
+                    content.push_str("            (\"surface\", p.surface),\n");
+                    content.push_str("            (\"on_background\", p.on_background),\n");
+                    content.push_str("            (\"outline\", p.outline),\n");
+                    content.push_str("            (\"tertiary\", p.tertiary),\n");
+                    content.push_str("            (\"error\", p.error),\n");
+                    content.push_str("        ]\n");
+                    content.push_str("    }\n");
+                }
+                TargetFramework::Dioxus => {
+                    content.push_str("\n    pub fn to_css_variables(&self) -> String {\n");
+                    content.push_str("        let p = self.active_palette();\n");
+                    content.push_str("        format!(\n");
+                    content.push_str("            \":root {{ --rux-primary: {}; --rux-secondary: {}; --rux-background: {}; --rux-surface: {}; --rux-text: {}; --rux-border: {}; --rux-accent: {}; --rux-spacing-md: {}px; --rux-radius-md: {}px; }}\",\n");
+                    content.push_str("            p.primary, p.secondary, p.background, p.surface, p.on_background, p.outline, p.tertiary, self.spacing.md, self.shape.md\n");
+                    content.push_str("        )\n");
+                    content.push_str("    }\n");
+                }
+                _ => {}
+            }
+
             content.push_str("}\n");
 
             GeneratedFile {

@@ -1,5 +1,6 @@
 import { FC, useCallback, useState, useMemo } from "react";
 import type {
+    BindingCompletionItem,
     WidgetNode,
     WidgetEvents,
     WidgetBindings,
@@ -92,7 +93,8 @@ export const CodeTab: FC<CodeTabProps> = ({ onDocumentChange }) => {
     const isGeneratingCode = useEditorStore((state) => state.isGeneratingCode);
     const codegenDiagnostics = useEditorStore((state) => state.codegenDiagnostics);
 
-    const { sendGenerateCode, sendExportCode } = useExtensionIpc();
+    const { sendGenerateCode, sendExportCode, requestBindingCompletions } = useExtensionIpc();
+    const bindingCompletions = useEditorStore((state) => state.bindingCompletions);
     const { executeNodeMutation } = useDocumentMutation(onDocumentChange);
 
     const targetLanguage = useEditorStore((state) => state.targetLanguage);
@@ -339,6 +341,8 @@ export const CodeTab: FC<CodeTabProps> = ({ onDocumentChange }) => {
                                 label={label}
                                 value={(selectedNode.bindings ?? {})[key as StandardBindingKey]}
                                 inferredFields={inferredStateFields}
+                                lspCompletions={bindingCompletions}
+                                onRequestCompletions={requestBindingCompletions}
                                 onChange={(val) =>
                                     updateBindings((b) => ({
                                         ...b,
@@ -351,6 +355,8 @@ export const CodeTab: FC<CodeTabProps> = ({ onDocumentChange }) => {
                         <CustomBindingsEditor
                             customBindings={selectedNode.bindings?.custom_bindings ?? {}}
                             inferredFields={inferredStateFields}
+                            lspCompletions={bindingCompletions}
+                            onRequestCompletions={requestBindingCompletions}
                             onUpdate={(cb) =>
                                 updateBindings((b) => ({
                                     ...b,
@@ -745,6 +751,8 @@ interface BindingRowProps {
     readonly value?: string;
     readonly onChange: (val: string) => void;
     readonly inferredFields: readonly import("../../utils/stateInference").InferredStateField[];
+    readonly lspCompletions: readonly BindingCompletionItem[];
+    readonly onRequestCompletions: (prefix: string) => void;
 }
 
 const BindingRow: FC<BindingRowProps> = ({
@@ -752,6 +760,8 @@ const BindingRow: FC<BindingRowProps> = ({
     value,
     onChange,
     inferredFields,
+    lspCompletions,
+    onRequestCompletions,
 }) => {
     return (
         <div className="flex items-center justify-between py-1 gap-2">
@@ -760,6 +770,8 @@ const BindingRow: FC<BindingRowProps> = ({
                 value={value}
                 onChange={onChange}
                 inferredFields={inferredFields}
+                lspCompletions={lspCompletions}
+                onRequestCompletions={onRequestCompletions}
                 placeholder="app_state.field"
             />
         </div>
@@ -770,12 +782,16 @@ interface CustomBindingsEditorProps {
     readonly customBindings: Readonly<Record<string, string>>;
     readonly onUpdate: (bindings: Readonly<Record<string, string>>) => void;
     readonly inferredFields: readonly import("../../utils/stateInference").InferredStateField[];
+    readonly lspCompletions: readonly BindingCompletionItem[];
+    readonly onRequestCompletions: (prefix: string) => void;
 }
 
 const CustomBindingsEditor: FC<CustomBindingsEditorProps> = ({
     customBindings,
     onUpdate,
     inferredFields,
+    lspCompletions,
+    onRequestCompletions,
 }) => {
     const entries = Object.entries(customBindings);
 
@@ -826,6 +842,8 @@ const CustomBindingsEditor: FC<CustomBindingsEditorProps> = ({
                             })
                         }
                         inferredFields={inferredFields}
+                        lspCompletions={lspCompletions}
+                        onRequestCompletions={onRequestCompletions}
                         placeholder="state.field"
                     />
                     <button

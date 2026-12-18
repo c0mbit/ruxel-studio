@@ -1,9 +1,13 @@
 {
   "name": "ruxel-studio",
   "displayName": "Ruxel Studio",
-  "description": "Universal Visual UI Builder & Scene Builder for Rust and Go desktop applications",
-  "version": "0.5.2",
+  "description": "Visual drag-and-drop UI builder for Rust desktop apps (Iced, egui, Slint, Dioxus) with lossless two-way code sync, AI generation, animations, and WASM preview.",
+  "version": "0.6.0",
   "publisher": "c0mbit",
+  "author": {
+    "name": "Oleksandr Holovanov",
+    "url": "https://c0mbit.github.io/"
+  },
   "license": "MIT OR Apache-2.0",
   "repository": {
     "type": "git",
@@ -12,27 +16,42 @@
   "bugs": {
     "url": "https://github.com/c0mbit/ruxel-studio/issues"
   },
-  "homepage": "https://github.com/c0mbit/ruxel-studio",
+  "homepage": "https://github.com/c0mbit/ruxel-studio#readme",
   "icon": "assets/icon.png",
   "engines": {
     "vscode": "^1.85.0"
   },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Visual editing works with bundled binaries in Restricted Mode. Workspace-local binaries, custom binary paths, and Cargo hot-reload are disabled until the workspace is trusted.",
+      "restrictedConfigurations": [
+        "ruxel.daemonPath",
+        "ruxel.syncServerPath"
+      ]
+    }
+  },
   "categories": [
     "Programming Languages",
-    "Other",
     "Visualization"
   ],
   "keywords": [
     "rust",
     "gui",
     "ui-builder",
+    "visual-editor",
     "scene-builder",
     "iced",
     "egui",
     "slint",
     "dioxus",
-    "fyne",
-    "visual-editor"
+    "wasm",
+    "drag-and-drop",
+    "design-system",
+    "animation",
+    "crdt",
+    "ai-ui",
+    "ast"
   ],
   "main": "./dist/extension.js",
   "contributes": {
@@ -64,6 +83,10 @@
       {
         "command": "ruxel.generateCode",
         "title": "Ruxel: Generate & Export Rust Code (ui_generated.rs & controller.rs)"
+      },
+      {
+        "command": "ruxel.setAiApiKey",
+        "title": "Ruxel Studio: Set AI Provider API Key"
       }
     ],
     "configuration": {
@@ -122,6 +145,27 @@
           "type": "boolean",
           "default": false,
           "description": "Share anonymous crash reports to help improve Ruxel parsing resilience (GDPR compliant)."
+        },
+        "ruxel.ai.provider": {
+          "type": "string",
+          "enum": [
+            "local",
+            "openai",
+            "anthropic",
+            "gemini"
+          ],
+          "default": "local",
+          "description": "AI provider used by Prompt-to-Canvas UI generation in the Extension Host."
+        },
+        "ruxel.ai.endpoint": {
+          "type": "string",
+          "default": "http://127.0.0.1:11434/v1/chat/completions",
+          "description": "HTTP endpoint for local OpenAI-compatible models (Ollama / llama.cpp) or custom cloud proxy."
+        },
+        "ruxel.ai.model": {
+          "type": "string",
+          "default": "llama3.2",
+          "description": "Model identifier sent to the configured AI provider."
         }
       }
     }
@@ -131,7 +175,7 @@
     "compile": "npm run build",
     "build": "tsc -p tsconfig.json && esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --format=cjs --platform=node",
     "watch": "tsc -watch -p tsconfig.json",
-    "test": "node test/binaryResolver.test.mjs && node test/debounceQueue.test.mjs && node test/telemetry.test.mjs && node test/assetResolver.test.mjs",
+    "test": "node test/binaryResolver.test.mjs && node test/debounceQueue.test.mjs && node test/telemetry.test.mjs && node test/assetResolver.test.mjs && node test/part1_hardening_dx.test.mjs && node test/part2_features.test.mjs",
     "package": "vsce package --no-dependencies"
   },
   "devDependencies": {

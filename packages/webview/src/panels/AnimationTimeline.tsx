@@ -1,7 +1,8 @@
-import { FC, useState, useEffect, useCallback, useMemo } from "react";
+import { FC, useState, useEffect, useCallback, useMemo, useRef } from "react";
 import type {
     AnimatedProperty,
     AnimationDefinition,
+    AnimationLoopMode,
     AnimationTrigger,
     InterpolationCurve,
     WidgetNode,
@@ -10,6 +11,13 @@ import { useEditorStore } from "../state/editorStore";
 import { useDocumentMutation } from "../hooks/useDocumentMutation";
 import { findNodeById, updateNodeProperty } from "../utils/treeTraversal";
 import { getWidgetTypeLabel, getWidgetTypeIcon } from "../utils/widgetFactory";
+import {
+    addKeyframeToAnimation,
+    deleteKeyframeFromAnimation,
+    getNormalizedKeyframes,
+    moveKeyframeInAnimation,
+    updateKeyframeInAnimation,
+} from "../utils/animationEngine";
 
 interface AnimationTimelineProps {
     readonly onDocumentChange?: (rawText: string, summary?: string) => void;
@@ -22,7 +30,12 @@ const TRIGGER_OPTIONS: readonly { readonly value: AnimationTrigger; readonly lab
     { value: "state_change", label: "State Change" },
 ];
 
-const PROPERTY_OPTIONS: readonly { readonly value: AnimatedProperty; readonly label: string; readonly defaultFrom: number; readonly defaultTo: number }[] = [
+const PROPERTY_OPTIONS: readonly {
+    readonly value: AnimatedProperty;
+    readonly label: string;
+    readonly defaultFrom: number | string;
+    readonly defaultTo: number | string;
+}[] = [
     { value: "opacity", label: "Opacity (0..1)", defaultFrom: 0, defaultTo: 1 },
     { value: "scale", label: "Scale (0.5..2.0)", defaultFrom: 0.8, defaultTo: 1.0 },
     { value: "translation_x", label: "Translate X (px)", defaultFrom: -40, defaultTo: 0 },
@@ -30,15 +43,22 @@ const PROPERTY_OPTIONS: readonly { readonly value: AnimatedProperty; readonly la
     { value: "rotation", label: "Rotation (deg)", defaultFrom: -15, defaultTo: 0 },
     { value: "width", label: "Width (px)", defaultFrom: 80, defaultTo: 160 },
     { value: "height", label: "Height (px)", defaultFrom: 30, defaultTo: 60 },
+    { value: "background_color", label: "Color (Hex)", defaultFrom: "#3b82f6", defaultTo: "#10b981" },
 ];
 
-const CURVE_OPTIONS: readonly { readonly value: InterpolationCurve; readonly label: string; readonly svgPath: string }[] = [
-    { value: "ease_in_out", label: "Ease In Out", svgPath: "M0,32 C16,32 16,0 32,0" },
-    { value: "spring", label: "Spring Physics", svgPath: "M0,32 C10,32 12,-6 18,3 C24,-2 28,1 32,0" },
-    { value: "linear", label: "Linear", svgPath: "M0,32 L32,0" },
-    { value: "ease_in", label: "Ease In", svgPath: "M0,32 C20,32 28,16 32,0" },
-    { value: "ease_out", label: "Ease Out", svgPath: "M0,32 C4,16 12,0 32,0" },
-    { value: "bounce", label: "Bounce", svgPath: "M0,32 C8,32 12,4 16,4 C20,4 22,20 25,20 C28,20 30,0 32,0" },
+const CURVE_OPTIONS: readonly { readonly value: InterpolationCurve; readonly label: string }[] = [
+    { value: "linear", label: "Linear" },
+    { value: "ease_in", label: "Ease In" },
+    { value: "ease_out", label: "Ease Out" },
+    { value: "ease_in_out", label: "Ease In Out" },
+    { value: "spring", label: "Spring" },
+    { value: "bounce", label: "Bounce" },
+];
+
+const LOOP_OPTIONS: readonly { readonly value: AnimationLoopMode; readonly label: string }[] = [
+    { value: "once", label: "Once" },
+    { value: "loop", label: "Loop" },
+    { value: "ping_pong", label: "Ping-Pong" },
 ];
 
 export const AnimationTimeline: FC<AnimationTimelineProps> = ({
@@ -48,13 +68,26 @@ export const AnimationTimeline: FC<AnimationTimelineProps> = ({
     const selectedNodeId = useEditorStore((state) => state.selectedNodeId);
     const isAnimationTimelineOpen = useEditorStore((state) => state.isAnimationTimelineOpen);
     const setIsAnimationTimelineOpen = useEditorStore((state) => state.setIsAnimationTimelineOpen);
+    const animationPreviewActive = useEditorStore((state) => state.animationPreviewActive);
+    const setAnimationPreviewActive = useEditorStore((state) => state.setAnimationPreviewActive);
+    const animationIsPlaying = useEditorStore((state) => state.animationIsPlaying);
+    const setAnimationIsPlaying = useEditorStore((state) => state.setAnimationIsPlaying);
+    const animationCurrentTimeMs = useEditorStore((state) => state.animationCurrentTimeMs);
+    const setAnimationCurrentTimeMs = useEditorStore((state) => state.setAnimationCurrentTimeMs);
+    const resetAnimationPlayback = useEditorStore((state) => state.resetAnimationPlayback);
+
     const { executeNodeMutation } = useDocumentMutation(onDocumentChange);
 
-    const [isPlaying, setIsPlaying] = useState(false);
-    const [currentTimeMs, setCurrentTimeMs] = useState(0);
+    const [timelineMaxMs, setTimelineMaxMs] = useState(1500);
     const [selectedAnimId, setSelectedAnimId] = useState<string | null>(null);
+    const [selectedKeyframeId, setSelectedKeyframeId] = useState<string | null>(null);
+    const [draggingScrubber, setDraggingScrubber] = useState(false);
+    const [draggingKf, setDraggingKf] = useState<{
+        readonly animId: string;
+        readonly keyframeId: string;
+    } | null>(null);
 
-    const maxDurationMs = 1500;
+    const rulerRef = useRef<HTMLDivElement>(null);
 
     const selectedNode: WidgetNode | null = useMemo(() => {
         if (!document || !selectedNodeId) {
@@ -66,29 +99,33 @@ export const AnimationTimeline: FC<AnimationTimelineProps> = ({
     const animations: readonly AnimationDefinition[] = selectedNode?.animations ?? [];
 
     useEffect(() => {
-        if (animations.length > 0 && !selectedAnimId) {
+        if (animations.length > 0 && (!selectedAnimId || !animations.some((a) => a.id === selectedAnimId))) {
             setSelectedAnimId(animations[0].id);
         } else if (animations.length === 0) {
             setSelectedAnimId(null);
+            setSelectedKeyframeId(null);
         }
     }, [animations, selectedAnimId]);
 
     useEffect(() => {
-        if (!isPlaying) {
+        if (!animationIsPlaying) {
             return;
         }
         const interval = setInterval(() => {
-            setCurrentTimeMs((prev) => {
-                if (prev >= maxDurationMs) {
-                    return 0;
-                }
-                return prev + 30;
-            });
+            const current = useEditorStore.getState().animationCurrentTimeMs;
+            const next = current + 30;
+            setAnimationCurrentTimeMs(next >= timelineMaxMs ? 0 : next);
         }, 30);
         return () => clearInterval(interval);
-    }, [isPlaying, maxDurationMs]);
+    }, [animationIsPlaying, timelineMaxMs, setAnimationCurrentTimeMs]);
 
-    const activeAnimation = animations.find((a) => a.id === selectedAnimId);
+    const activeAnimation = animations.find((a) => a.id === selectedAnimId) ?? null;
+    const activeKeyframes = useMemo(
+        () => (activeAnimation ? getNormalizedKeyframes(activeAnimation) : []),
+        [activeAnimation]
+    );
+    const activeKeyframe =
+        activeKeyframes.find((kf) => kf.id === selectedKeyframeId) ?? activeKeyframes[0] ?? null;
 
     const handleAddAnimation = useCallback(() => {
         if (!selectedNode) {
@@ -104,8 +141,11 @@ export const AnimationTimeline: FC<AnimationTimelineProps> = ({
             duration_ms: 600,
             delay_ms: 0,
             curve: "ease_in_out",
-            spring_stiffness: 180,
-            spring_damping: 12,
+            loop_mode: "once",
+            keyframes: [
+                { id: "kf_start", time_ms: 0, value: 0, easing: "ease_in_out" },
+                { id: "kf_end", time_ms: 600, value: 1, easing: "ease_in_out" },
+            ],
         };
 
         executeNodeMutation(`Add animation to #${selectedNode.id}`, (root: WidgetNode) => {
@@ -115,6 +155,7 @@ export const AnimationTimeline: FC<AnimationTimelineProps> = ({
             }));
         });
         setSelectedAnimId(newId);
+        setSelectedKeyframeId("kf_start");
     }, [selectedNode, executeNodeMutation]);
 
     const handleUpdateAnimation = useCallback(
@@ -152,21 +193,77 @@ export const AnimationTimeline: FC<AnimationTimelineProps> = ({
         [selectedNode, selectedAnimId, executeNodeMutation]
     );
 
+    const clientXToTimeMs = useCallback(
+        (clientX: number): number => {
+            const el = rulerRef.current;
+            if (!el) return 0;
+            const rect = el.getBoundingClientRect();
+            const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+            return Math.round((ratio * timelineMaxMs) / 10) * 10;
+        },
+        [timelineMaxMs]
+    );
+
+    const handleRulerPointerDown = useCallback(
+        (e: React.PointerEvent) => {
+            e.preventDefault();
+            setAnimationIsPlaying(false);
+            setAnimationPreviewActive(true);
+            setAnimationCurrentTimeMs(clientXToTimeMs(e.clientX));
+            setDraggingScrubber(true);
+        },
+        [clientXToTimeMs, setAnimationCurrentTimeMs, setAnimationIsPlaying, setAnimationPreviewActive]
+    );
+
+    const handleContainerPointerMove = useCallback(
+        (e: React.PointerEvent) => {
+            if (draggingScrubber) {
+                setAnimationCurrentTimeMs(clientXToTimeMs(e.clientX));
+            } else if (draggingKf && selectedNode) {
+                const targetAnim = animations.find((a) => a.id === draggingKf.animId);
+                if (!targetAnim) return;
+                const delay = targetAnim.delay_ms ?? 0;
+                const localMs = Math.max(0, clientXToTimeMs(e.clientX) - delay);
+                handleUpdateAnimation(moveKeyframeInAnimation(targetAnim, draggingKf.keyframeId, localMs));
+            }
+        },
+        [
+            draggingScrubber,
+            draggingKf,
+            selectedNode,
+            animations,
+            clientXToTimeMs,
+            setAnimationCurrentTimeMs,
+            handleUpdateAnimation,
+        ]
+    );
+
+    const handleContainerPointerUp = useCallback(() => {
+        setDraggingScrubber(false);
+        setDraggingKf(null);
+    }, []);
+
     if (!isAnimationTimelineOpen) {
         return null;
     }
 
+    const tickMarks = [0, 0.25, 0.5, 0.75, 1].map((pct) => Math.round(pct * timelineMaxMs));
+
     return (
-        <div className="h-64 border-t border-zinc-800 bg-zinc-950 flex flex-col shrink-0 overflow-hidden font-sans text-xs select-none shadow-2xl z-20">
-            <header className="h-9 px-4 bg-zinc-900/90 border-b border-zinc-800 flex items-center justify-between shrink-0">
-                <div className="flex items-center gap-3">
+        <div
+            onPointerMove={handleContainerPointerMove}
+            onPointerUp={handleContainerPointerUp}
+            className="h-72 border-t border-zinc-800 bg-zinc-950 flex flex-col shrink-0 overflow-hidden font-sans text-xs select-none shadow-2xl z-20"
+        >
+            <header className="h-9 px-3 bg-zinc-900/95 border-b border-zinc-800 flex items-center justify-between shrink-0">
+                <div className="flex items-center gap-2.5">
                     <span className="text-sm">⏱️</span>
-                    <span className="font-semibold text-zinc-200">Animation Timeline & Physics</span>
+                    <span className="font-semibold text-zinc-200">Animation Timeline</span>
                     {selectedNode ? (
                         <div className="flex items-center gap-1.5 px-2 py-0.5 rounded bg-zinc-950 border border-zinc-800">
                             <span className="text-xs">{getWidgetTypeIcon(selectedNode.widget_type)}</span>
                             <span className="font-mono text-[11px] text-zinc-300">#{selectedNode.id}</span>
-                            <span className="text-[10px] text-zinc-500 font-sans">({getWidgetTypeLabel(selectedNode.widget_type)})</span>
+                            <span className="text-[10px] text-zinc-500">({getWidgetTypeLabel(selectedNode.widget_type)})</span>
                         </div>
                     ) : (
                         <span className="text-zinc-500 italic text-[11px]">Select a widget on canvas</span>
@@ -176,32 +273,59 @@ export const AnimationTimeline: FC<AnimationTimelineProps> = ({
                 <div className="flex items-center gap-2">
                     <button
                         type="button"
-                        onClick={() => setIsPlaying(!isPlaying)}
-                        className={`px-3 py-1 rounded text-[11px] font-medium flex items-center gap-1.5 transition-colors ${
-                            isPlaying
-                                ? "bg-amber-600 text-white"
-                                : "bg-zinc-800 hover:bg-zinc-700 text-zinc-200"
+                        onClick={() => setAnimationPreviewActive(!animationPreviewActive)}
+                        className={`px-2 py-1 rounded text-[11px] border transition-colors ${
+                            animationPreviewActive
+                                ? "bg-emerald-600/20 border-emerald-500/50 text-emerald-300"
+                                : "bg-zinc-800 border-zinc-700 text-zinc-400"
                         }`}
+                        title="Preview animation directly on canvas without mutating layout"
                     >
-                        <span>{isPlaying ? "⏸ Pause" : "▶ Play"}</span>
+                        {animationPreviewActive ? "Canvas Preview: ON" : "Canvas Preview: OFF"}
                     </button>
+
                     <button
                         type="button"
-                        onClick={() => {
-                            setIsPlaying(false);
-                            setCurrentTimeMs(0);
-                        }}
+                        onClick={() => setAnimationIsPlaying(!animationIsPlaying)}
+                        className={`px-2.5 py-1 rounded text-[11px] font-medium flex items-center gap-1 transition-colors ${
+                            animationIsPlaying
+                                ? "bg-amber-600 text-white"
+                                : "bg-blue-600 hover:bg-blue-500 text-white"
+                        }`}
+                    >
+                        <span>{animationIsPlaying ? "⏸ Pause" : "▶ Play"}</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={resetAnimationPlayback}
                         className="px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-[11px]"
                     >
                         ↺ Reset
                     </button>
-                    <span className="font-mono text-zinc-400 text-[11px] min-w-[55px] text-right">
-                        {currentTimeMs}ms
+
+                    <select
+                        value={timelineMaxMs}
+                        onChange={(e) => setTimelineMaxMs(Number(e.target.value))}
+                        className="h-6 px-1.5 rounded bg-zinc-950 border border-zinc-800 font-mono text-[10px] text-zinc-300 outline-none"
+                    >
+                        <option value={1000}>1000ms</option>
+                        <option value={1500}>1500ms</option>
+                        <option value={3000}>3000ms</option>
+                        <option value={5000}>5000ms</option>
+                    </select>
+
+                    <span className="font-mono text-blue-300 text-[11px] min-w-[56px] text-right">
+                        {animationCurrentTimeMs}ms
                     </span>
+
                     <button
                         type="button"
-                        onClick={() => setIsAnimationTimelineOpen(false)}
-                        className="p-1 text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800 rounded ml-2"
+                        onClick={() => {
+                            resetAnimationPlayback();
+                            setIsAnimationTimelineOpen(false);
+                        }}
+                        className="p-1 text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800 rounded ml-1"
                         title="Close Timeline"
                     >
                         ✕
@@ -210,11 +334,11 @@ export const AnimationTimeline: FC<AnimationTimelineProps> = ({
             </header>
 
             <div className="flex-1 flex overflow-hidden">
-                <div className="w-56 border-r border-zinc-800 bg-zinc-900/40 p-2.5 flex flex-col justify-between shrink-0 overflow-y-auto">
+                <div className="w-52 border-r border-zinc-800 bg-zinc-900/40 p-2 flex flex-col justify-between shrink-0 overflow-y-auto">
                     <div className="space-y-1.5">
-                        <div className="flex items-center justify-between mb-2">
+                        <div className="flex items-center justify-between mb-1.5">
                             <span className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider">
-                                Transitions ({animations.length})
+                                Tracks ({animations.length})
                             </span>
                             <button
                                 type="button"
@@ -222,23 +346,27 @@ export const AnimationTimeline: FC<AnimationTimelineProps> = ({
                                 onClick={handleAddAnimation}
                                 className="px-1.5 py-0.5 rounded bg-blue-600/30 hover:bg-blue-600/50 text-blue-300 text-[10px] font-medium disabled:opacity-40"
                             >
-                                + Add
+                                + Track
                             </button>
                         </div>
 
                         {animations.map((anim) => (
                             <div
                                 key={anim.id}
-                                onClick={() => setSelectedAnimId(anim.id)}
-                                className={`px-2.5 py-1.5 rounded-lg flex items-center justify-between cursor-pointer transition-colors ${
+                                onClick={() => {
+                                    setSelectedAnimId(anim.id);
+                                    const kfs = getNormalizedKeyframes(anim);
+                                    setSelectedKeyframeId(kfs[0]?.id ?? null);
+                                }}
+                                className={`px-2 py-1.5 rounded-lg flex items-center justify-between cursor-pointer transition-colors ${
                                     selectedAnimId === anim.id
                                         ? "bg-blue-600/20 border border-blue-500/40 text-blue-200"
                                         : "hover:bg-zinc-800/60 text-zinc-400"
                                 }`}
                             >
                                 <div className="truncate">
-                                    <div className="font-medium text-[11px] text-zinc-200 truncate capitalize">
-                                        {anim.property.replace("_", " ")}
+                                    <div className="font-medium text-[11px] text-zinc-200 truncate">
+                                        {anim.property}
                                     </div>
                                     <div className="text-[9px] font-mono text-zinc-500">
                                         {anim.trigger} • {anim.duration_ms}ms
@@ -259,230 +387,373 @@ export const AnimationTimeline: FC<AnimationTimelineProps> = ({
 
                         {animations.length === 0 && (
                             <div className="p-3 text-center text-zinc-500 italic text-[11px]">
-                                No animations on this widget.
+                                Add an animation track to animate this widget.
                             </div>
                         )}
                     </div>
                 </div>
 
-                {activeAnimation ? (
-                    <div className="flex-1 flex overflow-hidden">
-                        <div className="flex-1 p-3.5 overflow-y-auto space-y-3.5 border-r border-zinc-800/60">
-                            <div className="grid grid-cols-3 gap-3">
-                                <div className="space-y-1">
-                                    <label className="text-[10px] text-zinc-400">Trigger</label>
-                                    <select
-                                        value={activeAnimation.trigger}
-                                        onChange={(e) =>
-                                            handleUpdateAnimation({
-                                                ...activeAnimation,
-                                                trigger: e.target.value as AnimationTrigger,
-                                            })
-                                        }
-                                        className="w-full bg-zinc-900 border border-zinc-700 rounded px-2 py-1 text-zinc-200 text-xs outline-none"
-                                    >
-                                        {TRIGGER_OPTIONS.map((t) => (
-                                            <option key={t.value} value={t.value}>
-                                                {t.label}
-                                            </option>
-                                        ))}
-                                    </select>
+                <div className="flex-1 flex flex-col overflow-hidden border-r border-zinc-800">
+                    <div
+                        ref={rulerRef}
+                        onPointerDown={handleRulerPointerDown}
+                        className="h-7 bg-zinc-900 border-b border-zinc-800 relative cursor-ew-resize shrink-0"
+                    >
+                        {tickMarks.map((ms) => {
+                            const pct = (ms / timelineMaxMs) * 100;
+                            return (
+                                <div
+                                    key={ms}
+                                    style={{ left: `${pct}%` }}
+                                    className="absolute top-0 bottom-0 border-l border-zinc-700/80 pl-1 flex items-center pointer-events-none"
+                                >
+                                    <span className="text-[9px] font-mono text-zinc-500">{ms}ms</span>
                                 </div>
-
-                                <div className="space-y-1">
-                                    <label className="text-[10px] text-zinc-400">Target Property</label>
-                                    <select
-                                        value={activeAnimation.property}
-                                        onChange={(e) => {
-                                            const prop = e.target.value as AnimatedProperty;
-                                            const opt = PROPERTY_OPTIONS.find((o) => o.value === prop);
-                                            handleUpdateAnimation({
-                                                ...activeAnimation,
-                                                property: prop,
-                                                from_value: opt?.defaultFrom ?? 0,
-                                                to_value: opt?.defaultTo ?? 1,
-                                            });
-                                        }}
-                                        className="w-full bg-zinc-900 border border-zinc-700 rounded px-2 py-1 text-zinc-200 text-xs outline-none"
-                                    >
-                                        {PROPERTY_OPTIONS.map((p) => (
-                                            <option key={p.value} value={p.value}>
-                                                {p.label}
-                                            </option>
-                                        ))}
-                                    </select>
-                                </div>
-
-                                <div className="space-y-1">
-                                    <label className="text-[10px] text-zinc-400">Duration ({activeAnimation.duration_ms}ms)</label>
-                                    <input
-                                        type="range"
-                                        min={100}
-                                        max={2000}
-                                        step={50}
-                                        value={activeAnimation.duration_ms}
-                                        onChange={(e) =>
-                                            handleUpdateAnimation({
-                                                ...activeAnimation,
-                                                duration_ms: parseFloat(e.target.value),
-                                            })
-                                        }
-                                        className="w-full h-1.5 bg-zinc-800 rounded-lg appearance-none cursor-pointer mt-2"
-                                    />
-                                </div>
-                            </div>
-
-                            <div className="grid grid-cols-2 gap-3 pt-1 border-t border-zinc-800/60">
-                                <div className="space-y-1">
-                                    <label className="text-[10px] text-zinc-400">From Value</label>
-                                    <input
-                                        type="number"
-                                        value={activeAnimation.from_value as number}
-                                        onChange={(e) =>
-                                            handleUpdateAnimation({
-                                                ...activeAnimation,
-                                                from_value: parseFloat(e.target.value) || 0,
-                                            })
-                                        }
-                                        className="w-full bg-zinc-900 border border-zinc-700 rounded px-2 py-1 text-zinc-200 text-xs font-mono outline-none"
-                                    />
-                                </div>
-                                <div className="space-y-1">
-                                    <label className="text-[10px] text-zinc-400">To Value</label>
-                                    <input
-                                        type="number"
-                                        value={activeAnimation.to_value as number}
-                                        onChange={(e) =>
-                                            handleUpdateAnimation({
-                                                ...activeAnimation,
-                                                to_value: parseFloat(e.target.value) || 0,
-                                            })
-                                        }
-                                        className="w-full bg-zinc-900 border border-zinc-700 rounded px-2 py-1 text-zinc-200 text-xs font-mono outline-none"
-                                    />
-                                </div>
-                            </div>
-
-                            <div className="space-y-1.5 pt-1 border-t border-zinc-800/60">
-                                <label className="text-[10px] text-zinc-400">Interpolation Curve</label>
-                                <div className="grid grid-cols-6 gap-2">
-                                    {CURVE_OPTIONS.map((c) => (
-                                        <button
-                                            key={c.value}
-                                            type="button"
-                                            onClick={() =>
-                                                handleUpdateAnimation({
-                                                    ...activeAnimation,
-                                                    curve: c.value,
-                                                })
-                                            }
-                                            className={`p-1.5 rounded-lg border flex flex-col items-center gap-1 transition-all ${
-                                                activeAnimation.curve === c.value
-                                                    ? "bg-blue-600/20 border-blue-500 text-blue-300"
-                                                    : "bg-zinc-900 border-zinc-800 hover:border-zinc-700 text-zinc-400"
-                                            }`}
-                                        >
-                                            <svg className="w-8 h-6 overflow-visible" viewBox="0 0 32 32">
-                                                <path d={c.svgPath} fill="none" stroke="currentColor" strokeWidth="2" />
-                                            </svg>
-                                            <span className="text-[9px] truncate">{c.label}</span>
-                                        </button>
-                                    ))}
-                                </div>
-                            </div>
-
-                            {activeAnimation.curve === "spring" && (
-                                <div className="p-2.5 rounded-lg bg-zinc-900/60 border border-zinc-800 grid grid-cols-2 gap-3">
-                                    <div className="space-y-1">
-                                        <div className="flex justify-between text-[10px]">
-                                            <span className="text-zinc-400">Spring Stiffness</span>
-                                            <span className="font-mono text-zinc-200">{activeAnimation.spring_stiffness ?? 180}</span>
-                                        </div>
-                                        <input
-                                            type="range"
-                                            min={50}
-                                            max={500}
-                                            value={activeAnimation.spring_stiffness ?? 180}
-                                            onChange={(e) =>
-                                                handleUpdateAnimation({
-                                                    ...activeAnimation,
-                                                    spring_stiffness: parseFloat(e.target.value),
-                                                })
-                                            }
-                                            className="w-full h-1 bg-zinc-800 rounded appearance-none cursor-pointer"
-                                        />
-                                    </div>
-
-                                    <div className="space-y-1">
-                                        <div className="flex justify-between text-[10px]">
-                                            <span className="text-zinc-400">Spring Damping</span>
-                                            <span className="font-mono text-zinc-200">{activeAnimation.spring_damping ?? 12}</span>
-                                        </div>
-                                        <input
-                                            type="range"
-                                            min={5}
-                                            max={50}
-                                            value={activeAnimation.spring_damping ?? 12}
-                                            onChange={(e) =>
-                                                handleUpdateAnimation({
-                                                    ...activeAnimation,
-                                                    spring_damping: parseFloat(e.target.value),
-                                                })
-                                            }
-                                            className="w-full h-1 bg-zinc-800 rounded appearance-none cursor-pointer"
-                                        />
-                                    </div>
-                                </div>
-                            )}
-                        </div>
-
-                        <div className="w-64 p-3.5 bg-zinc-950/60 flex flex-col justify-between shrink-0">
-                            <div className="space-y-2">
-                                <span className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wider">
-                                    Scrubber Preview
-                                </span>
-                                <div className="h-20 bg-zinc-900 rounded-lg border border-zinc-800 relative flex items-center justify-center overflow-hidden">
-                                    <div
-                                        className="w-8 h-8 rounded bg-blue-600 flex items-center justify-center text-white text-xs font-bold transition-all shadow-lg"
-                                        style={{
-                                            opacity:
-                                                activeAnimation.property === "opacity"
-                                                    ? Math.min(
-                                                          1,
-                                                          Math.max(
-                                                              0,
-                                                              currentTimeMs /
-                                                                  (activeAnimation.duration_ms || 1)
-                                                          )
-                                                      )
-                                                    : 1,
-                                            transform:
-                                                activeAnimation.property === "scale"
-                                                    ? `scale(${0.8 + 0.4 * (currentTimeMs / (activeAnimation.duration_ms || 1))})`
-                                                    : activeAnimation.property === "rotation"
-                                                    ? `rotate(${360 * (currentTimeMs / (activeAnimation.duration_ms || 1))}deg)`
-                                                    : "none",
-                                        }}
-                                    >
-                                        ★
-                                    </div>
-                                </div>
-                                <div className="w-full bg-zinc-900 h-1.5 rounded-full overflow-hidden">
-                                    <div
-                                        className="h-full bg-blue-500 rounded-full"
-                                        style={{ width: `${Math.min(100, (currentTimeMs / maxDurationMs) * 100)}%` }}
-                                    />
-                                </div>
-                            </div>
-
-                            <div className="text-[10px] text-zinc-500 font-mono">
-                                Interpolator: {activeAnimation.curve} • Loop: Auto
-                            </div>
+                            );
+                        })}
+                        <div
+                            style={{
+                                left: `${Math.min(100, Math.max(0, (animationCurrentTimeMs / timelineMaxMs) * 100))}%`,
+                            }}
+                            className="absolute top-0 bottom-0 w-0.5 bg-rose-500 pointer-events-none z-20"
+                        >
+                            <div className="w-2.5 h-2.5 -ml-[4px] bg-rose-500 rotate-45" />
                         </div>
                     </div>
+
+                    <div className="flex-1 relative overflow-y-auto p-2 space-y-2 bg-zinc-950">
+                        <div
+                            style={{
+                                left: `${Math.min(100, Math.max(0, (animationCurrentTimeMs / timelineMaxMs) * 100))}%`,
+                            }}
+                            className="absolute top-0 bottom-0 w-px bg-rose-500/50 pointer-events-none z-10"
+                        />
+
+                        {animations.map((anim) => {
+                            const delay = anim.delay_ms ?? 0;
+                            const kfs = getNormalizedKeyframes(anim);
+                            const startPct = Math.min(100, (delay / timelineMaxMs) * 100);
+                            const durPct = Math.min(
+                                100 - startPct,
+                                ((anim.duration_ms || 0) / timelineMaxMs) * 100
+                            );
+                            const isActiveTrack = anim.id === selectedAnimId;
+
+                            return (
+                                <div
+                                    key={anim.id}
+                                    onClick={() => setSelectedAnimId(anim.id)}
+                                    onDoubleClick={(e) => {
+                                        const clickMs = Math.max(0, clientXToTimeMs(e.clientX) - delay);
+                                        const nextAnim = addKeyframeToAnimation(anim, clickMs);
+                                        handleUpdateAnimation(nextAnim);
+                                    }}
+                                    className={`h-8 rounded bg-zinc-900/70 border relative flex items-center ${
+                                        isActiveTrack ? "border-blue-500/50" : "border-zinc-800/80"
+                                    }`}
+                                    title="Double-click lane to add a keyframe"
+                                >
+                                    {delay > 0 && (
+                                        <div
+                                            style={{ width: `${startPct}%` }}
+                                            className="h-full bg-zinc-800/40 border-r border-dashed border-zinc-700"
+                                        />
+                                    )}
+                                    <div
+                                        style={{ left: `${startPct}%`, width: `${Math.max(2, durPct)}%` }}
+                                        className="absolute h-3 rounded-full bg-blue-600/30 border border-blue-500/60"
+                                    />
+                                    {kfs.map((kf) => {
+                                        const kfLeftPct = Math.min(
+                                            99,
+                                            Math.max(0, ((delay + kf.time_ms) / timelineMaxMs) * 100)
+                                        );
+                                        const isKfSelected = isActiveTrack && selectedKeyframeId === kf.id;
+                                        return (
+                                            <button
+                                                key={kf.id}
+                                                type="button"
+                                                onPointerDown={(e) => {
+                                                    e.stopPropagation();
+                                                    setSelectedAnimId(anim.id);
+                                                    setSelectedKeyframeId(kf.id);
+                                                    setDraggingKf({ animId: anim.id, keyframeId: kf.id });
+                                                }}
+                                                style={{ left: `${kfLeftPct}%` }}
+                                                className={`absolute -translate-x-1/2 w-3.5 h-3.5 rotate-45 border transition-transform z-20 cursor-ew-resize ${
+                                                    isKfSelected
+                                                        ? "bg-amber-400 border-white scale-110"
+                                                        : "bg-blue-400 border-zinc-950 hover:scale-110"
+                                                }`}
+                                                title={`${kf.time_ms}ms: ${String(kf.value)}`}
+                                            />
+                                        );
+                                    })}
+                                </div>
+                            );
+                        })}
+                    </div>
+                </div>
+
+                {activeAnimation ? (
+                    <div className="w-80 p-3 bg-zinc-900/40 overflow-y-auto space-y-2.5 shrink-0">
+                        <div className="grid grid-cols-2 gap-2">
+                            <div className="space-y-0.5">
+                                <label className="text-[10px] text-zinc-400">Property</label>
+                                <select
+                                    value={activeAnimation.property}
+                                    onChange={(e) => {
+                                        const prop = e.target.value as AnimatedProperty;
+                                        const opt = PROPERTY_OPTIONS.find((o) => o.value === prop);
+                                        const fromVal = opt?.defaultFrom ?? 0;
+                                        const toVal = opt?.defaultTo ?? 1;
+                                        handleUpdateAnimation({
+                                            ...activeAnimation,
+                                            property: prop,
+                                            from_value: fromVal,
+                                            to_value: toVal,
+                                            keyframes: [
+                                                { id: "kf_start", time_ms: 0, value: fromVal, easing: activeAnimation.curve },
+                                                {
+                                                    id: "kf_end",
+                                                    time_ms: activeAnimation.duration_ms,
+                                                    value: toVal,
+                                                    easing: activeAnimation.curve,
+                                                },
+                                            ],
+                                        });
+                                    }}
+                                    className="w-full bg-zinc-950 border border-zinc-700 rounded px-1.5 py-1 text-zinc-200 text-[11px]"
+                                >
+                                    {PROPERTY_OPTIONS.map((p) => (
+                                        <option key={p.value} value={p.value}>
+                                            {p.label}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+
+                            <div className="space-y-0.5">
+                                <label className="text-[10px] text-zinc-400">Trigger</label>
+                                <select
+                                    value={activeAnimation.trigger}
+                                    onChange={(e) =>
+                                        handleUpdateAnimation({
+                                            ...activeAnimation,
+                                            trigger: e.target.value as AnimationTrigger,
+                                        })
+                                    }
+                                    className="w-full bg-zinc-950 border border-zinc-700 rounded px-1.5 py-1 text-zinc-200 text-[11px]"
+                                >
+                                    {TRIGGER_OPTIONS.map((t) => (
+                                        <option key={t.value} value={t.value}>
+                                            {t.label}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+
+                            <div className="space-y-0.5">
+                                <label className="text-[10px] text-zinc-400">Duration (ms)</label>
+                                <input
+                                    type="number"
+                                    min={50}
+                                    max={10000}
+                                    step={50}
+                                    value={activeAnimation.duration_ms}
+                                    onChange={(e) =>
+                                        handleUpdateAnimation({
+                                            ...activeAnimation,
+                                            duration_ms: Math.max(50, parseFloat(e.target.value) || 300),
+                                        })
+                                    }
+                                    className="w-full bg-zinc-950 border border-zinc-700 rounded px-1.5 py-1 font-mono text-[11px] text-zinc-200"
+                                />
+                            </div>
+
+                            <div className="space-y-0.5">
+                                <label className="text-[10px] text-zinc-400">Delay (ms)</label>
+                                <input
+                                    type="number"
+                                    min={0}
+                                    max={5000}
+                                    step={25}
+                                    value={activeAnimation.delay_ms ?? 0}
+                                    onChange={(e) =>
+                                        handleUpdateAnimation({
+                                            ...activeAnimation,
+                                            delay_ms: Math.max(0, parseFloat(e.target.value) || 0),
+                                        })
+                                    }
+                                    className="w-full bg-zinc-950 border border-zinc-700 rounded px-1.5 py-1 font-mono text-[11px] text-zinc-200"
+                                />
+                            </div>
+
+                            <div className="space-y-0.5">
+                                <label className="text-[10px] text-zinc-400">Loop Mode</label>
+                                <select
+                                    value={activeAnimation.loop_mode ?? (activeAnimation.auto_reverse ? "ping_pong" : "once")}
+                                    onChange={(e) =>
+                                        handleUpdateAnimation({
+                                            ...activeAnimation,
+                                            loop_mode: e.target.value as AnimationLoopMode,
+                                            auto_reverse: e.target.value === "ping_pong",
+                                        })
+                                    }
+                                    className="w-full bg-zinc-950 border border-zinc-700 rounded px-1.5 py-1 text-zinc-200 text-[11px]"
+                                >
+                                    {LOOP_OPTIONS.map((l) => (
+                                        <option key={l.value} value={l.value}>
+                                            {l.label}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+
+                            <div className="space-y-0.5">
+                                <label className="text-[10px] text-zinc-400">Track Easing</label>
+                                <select
+                                    value={activeAnimation.curve}
+                                    onChange={(e) =>
+                                        handleUpdateAnimation({
+                                            ...activeAnimation,
+                                            curve: e.target.value as InterpolationCurve,
+                                        })
+                                    }
+                                    className="w-full bg-zinc-950 border border-zinc-700 rounded px-1.5 py-1 text-zinc-200 text-[11px]"
+                                >
+                                    {CURVE_OPTIONS.map((c) => (
+                                        <option key={c.value} value={c.value}>
+                                            {c.label}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                        </div>
+
+                        {activeKeyframe && (
+                            <div className="p-2 rounded-lg bg-zinc-950/80 border border-zinc-800 space-y-2">
+                                <div className="flex items-center justify-between">
+                                    <span className="text-[10px] font-semibold uppercase tracking-wider text-amber-300">
+                                        Keyframe ({activeKeyframe.time_ms}ms)
+                                    </span>
+                                    <div className="flex items-center gap-1">
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                const localMs = Math.max(
+                                                    0,
+                                                    animationCurrentTimeMs - (activeAnimation.delay_ms ?? 0)
+                                                );
+                                                handleUpdateAnimation(
+                                                    addKeyframeToAnimation(activeAnimation, localMs)
+                                                );
+                                            }}
+                                            className="px-1.5 py-0.5 rounded bg-blue-600/30 hover:bg-blue-600/50 text-blue-200 text-[10px]"
+                                        >
+                                            + Keyframe
+                                        </button>
+                                        {activeKeyframes.length > 2 && (
+                                            <button
+                                                type="button"
+                                                onClick={() =>
+                                                    handleUpdateAnimation(
+                                                        deleteKeyframeFromAnimation(activeAnimation, activeKeyframe.id)
+                                                    )
+                                                }
+                                                className="px-1.5 py-0.5 rounded bg-rose-950/60 hover:bg-rose-900/70 text-rose-300 text-[10px]"
+                                            >
+                                                Delete
+                                            </button>
+                                        )}
+                                    </div>
+                                </div>
+
+                                <div className="grid grid-cols-3 gap-1.5">
+                                    <div className="space-y-0.5">
+                                        <label className="text-[9px] text-zinc-500">Time (ms)</label>
+                                        <input
+                                            type="number"
+                                            min={0}
+                                            value={activeKeyframe.time_ms}
+                                            onChange={(e) =>
+                                                handleUpdateAnimation(
+                                                    moveKeyframeInAnimation(
+                                                        activeAnimation,
+                                                        activeKeyframe.id,
+                                                        parseFloat(e.target.value) || 0
+                                                    )
+                                                )
+                                            }
+                                            className="w-full bg-zinc-900 border border-zinc-700 rounded px-1.5 py-0.5 font-mono text-[11px] text-zinc-200"
+                                        />
+                                    </div>
+
+                                    <div className="space-y-0.5">
+                                        <label className="text-[9px] text-zinc-500">Value</label>
+                                        {activeAnimation.property === "background_color" ? (
+                                            <input
+                                                type="color"
+                                                value={String(activeKeyframe.value || "#3b82f6")}
+                                                onChange={(e) =>
+                                                    handleUpdateAnimation(
+                                                        updateKeyframeInAnimation(
+                                                            activeAnimation,
+                                                            activeKeyframe.id,
+                                                            { value: e.target.value }
+                                                        )
+                                                    )
+                                                }
+                                                className="w-full h-6 bg-zinc-900 border border-zinc-700 rounded cursor-pointer"
+                                            />
+                                        ) : (
+                                            <input
+                                                type="number"
+                                                step={0.05}
+                                                value={Number(activeKeyframe.value) || 0}
+                                                onChange={(e) =>
+                                                    handleUpdateAnimation(
+                                                        updateKeyframeInAnimation(
+                                                            activeAnimation,
+                                                            activeKeyframe.id,
+                                                            { value: parseFloat(e.target.value) || 0 }
+                                                        )
+                                                    )
+                                                }
+                                                className="w-full bg-zinc-900 border border-zinc-700 rounded px-1.5 py-0.5 font-mono text-[11px] text-zinc-200"
+                                            />
+                                        )}
+                                    </div>
+
+                                    <div className="space-y-0.5">
+                                        <label className="text-[9px] text-zinc-500">Easing</label>
+                                        <select
+                                            value={activeKeyframe.easing ?? activeAnimation.curve}
+                                            onChange={(e) =>
+                                                handleUpdateAnimation(
+                                                    updateKeyframeInAnimation(
+                                                        activeAnimation,
+                                                        activeKeyframe.id,
+                                                        { easing: e.target.value as InterpolationCurve }
+                                                    )
+                                                )
+                                            }
+                                            className="w-full bg-zinc-900 border border-zinc-700 rounded px-1 py-0.5 text-[10px] text-zinc-200"
+                                        >
+                                            {CURVE_OPTIONS.map((c) => (
+                                                <option key={c.value} value={c.value}>
+                                                    {c.label}
+                                                </option>
+                                            ))}
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+                    </div>
                 ) : (
-                    <div className="flex-1 flex items-center justify-center text-zinc-500 italic text-xs">
-                        Select or add an animation transition to configure.
+                    <div className="w-80 p-4 flex items-center justify-center text-zinc-500 italic text-[11px] shrink-0">
+                        Select or add a track to edit keyframes & easing.
                     </div>
                 )}
             </div>

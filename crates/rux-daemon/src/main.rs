@@ -12,14 +12,15 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::Duration;
 
-use compiler::{WasmBuildResult, WasmCompiler, WasmPreviewStatus};
+use compiler::{WasmBuildResult, WasmBundleFiles, WasmCompiler, WasmPreviewStatus};
 
 use base64::prelude::*;
 use rux_ast::document::RuxDocument;
 use rux_ast::validator::DocumentValidator;
 use rux_codegen::reverse_parser::{PropertyPatch, ReverseParser};
 use rux_codegen::{
-    CodegenDiagnostic, CodegenOptions, GeneratedFile, PluginRegistry, TargetFramework,
+    generate_theme_file, CodegenDiagnostic, CodegenOptions, GeneratedFile, PluginRegistry,
+    TargetFramework,
 };
 use rux_sync_server::CrdtSession;
 use serde::{Deserialize, Serialize};
@@ -96,6 +97,12 @@ struct DaemonCodegenResult {
     auxiliary_files: Vec<GeneratedFile>,
     #[serde(skip_serializing_if = "Option::is_none")]
     framework_version: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct DaemonGenerateThemeParams {
+    content: String,
+    target_framework: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -595,6 +602,12 @@ fn handle_export_code(
     let mut auxiliary_paths = Vec::new();
     for aux in &output.auxiliary_files {
         let aux_path = out_dir.join(&aux.filename);
+        if let Some(parent) = aux_path.parent() {
+            if !parent.exists() {
+                fs::create_dir_all(parent)
+                    .map_err(|e| (-32603, format!("Failed to create dir for {}: {}", aux.filename, e)))?;
+            }
+        }
         fs::write(&aux_path, &aux.content)
             .map_err(|e| (-32603, format!("Failed to write {}: {}", aux.filename, e)))?;
         auxiliary_paths.push(aux_path.to_string_lossy().to_string());
@@ -1006,6 +1019,18 @@ struct ImportAssetResult {
     alias: String,
 }
 
+fn handle_generate_theme(params: Option<Value>) -> Result<GeneratedFile, (i32, String)> {
+    let raw_params = params.ok_or((-32602, "Missing params for rux/generateTheme".to_string()))?;
+    let theme_params: DaemonGenerateThemeParams = serde_json::from_value(raw_params)
+        .map_err(|e| (-32602, format!("Invalid params for rux/generateTheme: {}", e)))?;
+
+    let doc = RuxDocument::from_json(&theme_params.content)
+        .map_err(|e| (-32602, format!("Invalid RUX document JSON: {}", e)))?;
+
+    let framework = resolve_target_framework(theme_params.target_framework.as_deref(), None);
+    Ok(generate_theme_file(&doc, framework))
+}
+
 fn handle_compile_wasm(
     ctx: &Arc<AppContext>,
     params: Option<Value>,
@@ -1027,6 +1052,12 @@ fn handle_get_wasm_preview_status(
     ctx: &Arc<AppContext>,
 ) -> Result<WasmPreviewStatus, (i32, String)> {
     Ok(ctx.wasm_compiler.status())
+}
+
+fn handle_get_wasm_bundle(
+    ctx: &Arc<AppContext>,
+) -> Result<WasmBundleFiles, (i32, String)> {
+    Ok(ctx.wasm_compiler.get_bundle_files())
 }
 
 fn decode_base64_simple(input: &str) -> Option<Vec<u8>> {
@@ -1671,6 +1702,54 @@ fn process_json_rpc_line(ctx: &Arc<AppContext>, line: &str) -> Option<String> {
                 serde_json::to_string(&resp).ok()
             }
         },
+        "rux/getWasmBundle" => match handle_get_wasm_bundle(ctx) {
+            Ok(result) => {
+                let resp = JsonRpcResponse {
+                    jsonrpc: "2.0",
+                    id: request_id,
+                    result: Some(result),
+                    error: None,
+                };
+                serde_json::to_string(&resp).ok()
+            }
+            Err((code, message)) => {
+                let resp: JsonRpcResponse<Value> = JsonRpcResponse {
+                    jsonrpc: "2.0",
+                    id: request_id,
+                    result: None,
+                    error: Some(JsonRpcErrorResponse {
+                        code,
+                        message,
+                        data: None,
+                    }),
+                };
+                serde_json::to_string(&resp).ok()
+            }
+        },
+        "rux/generateTheme" => match handle_generate_theme(request.params) {
+            Ok(result) => {
+                let resp = JsonRpcResponse {
+                    jsonrpc: "2.0",
+                    id: request_id,
+                    result: Some(result),
+                    error: None,
+                };
+                serde_json::to_string(&resp).ok()
+            }
+            Err((code, message)) => {
+                let resp: JsonRpcResponse<Value> = JsonRpcResponse {
+                    jsonrpc: "2.0",
+                    id: request_id,
+                    result: None,
+                    error: Some(JsonRpcErrorResponse {
+                        code,
+                        message,
+                        data: None,
+                    }),
+                };
+                serde_json::to_string(&resp).ok()
+            }
+        },
         "rux/importAsset" => match handle_import_asset(request.params) {
             Ok(result) => {
                 let resp = JsonRpcResponse {
@@ -2067,10 +2146,8 @@ mod tests {
     #[test]
     fn test_telemetry_opt_in_json_rpc() {
         let ctx = create_test_context();
-        // Check initial state
         assert!(!ctx.telemetry.is_enabled());
 
-        // Opt in via JSON-RPC
         let req = r#"{"jsonrpc":"2.0","id":9,"method":"rux/setTelemetryOptIn","params":{"enabled":true}}"#;
         let response = process_json_rpc_line(&ctx, req).expect("response");
         let val: Value = serde_json::from_str(&response).expect("valid json");
@@ -2078,7 +2155,6 @@ mod tests {
         assert_eq!(val["result"]["enabled"], true);
         assert!(ctx.telemetry.is_enabled());
 
-        // Query status via JSON-RPC
         let req_status = r#"{"jsonrpc":"2.0","id":10,"method":"rux/telemetryStatus"}"#;
         let response_status = process_json_rpc_line(&ctx, req_status).expect("response");
         let val_status: Value = serde_json::from_str(&response_status).expect("valid json");
@@ -2086,7 +2162,6 @@ mod tests {
         assert!(!val_status["result"]["client_id"].as_str().unwrap().is_empty());
         assert!(!val_status["result"]["session_id"].as_str().unwrap().is_empty());
 
-        // Opt out via JSON-RPC
         let req_opt_out = r#"{"jsonrpc":"2.0","id":11,"method":"rux/setTelemetryOptIn","params":{"enabled":false}}"#;
         let response_out = process_json_rpc_line(&ctx, req_opt_out).expect("response");
         let val_out: Value = serde_json::from_str(&response_out).expect("valid json");

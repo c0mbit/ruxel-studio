@@ -40,9 +40,6 @@ export const MAX_VIEWPORT_WIDTH = 3840;
 export const MIN_VIEWPORT_HEIGHT = 200;
 export const MAX_VIEWPORT_HEIGHT = 2560;
 
-/**
- * Calculates effective dimensions for a given device mode, orientation, and custom dimensions.
- */
 export function calculateEffectiveDimensions(
     mode: DevicePreset,
     orientation: DeviceOrientation,
@@ -62,7 +59,6 @@ export function calculateEffectiveDimensions(
     }
 
     if (mode === "desktop") {
-        // Desktop default is landscape (1440x900). Portrait is 900x1440.
         if (orientation === "portrait") {
             return {
                 width: Math.min(preset.width, preset.height),
@@ -75,7 +71,6 @@ export function calculateEffectiveDimensions(
         };
     }
 
-    // Mobile / Tablet default is portrait.
     if (orientation === "landscape") {
         return {
             width: Math.max(preset.width, preset.height),
@@ -89,9 +84,6 @@ export function calculateEffectiveDimensions(
     };
 }
 
-/**
- * Calculates the proportional scale factor when a device frame exceeds available panel bounds.
- */
 export function calculateProportionalScale(
     availableWidth: number,
     availableHeight: number,
@@ -115,9 +107,6 @@ export function calculateProportionalScale(
     return 1.0;
 }
 
-/**
- * Calculates centered viewport frame bounds and transform parameters.
- */
 export function calculateViewportFrameBounds(
     availableWidth: number,
     availableHeight: number,
@@ -140,9 +129,6 @@ export function calculateViewportFrameBounds(
     };
 }
 
-/**
- * Adjusts pointer screen coordinates relative to a scaled viewport frame.
- */
 export function mapPointerToViewport(
     screenX: number,
     screenY: number,
@@ -172,7 +158,6 @@ export interface ViewportState {
     readonly hoveredNodeId: string | null;
     readonly nodeBounds: ReadonlyMap<string, NodeBounds>;
 
-    // Responsive Preview State
     readonly deviceMode: DevicePreset;
     readonly orientation: DeviceOrientation;
     readonly customDimensions: ViewportDimensions;
@@ -215,7 +200,6 @@ export interface ViewportState {
     readonly unregisterNodeBounds: (id: string) => void;
     readonly clearAllBounds: () => void;
 
-    // Responsive Preview Actions
     readonly setDeviceMode: (mode: DevicePreset) => void;
     readonly setOrientation: (orientation: DeviceOrientation) => void;
     readonly toggleOrientation: () => void;
@@ -239,9 +223,10 @@ export interface ViewportState {
 const MIN_ZOOM = 0.1;
 const MAX_ZOOM = 4.0;
 
-let cachedEffectiveDimensions: ViewportDimensions | null = null;
+export const useViewportStore = create<ViewportState>((set, get) => {
+    let cachedEffectiveDimensions: ViewportDimensions | null = null;
 
-export const useViewportStore = create<ViewportState>((set, get) => ({
+    return {
     camera: {
         panX: 120,
         panY: 80,
@@ -260,7 +245,6 @@ export const useViewportStore = create<ViewportState>((set, get) => ({
     hoveredNodeId: null,
     nodeBounds: new Map(),
 
-    // Responsive Preview initial state
     deviceMode: "responsive",
     orientation: "portrait",
     customDimensions: {
@@ -483,7 +467,6 @@ export const useViewportStore = create<ViewportState>((set, get) => ({
         set({ nodeBounds: new Map() });
     },
 
-    // Responsive Preview Actions Implementation
     setDeviceMode: (mode) => {
         const currentMode = get().deviceMode;
         const targetOrientation = mode === "desktop" ? "landscape" : "portrait";
@@ -593,4 +576,5 @@ export const useViewportStore = create<ViewportState>((set, get) => ({
             },
         });
     },
-}));
+    };
+});

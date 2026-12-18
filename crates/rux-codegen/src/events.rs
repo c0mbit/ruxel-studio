@@ -28,7 +28,7 @@ pub struct EventCollector;
 impl EventCollector {
     pub fn collect_document(doc: &RuxDocument) -> Vec<BoundEvent> {
         let mut events: Vec<BoundEvent> = Vec::new();
-        let mut seen_pairs: HashSet<(String, String)> = HashSet::new();
+        let mut seen_pairs: HashSet<(String, String, String, String)> = HashSet::new();
         Self::traverse_node(&doc.root, &mut events, &mut seen_pairs);
         events
     }
@@ -36,7 +36,7 @@ impl EventCollector {
     fn traverse_node(
         node: &WidgetNode,
         events: &mut Vec<BoundEvent>,
-        seen_pairs: &mut HashSet<(String, String)>,
+        seen_pairs: &mut HashSet<(String, String, String, String)>,
     ) {
         if let Some(h) = &node.events.on_click {
             Self::add_event(
@@ -92,6 +92,7 @@ impl EventCollector {
         }
         for (custom_key, h) in &node.events.custom_events {
             let payload = if custom_key.contains("click")
+                || custom_key.contains("press")
                 || custom_key.contains("hover")
                 || custom_key.contains("focus")
             {
@@ -100,6 +101,8 @@ impl EventCollector {
                 EventPayloadType::Bool
             } else if custom_key.contains("num") || custom_key.contains("count") {
                 EventPayloadType::F64
+            } else if custom_key.contains("submit") || custom_key.contains("change") {
+                EventPayloadType::String
             } else {
                 EventPayloadType::Unit
             };
@@ -117,7 +120,7 @@ impl EventCollector {
         handler: &EventHandler,
         payload_type: EventPayloadType,
         events: &mut Vec<BoundEvent>,
-        seen_pairs: &mut HashSet<(String, String)>,
+        seen_pairs: &mut HashSet<(String, String, String, String)>,
     ) {
         let variant = if let Some(msg) = &handler.message {
             if msg.trim().is_empty() {
@@ -130,7 +133,12 @@ impl EventCollector {
         };
 
         let method = to_handler_name(&handler.handler_name);
-        let pair_key = (variant.clone(), method.clone());
+        let pair_key = (
+            node.id.clone(),
+            event_kind.to_string(),
+            variant.clone(),
+            method.clone(),
+        );
         if !seen_pairs.contains(&pair_key) {
             seen_pairs.insert(pair_key);
             events.push(BoundEvent {

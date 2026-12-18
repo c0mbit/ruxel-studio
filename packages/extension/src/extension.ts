@@ -45,6 +45,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         vscode.commands.registerCommand(
             "ruxel.validateCurrentDocument",
             async () => {
+                const activeManager = editorProvider.getActiveManager();
+                if (activeManager) {
+                    await activeManager.runValidation(activeManager.getDocumentText());
+                    return;
+                }
+
                 const activeEditor = vscode.window.activeTextEditor;
                 if (!activeEditor || !activeEditor.document.fileName.endsWith(".rux")) {
                     void vscode.window.showWarningMessage(
@@ -80,6 +86,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         vscode.commands.registerCommand(
             "ruxel.formatCurrentDocument",
             async () => {
+                const activeManager = editorProvider.getActiveManager();
+                if (activeManager) {
+                    await activeManager.formatDocument();
+                    return;
+                }
+
                 const activeEditor = vscode.window.activeTextEditor;
                 if (!activeEditor || !activeEditor.document.fileName.endsWith(".rux")) {
                     return;
@@ -118,6 +130,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
     context.subscriptions.push(
         vscode.commands.registerCommand("ruxel.generateCode", async () => {
+            const activeManager = editorProvider.getActiveManager();
+            if (activeManager) {
+                await activeManager.exportCodeToDisk();
+                return;
+            }
+
             const activeEditor = vscode.window.activeTextEditor;
             if (!activeEditor || !activeEditor.document.fileName.endsWith(".rux")) {
                 void vscode.window.showWarningMessage(
@@ -170,6 +188,44 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         })
     );
 
+    context.subscriptions.push(
+        vscode.commands.registerCommand("ruxel.setAiApiKey", async () => {
+            const config = vscode.workspace.getConfiguration("ruxel");
+            const configuredProvider = config.get<string>("ai.provider", "local");
+            const providerChoices = ["openai", "anthropic", "gemini", "local"].sort((a, b) =>
+                a === configuredProvider ? -1 : b === configuredProvider ? 1 : 0
+            );
+            const provider = await vscode.window.showQuickPick(providerChoices, {
+                placeHolder: "Select AI provider to configure API key in VS Code SecretStorage",
+                ignoreFocusOut: true,
+            });
+            if (!provider) {
+                return;
+            }
+            const secretKeyName = `ruxel.ai.apiKey.${provider}`;
+            const entered = await vscode.window.showInputBox({
+                prompt: `Enter API key for ${provider} (leave empty to remove stored key)`,
+                password: true,
+                ignoreFocusOut: true,
+            });
+            if (entered === undefined) {
+                return;
+            }
+            const trimmed = entered.trim();
+            if (!trimmed) {
+                await context.secrets.delete(secretKeyName);
+                void vscode.window.showInformationMessage(
+                    `Ruxel Studio: Cleared stored API key for ${provider}.`
+                );
+                return;
+            }
+            await context.secrets.store(secretKeyName, trimmed);
+            void vscode.window.showInformationMessage(
+                `Ruxel Studio: Saved API key for ${provider} securely in VS Code SecretStorage.`
+            );
+        })
+    );
+
     await initializeTelemetry(context, daemonClient);
 }
 
@@ -186,7 +242,7 @@ async function initializeTelemetry(
         try {
             await daemonClient.setTelemetryOptIn(enabled);
         } catch {
-            // Daemon may still be launching
+            return;
         }
     };
 

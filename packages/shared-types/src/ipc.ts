@@ -1,5 +1,7 @@
+import type { CreateTeamPresetRequest, TeamPreset } from "./crdt";
 import type { RuxDocument } from "./document";
 import type { TargetFramework } from "./metadata";
+import type { WidgetNode } from "./widget";
 
 export interface DaemonValidationError {
     readonly message: string;
@@ -118,6 +120,24 @@ export interface ResolvedAssetItem {
 
 export type ResolvedAssetMap = Readonly<Record<string, ResolvedAssetItem>>;
 
+export interface BindingCompletionItem {
+    readonly label: string;
+    readonly insertText: string;
+    readonly detail?: string;
+    readonly kind: "field" | "method" | "struct" | "variable";
+    readonly source: "lsp" | "fallback";
+}
+
+export type HotReloadStatus = "idle" | "compiling" | "running" | "error";
+
+export interface HotReloadStatePayload {
+    readonly enabled: boolean;
+    readonly status: HotReloadStatus;
+    readonly message?: string;
+    readonly errorOutput?: string;
+    readonly timestamp: number;
+}
+
 export type ExtensionToWebviewMessage =
     | {
           readonly type: "DOCUMENT_INIT";
@@ -187,6 +207,9 @@ export type ExtensionToWebviewMessage =
           readonly buildTimeMs?: number;
           readonly log?: string;
           readonly error?: string;
+          readonly targetFramework?: TargetFramework;
+          readonly autoOpenPreview?: boolean;
+          readonly cspRefreshed?: boolean;
       }
     | {
           readonly type: "IMPORT_ASSET_RESULT";
@@ -221,6 +244,72 @@ export type ExtensionToWebviewMessage =
     | {
           readonly type: "ASSET_MAP_UPDATE";
           readonly assets: Record<string, ResolvedAssetItem>;
+      }
+    | {
+          readonly type: "FETCH_PRESETS_RESULT";
+          readonly requestId?: string;
+          readonly success: boolean;
+          readonly presets?: readonly TeamPreset[];
+          readonly error?: string;
+      }
+    | {
+          readonly type: "SAVE_PRESET_RESULT";
+          readonly requestId?: string;
+          readonly success: boolean;
+          readonly preset?: TeamPreset;
+          readonly error?: string;
+      }
+    | {
+          readonly type: "DELETE_PRESET_RESULT";
+          readonly requestId?: string;
+          readonly success: boolean;
+          readonly presetId: string;
+          readonly error?: string;
+      }
+    | {
+          readonly type: "JUMP_TO_CODE_RESULT";
+          readonly nodeId: string;
+          readonly found: boolean;
+          readonly filePath?: string;
+          readonly line?: number;
+      }
+    | {
+          readonly type: "BINDING_COMPLETIONS_RESULT";
+          readonly requestId: string;
+          readonly prefix: string;
+          readonly items: readonly BindingCompletionItem[];
+          readonly source: "lsp" | "fallback" | "mixed";
+      }
+    | {
+          readonly type: "HOT_RELOAD_STATUS";
+          readonly payload: HotReloadStatePayload;
+      }
+    | {
+          readonly type: "EXPORT_THEME_RESULT";
+          readonly success: boolean;
+          readonly filePath?: string;
+          readonly filename?: string;
+          readonly content?: string;
+          readonly error?: string;
+      }
+    | {
+          readonly type: "AI_UI_GENERATION_RESULT";
+          readonly requestId: string;
+          readonly success: boolean;
+          readonly mode: "replace" | "insert";
+          readonly targetParentId?: string;
+          readonly document?: RuxDocument;
+          readonly widgetNode?: WidgetNode;
+          readonly provider?: string;
+          readonly model?: string;
+          readonly error?: string;
+      }
+    | {
+          readonly type: "EXPORT_WASM_BUNDLE_RESULT";
+          readonly success: boolean;
+          readonly outputDir?: string;
+          readonly files?: readonly string[];
+          readonly error?: string;
       };
 
 export type WebviewToExtensionMessage =
@@ -308,6 +397,68 @@ export type WebviewToExtensionMessage =
     | {
           readonly type: "EXECUTE_COMMAND";
           readonly command: "undo" | "redo" | "save" | "format";
+      }
+    | {
+          readonly type: "FETCH_PRESETS";
+          readonly requestId?: string;
+          readonly serverUrl?: string;
+      }
+    | {
+          readonly type: "SAVE_PRESET";
+          readonly requestId?: string;
+          readonly serverUrl?: string;
+          readonly preset: CreateTeamPresetRequest;
+      }
+    | {
+          readonly type: "DELETE_PRESET";
+          readonly requestId?: string;
+          readonly serverUrl?: string;
+          readonly presetId: string;
+      }
+    | {
+          readonly type: "JUMP_TO_CODE";
+          readonly nodeId: string;
+      }
+    | {
+          readonly type: "REQUEST_BINDING_COMPLETIONS";
+          readonly requestId: string;
+          readonly prefix: string;
+      }
+    | {
+          readonly type: "TOGGLE_HOT_RELOAD";
+          readonly enabled: boolean;
+          readonly mode?: "check" | "run";
+      }
+    | {
+          readonly type: "EXPORT_THEME_TO_DISK";
+          readonly rawText: string;
+          readonly outputDir?: string;
+          readonly targetFramework?: TargetFramework;
+      }
+    | {
+          readonly type: "GENERATE_UI_FROM_PROMPT";
+          readonly requestId: string;
+          readonly prompt: string;
+          readonly mode: "replace" | "insert";
+          readonly targetParentId?: string;
+          readonly targetFramework?: TargetFramework;
+      }
+    | {
+          readonly type: "CANCEL_AI_UI_GENERATION";
+          readonly requestId: string;
+      }
+    | {
+          readonly type: "OPEN_AI_KEY_SETTINGS";
+      }
+    | {
+          readonly type: "OPEN_WASM_PREVIEW_EXTERNAL";
+          readonly previewUrl: string;
+          readonly mode: "external" | "simple_browser";
+      }
+    | {
+          readonly type: "EXPORT_WASM_WEB_BUNDLE";
+          readonly outputDir?: string;
+          readonly targetFramework?: TargetFramework;
       };
 
 export interface JsonRpcRequest<T = unknown> {
@@ -488,5 +639,17 @@ export interface DaemonCrdtApplyDeltaResult {
     readonly success: boolean;
     readonly state_vector_base64: string;
     readonly updated_ast?: RuxDocument;
+}
+
+export interface DaemonGenerateThemeParams {
+    readonly content: string;
+    readonly target_framework?: TargetFramework;
+}
+
+export interface DaemonWasmBundleResult {
+    readonly html: string;
+    readonly js: string;
+    readonly wasm_base64: string;
+    readonly framework: string;
 }
 

@@ -39,6 +39,25 @@ export interface RuxDocument {
     readonly children?: readonly WidgetNode[];
 }
 
+function stripInternalCrdtKeysFromNode(
+    node: WidgetNode | Record<string, unknown>
+): WidgetNode {
+    if (!node || typeof node !== "object") {
+        return node as WidgetNode;
+    }
+    const raw = node as Record<string, unknown>;
+    const { _order: _crdtOrder, children: rawChildren, ...rest } = raw;
+    if (Array.isArray(rawChildren)) {
+        return {
+            ...rest,
+            children: (rawChildren as (WidgetNode | Record<string, unknown>)[]).map((child) =>
+                stripInternalCrdtKeysFromNode(child)
+            ),
+        } as unknown as WidgetNode;
+    }
+    return rest as unknown as WidgetNode;
+}
+
 export function parseRuxDocument(rawJson: string): RuxDocument | null {
     try {
         const raw = JSON.parse(rawJson);
@@ -62,7 +81,22 @@ export function parseRuxDocument(rawJson: string): RuxDocument | null {
             ? rawMeta.target_frameworks
             : ["iced"];
 
+        const {
+            schema_version: _metaSchemaVer,
+            app_name: _metaAppName,
+            name: _metaName,
+            app_version: _metaAppVer,
+            version: _metaVer,
+            target_frameworks: _metaTargets,
+            description: _metaDesc,
+            authors: _metaAuthors,
+            author: _metaAuthor,
+            license: _metaLicense,
+            ...unknownMetaKeys
+        } = rawMeta;
+
         const metadata: ProjectMetadata = {
+            ...unknownMetaKeys,
             schema_version: schemaVersion,
             app_name: appName,
             app_version: appVersion,
@@ -122,10 +156,29 @@ export function parseRuxDocument(rawJson: string): RuxDocument | null {
             rawRoot.props ??
             {}) as WidgetProperties;
         const rootChildren = Array.isArray(rawRoot.children)
-            ? (rawRoot.children as readonly WidgetNode[])
+            ? (rawRoot.children as (WidgetNode | Record<string, unknown>)[]).map((child) =>
+                  stripInternalCrdtKeysFromNode(child)
+              )
             : [];
 
+        const {
+            id: _rootId,
+            widget_type: _rootWt,
+            type: _rootLegacyType,
+            properties: _rootPropsKey,
+            props: _rootLegacyProps,
+            layout: _rootLayout,
+            events: _rootEvents,
+            bindings: _rootBindings,
+            animations: _rootAnims,
+            slot: _rootSlot,
+            children: _rootChildren,
+            _order: _rootCrdtOrder,
+            ...unknownRootKeys
+        } = rawRoot;
+
         const root: WidgetNode = {
+            ...unknownRootKeys,
             id: typeof rawRoot.id === "string" ? rawRoot.id : "root",
             widget_type: rootWidgetType,
             properties: rootProps,
@@ -145,7 +198,39 @@ export function parseRuxDocument(rawJson: string): RuxDocument | null {
             children: rootChildren,
         };
 
+        const {
+            $schema: _docSchema,
+            schema_version: _docSchemaVer,
+            version: _docVer,
+            metadata: _docMeta,
+            window: _docWindow,
+            assets: _docAssets,
+            theme: _docTheme,
+            root: _docRoot,
+            components: _docComponents,
+            i18n: _docI18n,
+            type: _docLegacyType,
+            props: _docLegacyProps,
+            children: _docLegacyChildren,
+            ...unknownTopKeys
+        } = record;
+
+        const parsedComponents =
+            record.components && typeof record.components === "object"
+                ? Object.fromEntries(
+                      Object.entries(
+                          record.components as Record<string, ComponentDefinition & Record<string, unknown>>
+                      ).map(([key, comp]) => [
+                          key,
+                          comp && typeof comp === "object" && comp.root && typeof comp.root === "object"
+                              ? { ...comp, root: stripInternalCrdtKeysFromNode(comp.root) }
+                              : comp,
+                      ])
+                  )
+                : undefined;
+
         return {
+            ...unknownTopKeys,
             $schema:
                 typeof record.$schema === "string" ? record.$schema : undefined,
             schema_version: schemaVersion,
@@ -154,8 +239,8 @@ export function parseRuxDocument(rawJson: string): RuxDocument | null {
             window,
             assets,
             theme,
-            ...(record.components && typeof record.components === "object"
-                ? { components: record.components as Record<string, ComponentDefinition> }
+            ...(parsedComponents
+                ? { components: parsedComponents as Record<string, ComponentDefinition> }
                 : {}),
             ...(record.i18n && typeof record.i18n === "object"
                 ? { i18n: record.i18n as I18nConfig }
@@ -277,29 +362,43 @@ export function cleanWidgetNodeForSerialization(
     const widgetType = (raw.widget_type ?? raw.type ?? "v_box") as WidgetType;
     const properties = (raw.properties ?? raw.props ?? {}) as WidgetProperties;
 
-    delete raw.type;
-    delete raw.props;
+    const {
+        type: _legacyType,
+        props: _legacyProps,
+        id: rawId,
+        widget_type: _wt,
+        slot: rawSlot,
+        properties: _props,
+        layout: rawLayout,
+        events: rawEvents,
+        bindings: rawBindings,
+        animations: rawAnimations,
+        children: rawChildren,
+        _order: _crdtOrder,
+        ...unknownKeys
+    } = raw;
 
     const cleaned: WidgetNode = {
-        id: typeof raw.id === "string" ? raw.id : "root",
+        ...unknownKeys,
+        id: typeof rawId === "string" ? rawId : "root",
         widget_type: widgetType,
-        ...(typeof raw.slot === "string" ? { slot: raw.slot } : {}),
+        ...(typeof rawSlot === "string" ? { slot: rawSlot } : {}),
         properties,
-        ...(raw.layout && typeof raw.layout === "object"
-            ? { layout: raw.layout as WidgetNode["layout"] }
+        ...(rawLayout && typeof rawLayout === "object"
+            ? { layout: rawLayout as WidgetNode["layout"] }
             : {}),
-        ...(raw.events && typeof raw.events === "object"
-            ? { events: raw.events as WidgetNode["events"] }
+        ...(rawEvents && typeof rawEvents === "object"
+            ? { events: rawEvents as WidgetNode["events"] }
             : {}),
-        ...(raw.bindings && typeof raw.bindings === "object"
-            ? { bindings: raw.bindings as WidgetNode["bindings"] }
+        ...(rawBindings && typeof rawBindings === "object"
+            ? { bindings: rawBindings as WidgetNode["bindings"] }
             : {}),
-        ...(Array.isArray(raw.animations)
-            ? { animations: raw.animations as WidgetNode["animations"] }
+        ...(Array.isArray(rawAnimations)
+            ? { animations: rawAnimations as WidgetNode["animations"] }
             : {}),
-        ...(Array.isArray(raw.children)
+        ...(Array.isArray(rawChildren)
             ? {
-                  children: (raw.children as (WidgetNode | Record<string, unknown>)[]).map(
+                  children: (rawChildren as (WidgetNode | Record<string, unknown>)[]).map(
                       (c) => cleanWidgetNodeForSerialization(c)
                   ),
               }
@@ -313,9 +412,6 @@ export function cleanDocumentForSerialization(
     doc: RuxDocument | Record<string, unknown>
 ): RuxDocument {
     const raw = { ...doc } as Record<string, unknown>;
-    delete raw.type;
-    delete raw.props;
-    delete raw.children;
 
     const rawMeta = (
         raw.metadata && typeof raw.metadata === "object"
@@ -335,7 +431,24 @@ export function cleanDocumentForSerialization(
           ? [String(rawMeta.author)]
           : [];
 
+    const {
+        schema_version: _metaSchemaVer,
+        app_name: _metaAppName,
+        name: _metaName,
+        app_version: _metaAppVer,
+        version: _metaVer,
+        target_frameworks: _metaTargets,
+        description: _metaDesc,
+        authors: _metaAuthors,
+        author: _metaAuthor,
+        license: _metaLicense,
+        created_at: _metaCreatedAt,
+        updated_at: _metaUpdatedAt,
+        ...unknownMetaKeys
+    } = rawMeta;
+
     const metadata: ProjectMetadata = {
+        ...unknownMetaKeys,
         schema_version: schemaVersion,
         app_name: appName,
         app_version: appVersion,
@@ -366,7 +479,25 @@ export function cleanDocumentForSerialization(
                   children: [],
               } as WidgetNode);
 
+    const {
+        $schema: _docSchema,
+        schema_version: _docSchemaVer,
+        version: _docVer,
+        metadata: _docMeta,
+        window: _docWindow,
+        assets: _docAssets,
+        i18n: _docI18n,
+        theme: _docTheme,
+        root: _docRoot,
+        components: _docComponents,
+        type: _docLegacyType,
+        props: _docLegacyProps,
+        children: _docLegacyChildren,
+        ...unknownTopKeys
+    } = raw;
+
     const cleaned: RuxDocument = {
+        ...unknownTopKeys,
         ...(typeof raw.$schema === "string" ? { $schema: raw.$schema } : {}),
         schema_version: schemaVersion,
         version: appVersion,
@@ -388,15 +519,24 @@ export function cleanDocumentForSerialization(
             ? {
                   components: Object.fromEntries(
                       Object.entries(
-                          raw.components as Record<string, ComponentDefinition>
-                      ).map(([k, comp]) => [
-                          k,
-                          {
-                              name: comp.name || k,
-                              root: cleanWidgetNodeForSerialization(comp.root),
-                              ...(comp.file_path ? { file_path: comp.file_path } : {}),
-                          },
-                      ])
+                          raw.components as Record<string, ComponentDefinition & Record<string, unknown>>
+                      ).map(([k, comp]) => {
+                          const {
+                              name: compName,
+                              root: compRoot,
+                              file_path: compFilePath,
+                              ...unknownCompKeys
+                          } = comp;
+                          return [
+                              k,
+                              {
+                                  ...unknownCompKeys,
+                                  name: compName || k,
+                                  root: cleanWidgetNodeForSerialization(compRoot),
+                                  ...(compFilePath ? { file_path: compFilePath } : {}),
+                              },
+                          ];
+                      })
                   ),
               }
             : {}),

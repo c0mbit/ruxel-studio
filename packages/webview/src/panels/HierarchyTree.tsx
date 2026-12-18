@@ -2,6 +2,7 @@ import { FC, useState, useEffect, useCallback, useRef } from "react";
 import { type WidgetNode, serializeRuxDocument } from "@ruxel/shared-types";
 import { useEditorStore } from "../state/editorStore";
 import { useDocumentMutation } from "../hooks/useDocumentMutation";
+import { useExtensionIpc } from "../hooks/useExtensionIpc";
 import {
     findNodeById,
     findParentNode,
@@ -36,6 +37,7 @@ export const HierarchyTree: FC<HierarchyTreeProps> = ({
     const selectedNodeId = useEditorStore((state) => state.selectedNodeId);
     const setSelectedNodeId = useEditorStore((state) => state.setSelectedNodeId);
     const { executeNodeMutation } = useDocumentMutation(onDocumentChange);
+    const { sendJumpToCode } = useExtensionIpc();
 
     const [dropTarget, setDropTarget] = useState<DropTarget | null>(null);
     const [expandedNodes, setExpandedNodes] = useState<ReadonlySet<string>>(
@@ -370,6 +372,7 @@ export const HierarchyTree: FC<HierarchyTreeProps> = ({
                     onDelete={handleDeleteNode}
                     onDuplicate={handleDuplicateNode}
                     onExtractComponent={handleExtractComponent}
+                    onJumpToCode={sendJumpToCode}
                     isRoot
                 />
 
@@ -421,6 +424,7 @@ interface TreeNodeRowProps {
     readonly onDelete: (nodeId: string) => void;
     readonly onDuplicate: (nodeId: string) => void;
     readonly onExtractComponent: (nodeId: string) => void;
+    readonly onJumpToCode: (nodeId: string) => void;
     readonly isRoot?: boolean;
 }
 
@@ -442,6 +446,7 @@ const TreeNodeRow: FC<TreeNodeRowProps> = ({
     onDelete,
     onDuplicate,
     onExtractComponent,
+    onJumpToCode,
     isRoot,
 }) => {
     const hasChildren = (node.children?.length ?? 0) > 0;
@@ -541,6 +546,30 @@ const TreeNodeRow: FC<TreeNodeRowProps> = ({
                 )}
 
                 <div className="ml-auto shrink-0 hidden group-hover:flex items-center gap-0.5">
+                    <button
+                        type="button"
+                        onClick={(e) => {
+                            e.stopPropagation();
+                            onJumpToCode(node.id);
+                        }}
+                        className="w-5 h-5 flex items-center justify-center rounded hover:bg-blue-900/60 text-zinc-500 hover:text-blue-300"
+                        title="Jump to Code"
+                    >
+                        <svg
+                            className="w-3 h-3"
+                            fill="none"
+                            viewBox="0 0 24 24"
+                            stroke="currentColor"
+                            strokeWidth={2}
+                        >
+                            <path
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                d="M10 20l4-16m4 4l4 4-4 4M6 16l-4-4 4-4"
+                            />
+                        </svg>
+                    </button>
+
                     <button
                         type="button"
                         onClick={(e) => {
@@ -687,6 +716,7 @@ const TreeNodeRow: FC<TreeNodeRowProps> = ({
                         onDelete={onDelete}
                         onDuplicate={onDuplicate}
                         onExtractComponent={onExtractComponent}
+                        onJumpToCode={onJumpToCode}
                     />
                 ))}
         </div>

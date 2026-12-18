@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { useHistoryStore } from "../state/historyStore";
 
 interface KeyboardShortcutsOptions {
@@ -12,6 +12,11 @@ interface KeyboardShortcutsOptions {
 export function useKeyboardShortcuts(options?: KeyboardShortcutsOptions): void {
     const undo = useHistoryStore((state) => state.undo);
     const redo = useHistoryStore((state) => state.redo);
+    const optionsRef = useRef(options);
+
+    useEffect(() => {
+        optionsRef.current = options;
+    }, [options]);
 
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
@@ -24,7 +29,7 @@ export function useKeyboardShortcuts(options?: KeyboardShortcutsOptions): void {
 
             if (modifierKey && e.key.toLowerCase() === "s") {
                 e.preventDefault();
-                options?.onSave?.();
+                optionsRef.current?.onSave?.();
                 return;
             }
 
@@ -36,10 +41,10 @@ export function useKeyboardShortcuts(options?: KeyboardShortcutsOptions): void {
                 e.preventDefault();
                 if (e.shiftKey) {
                     redo();
-                    options?.onRedo?.();
+                    optionsRef.current?.onRedo?.();
                 } else {
                     undo();
-                    options?.onUndo?.();
+                    optionsRef.current?.onUndo?.();
                 }
                 return;
             }
@@ -47,19 +52,19 @@ export function useKeyboardShortcuts(options?: KeyboardShortcutsOptions): void {
             if (modifierKey && e.key.toLowerCase() === "y") {
                 e.preventDefault();
                 redo();
-                options?.onRedo?.();
+                optionsRef.current?.onRedo?.();
                 return;
             }
 
             if (e.key === "Delete" || e.key === "Backspace") {
                 e.preventDefault();
-                options?.onDelete?.();
+                optionsRef.current?.onDelete?.();
                 return;
             }
 
             if (modifierKey && e.key.toLowerCase() === "d") {
                 e.preventDefault();
-                options?.onDuplicate?.();
+                optionsRef.current?.onDuplicate?.();
                 return;
             }
         };
@@ -68,5 +73,5 @@ export function useKeyboardShortcuts(options?: KeyboardShortcutsOptions): void {
         return () => {
             window.removeEventListener("keydown", handleKeyDown);
         };
-    }, [undo, redo, options]);
+    }, [undo, redo]);
 }

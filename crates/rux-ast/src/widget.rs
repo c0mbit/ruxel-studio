@@ -145,6 +145,24 @@ pub enum AnimatedProperty {
     Height,
 }
 
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AnimationLoopMode {
+    #[default]
+    Once,
+    Loop,
+    PingPong,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AnimationKeyframe {
+    pub id: String,
+    pub time_ms: f64,
+    pub value: serde_json::Value,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub easing: Option<InterpolationCurve>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AnimationDefinition {
     pub id: String,
@@ -165,6 +183,10 @@ pub struct AnimationDefinition {
     pub iterations: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub auto_reverse: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keyframes: Option<Vec<AnimationKeyframe>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub loop_mode: Option<AnimationLoopMode>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -465,6 +487,14 @@ pub struct WidgetProperties {
     pub spacing: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub padding: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spacing_token: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub padding_token: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub radius_token: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub typography_token: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fill_width: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]

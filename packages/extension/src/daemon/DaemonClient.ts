@@ -15,6 +15,7 @@ import {
     type DaemonExportCodeResult,
     type DaemonFormatParams,
     type DaemonFrameworkSyncStatusResult,
+    type DaemonGenerateThemeParams,
     type DaemonImportAssetParams,
     type DaemonImportAssetResult,
     type DaemonImportFigmaParams,
@@ -29,9 +30,11 @@ import {
     type DaemonValidateParams,
     type DaemonValidationResult,
     type DaemonVersionResult,
+    type DaemonWasmBundleResult,
     type DaemonWasmPreviewStatus,
     type DaemonWatchParams,
     type DaemonWatchResult,
+    type GeneratedFile,
     serializeRuxDocument,
 } from "@ruxel/shared-types";
 import { resolveBinary } from "./BinaryResolver";
@@ -178,32 +181,36 @@ export class DaemonClient implements vscode.Disposable {
     }
 
     public resolveDaemonBinaryPath(): string | null {
-        const configPath = vscode.workspace
-            .getConfiguration("ruxel")
-            .get<string>("daemonPath");
-        const workspaceFolders = vscode.workspace.workspaceFolders?.map(
-            (folder) => folder.uri.fsPath
-        );
+        const isTrusted = vscode.workspace.isTrusted;
+        const configPath = isTrusted
+            ? vscode.workspace.getConfiguration("ruxel").get<string>("daemonPath")
+            : undefined;
+        const workspaceFolders = isTrusted
+            ? vscode.workspace.workspaceFolders?.map((folder) => folder.uri.fsPath)
+            : undefined;
 
         return resolveBinary("rux-daemon", {
             extensionPath: this.extensionContext.extensionPath,
             workspaceFolders,
             customConfigPath: configPath,
+            isTrusted,
         });
     }
 
     public resolveSyncServerBinaryPath(): string | null {
-        const configPath = vscode.workspace
-            .getConfiguration("ruxel")
-            .get<string>("syncServerPath");
-        const workspaceFolders = vscode.workspace.workspaceFolders?.map(
-            (folder) => folder.uri.fsPath
-        );
+        const isTrusted = vscode.workspace.isTrusted;
+        const configPath = isTrusted
+            ? vscode.workspace.getConfiguration("ruxel").get<string>("syncServerPath")
+            : undefined;
+        const workspaceFolders = isTrusted
+            ? vscode.workspace.workspaceFolders?.map((folder) => folder.uri.fsPath)
+            : undefined;
 
         return resolveBinary("rux-sync-server", {
             extensionPath: this.extensionContext.extensionPath,
             workspaceFolders,
             customConfigPath: configPath,
+            isTrusted,
         });
     }
 
@@ -295,6 +302,23 @@ export class DaemonClient implements vscode.Disposable {
         >("rux/exportCode", sanitizedParams);
     }
 
+    public async generateTheme(
+        params: DaemonGenerateThemeParams
+    ): Promise<GeneratedFile> {
+        if (!this.connection || this.currentStatus !== "connected") {
+            throw new Error("rux-daemon is not connected");
+        }
+
+        const sanitizedParams: DaemonGenerateThemeParams = {
+            ...params,
+            content: sanitizeRuxContent(params.content),
+        };
+        return this.connection.sendRequest<
+            GeneratedFile,
+            DaemonGenerateThemeParams
+        >("rux/generateTheme", sanitizedParams);
+    }
+
     public async watchTarget(
         params: DaemonWatchParams
     ): Promise<DaemonWatchResult> {
@@ -371,6 +395,16 @@ export class DaemonClient implements vscode.Disposable {
 
         return this.connection.sendRequest<DaemonWasmPreviewStatus>(
             "rux/getWasmPreviewStatus"
+        );
+    }
+
+    public async getWasmBundle(): Promise<DaemonWasmBundleResult> {
+        if (!this.connection || this.currentStatus !== "connected") {
+            throw new Error("rux-daemon is not connected");
+        }
+
+        return this.connection.sendRequest<DaemonWasmBundleResult>(
+            "rux/getWasmBundle"
         );
     }
 

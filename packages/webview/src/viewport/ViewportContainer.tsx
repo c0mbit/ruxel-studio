@@ -1,4 +1,4 @@
-import { FC, useEffect, useRef, useState, useCallback } from "react";
+import { FC, useEffect, useRef, useState, useCallback, useMemo } from "react";
 import {
     type RuxDocument,
     type WidgetNode,
@@ -11,6 +11,7 @@ import { useEditorStore } from "../state/editorStore";
 import { useHistoryStore } from "../state/historyStore";
 import {
     useViewportStore,
+    calculateEffectiveDimensions,
     calculateProportionalScale,
     type DevicePreset,
 } from "../state/viewportStore";
@@ -77,10 +78,13 @@ export const ViewportContainer: FC<ViewportContainerProps> = ({
     const nodeBounds = useViewportStore((state) => state.nodeBounds);
 
     const setPreviewScale = useViewportStore((state) => state.setPreviewScale);
-    const getEffectiveDimensions = useViewportStore(
-        (state) => state.getEffectiveDimensions
+    const deviceMode = useViewportStore((state) => state.deviceMode);
+    const orientation = useViewportStore((state) => state.orientation);
+    const customDimensions = useViewportStore((state) => state.customDimensions);
+    const effectiveDimensions = useMemo(
+        () => calculateEffectiveDimensions(deviceMode, orientation, customDimensions),
+        [deviceMode, orientation, customDimensions]
     );
-    const effectiveDimensions = getEffectiveDimensions();
 
     const selectedNodeId = useEditorStore((state) => state.selectedNodeId);
     const setSelectedNodeId = useEditorStore((state) => state.setSelectedNodeId);
@@ -92,7 +96,9 @@ export const ViewportContainer: FC<ViewportContainerProps> = ({
     const isCompilingWasm = useEditorStore((state) => state.isCompilingWasm);
     const wasmError = useEditorStore((state) => state.wasmError);
     const targetFramework = useEditorStore((state) => state.targetFramework);
-    const { sendCompileWasm, sendImportAsset } = useExtensionIpc();
+    const hotReloadState = useEditorStore((state) => state.hotReloadState);
+    const setIsSharePreviewOpen = useEditorStore((state) => state.setIsSharePreviewOpen);
+    const { sendCompileWasm, sendImportAsset, sendDocumentChange, sendToggleHotReload } = useExtensionIpc();
 
     const pushCommand = useHistoryStore((state) => state.pushCommand);
     const undo = useHistoryStore((state) => state.undo);
@@ -666,7 +672,6 @@ export const ViewportContainer: FC<ViewportContainerProps> = ({
 
     return (
         <div className="flex-1 flex flex-col h-full bg-zinc-950 overflow-hidden relative select-none">
-            {/* Directive 1: Responsive Design Viewport Controls Toolbar */}
             <ViewportControlsToolbar onPresetSelected={handlePresetSelected} />
 
             <header className="h-9 bg-zinc-900/90 border-b border-zinc-800 flex items-center justify-between px-3 shrink-0 text-xs z-20">
@@ -674,10 +679,15 @@ export const ViewportContainer: FC<ViewportContainerProps> = ({
                     <button
                         type="button"
                         onClick={() => {
-                            undo();
+                            const popped = undo();
+                            if (!popped) {
+                                return;
+                            }
+                            const currentText = useEditorStore.getState().rawText;
                             if (onDocumentChange) {
-                                const currentText = useEditorStore.getState().rawText;
                                 onDocumentChange(currentText, "Undo");
+                            } else {
+                                sendDocumentChange(currentText, "Undo");
                             }
                         }}
                         disabled={!canUndo}
@@ -704,10 +714,15 @@ export const ViewportContainer: FC<ViewportContainerProps> = ({
                     <button
                         type="button"
                         onClick={() => {
-                            redo();
+                            const popped = redo();
+                            if (!popped) {
+                                return;
+                            }
+                            const currentText = useEditorStore.getState().rawText;
                             if (onDocumentChange) {
-                                const currentText = useEditorStore.getState().rawText;
                                 onDocumentChange(currentText, "Redo");
+                            } else {
+                                sendDocumentChange(currentText, "Redo");
                             }
                         }}
                         disabled={!canRedo}
@@ -881,6 +896,67 @@ export const ViewportContainer: FC<ViewportContainerProps> = ({
                         )}
                     </button>
 
+                    {isNativePreview && (
+                        <button
+                            type="button"
+                            disabled={isCompilingWasm}
+                            onClick={() =>
+                                sendCompileWasm(
+                                    serializeRuxDocument(document),
+                                    targetFramework
+                                )
+                            }
+                            className="px-2 py-0.5 rounded text-xs border bg-zinc-800/80 hover:bg-zinc-700 border-zinc-700/60 text-zinc-300 disabled:opacity-50"
+                            title="Rebuild WASM preview"
+                        >
+                            Rebuild
+                        </button>
+                    )}
+
+                    <button
+                        type="button"
+                        onClick={() => setIsSharePreviewOpen(true)}
+                        className="px-2.5 py-0.5 rounded text-xs border bg-sky-600/20 hover:bg-sky-600/30 border-sky-500/40 text-sky-300 font-medium flex items-center gap-1 transition-colors"
+                        title="Share WASM Preview or Export Static Web Bundle"
+                    >
+                        <span>🌐</span>
+                        <span>Share Preview</span>
+                    </button>
+
+                    <button
+                        type="button"
+                        data-testid="toggle-hot-reload"
+                        onClick={() => sendToggleHotReload(!hotReloadState.enabled, "check")}
+                        className={`px-2.5 py-0.5 rounded text-xs border flex items-center gap-1.5 transition-colors ${
+                            hotReloadState.status === "error"
+                                ? "bg-rose-600/20 border-rose-500/50 text-rose-300 font-medium"
+                                : hotReloadState.enabled
+                                ? "bg-amber-600/20 border-amber-500/50 text-amber-300 font-medium"
+                                : "bg-zinc-800/80 border-zinc-700/60 text-zinc-400 hover:text-zinc-200"
+                        }`}
+                        title={
+                            hotReloadState.errorOutput ||
+                            hotReloadState.message ||
+                            "Toggle Background Cargo Hot-Reload"
+                        }
+                    >
+                        <span
+                            className={`w-2 h-2 rounded-full ${
+                                hotReloadState.status === "compiling"
+                                    ? "bg-amber-400 animate-pulse"
+                                    : hotReloadState.status === "running"
+                                    ? "bg-emerald-400"
+                                    : hotReloadState.status === "error"
+                                    ? "bg-rose-500"
+                                    : "bg-zinc-600"
+                            }`}
+                        />
+                        <span>Hot-Reload</span>
+                        <span className="font-mono text-[10px] uppercase opacity-80">
+                            {hotReloadState.status}
+                        </span>
+                    </button>
+
                     <div className="h-4 w-px bg-zinc-800 mx-1" />
 
                     <div className="font-mono text-[11px] text-zinc-400 min-w-[120px] text-right">
@@ -936,10 +1012,18 @@ export const ViewportContainer: FC<ViewportContainerProps> = ({
                     </div>
                 ) : (
                     <>
-                        <DomWidgetRenderer
-                            document={document}
-                            onDocumentChange={onDocumentChange}
-                        />
+                        <div
+                            className="absolute top-0 left-0 select-none pointer-events-auto"
+                            style={{
+                                transform: `translate3d(${camera.panX}px, ${camera.panY}px, 0) scale(${camera.zoom})`,
+                                transformOrigin: "0 0",
+                            }}
+                        >
+                            <DomWidgetRenderer
+                                document={document}
+                                onDocumentChange={onDocumentChange}
+                            />
+                        </div>
 
                         <CanvasOverlay
                             width={containerSize.width}

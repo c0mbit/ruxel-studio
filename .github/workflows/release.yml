@@ -31,13 +31,16 @@ jobs:
       - name: Install npm dependencies
         run: npm ci
 
+      - name: Verify Rust Workspace Check
+        run: cargo check --workspace
+
       - name: Verify Rust Workspace Tests
         run: cargo test --workspace
 
       - name: Verify TypeScript Workspace Builds
         run: npm run build
 
-      - name: Run Extension Unit Tests
+      - name: Run Workspace Unit Tests
         run: npm test
 
   build-binaries:
@@ -56,12 +59,12 @@ jobs:
             arch_key: linux-x64
             bin_ext: ''
           - os: macos-latest
-            target: x86_64-apple-darwin
-            arch_key: darwin-x64
-            bin_ext: ''
-          - os: macos-latest
             target: aarch64-apple-darwin
             arch_key: darwin-arm64
+            bin_ext: ''
+          - os: macos-latest
+            target: x86_64-apple-darwin
+            arch_key: darwin-x64
             bin_ext: ''
     runs-on: ${{ matrix.os }}
     steps:
@@ -82,6 +85,9 @@ jobs:
           mkdir -p staged-bin/${{ matrix.arch_key }}
           cp target/${{ matrix.target }}/release/rux-daemon${{ matrix.bin_ext }} staged-bin/${{ matrix.arch_key }}/
           cp target/${{ matrix.target }}/release/rux-sync-server${{ matrix.bin_ext }} staged-bin/${{ matrix.arch_key }}/
+          if [ -z "${{ matrix.bin_ext }}" ]; then
+            chmod +x staged-bin/${{ matrix.arch_key }}/rux-daemon staged-bin/${{ matrix.arch_key }}/rux-sync-server
+          fi
 
       - name: Upload Binary Artifact
         uses: actions/upload-artifact@v4
@@ -89,10 +95,18 @@ jobs:
           name: bin-${{ matrix.arch_key }}
           path: staged-bin/${{ matrix.arch_key }}
 
-  package-and-publish:
-    name: Package VSIX & Publish Release
+  package-vsix:
+    name: Package VSIX (${{ matrix.target }})
     needs: build-binaries
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - win32-x64
+          - linux-x64
+          - darwin-arm64
+          - darwin-x64
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -108,35 +122,72 @@ jobs:
       - name: Install npm dependencies
         run: npm ci
 
-      - name: Download Matrix Binary Artifacts
+      - name: Download Target Binary Artifact
         uses: actions/download-artifact@v4
         with:
-          path: artifacts
+          name: bin-${{ matrix.target }}
+          path: artifacts/bin-${{ matrix.target }}
 
-      - name: Execute Release Staging Pipeline
-        run: node scripts/stage-release.mjs
+      - name: Stage Target Extension Bundle
+        run: node scripts/stage-release.mjs --target ${{ matrix.target }}
 
-      - name: Package VSIX Archive
-        run: |
-          cd packages/extension
-          npx vsce package --no-dependencies
+      - name: Package Platform-Specific VSIX Archive
+        working-directory: ./packages/extension
+        run: npx vsce package --no-dependencies --target ${{ matrix.target }}
 
-      - name: Upload VSIX Artifact
+      - name: Upload Platform VSIX Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ruxel-studio-vsix
+          name: vsix-${{ matrix.target }}
           path: packages/extension/*.vsix
+
+  publish-release:
+    name: Publish GitHub Release & Marketplace
+    needs: package-vsix
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/')
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: Install vsce
+        run: npm ci
+
+      - name: Download All Platform VSIX Artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: vsix-*
+          path: release-vsix
 
       - name: Create GitHub Release with Changelog
         uses: softprops/action-gh-release@v2
-        if: startsWith(github.ref, 'refs/tags/')
         with:
-          files: packages/extension/*.vsix
+          files: release-vsix/**/*.vsix
           generate_release_notes: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Publish to VS Code Marketplace
-        if: startsWith(github.ref, 'refs/tags/')
-        run: npx vsce publish --no-dependencies -p ${{ secrets.VSCE_PAT }}
-        working-directory: ./packages/extension
+      - name: Publish Platform VSIX Packages to VS Code Marketplace
+        shell: bash
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: |
+          if [ -z "$VSCE_PAT" ]; then
+            echo "VSCE_PAT secret is not configured; skipping Marketplace publish."
+            exit 0
+          fi
+          shopt -s nullglob
+          vsix_files=(release-vsix/*/*.vsix)
+          if [ ${#vsix_files[@]} -eq 0 ]; then
+            echo "No platform VSIX files found under release-vsix/*/*.vsix"
+            exit 1
+          fi
+          for vsix in "${vsix_files[@]}"; do
+            npx vsce publish --packagePath "$vsix" -p "$VSCE_PAT"
+          done

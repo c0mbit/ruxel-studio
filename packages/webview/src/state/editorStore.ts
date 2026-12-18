@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import {
+    type BindingCompletionItem,
     type BreadcrumbItem,
     type CodegenDiagnostic,
     type DaemonCodegenResult,
@@ -8,10 +9,12 @@ import {
     type DaemonStatus,
     type DaemonValidationResult,
     type GeneratedFile,
+    type HotReloadStatePayload,
     type RuxDocument,
     type TargetFramework,
     type TargetLanguage,
     type ViewMode,
+    type WidgetNode,
     createDefaultStarterDocument,
     serializeRuxDocument,
 } from "@ruxel/shared-types";
@@ -19,6 +22,7 @@ import { findNodePath, safeParseJson } from "../utils/treeTraversal.ts";
 import { CRDT_ORIGIN_INIT } from "../crdt/crdtBridge.ts";
 import { sharedCrdtBridge, sharedCrdtClient } from "./crdtStore.ts";
 import { useHistoryStore } from "./historyStore.ts";
+import { vscodeApi } from "../vscode.ts";
 
 function extractNodeText(node: { id: string; properties?: { text?: unknown } }): string {
     const t = node.properties?.text;
@@ -46,6 +50,45 @@ export interface EditorState {
     readonly codegenDiagnostics: readonly CodegenDiagnostic[];
     readonly isGeneratingCode: boolean;
     readonly lastExportResult: DaemonExportCodeResult | null;
+    readonly lastThemeExportResult: {
+        readonly success: boolean;
+        readonly filePath?: string;
+        readonly filename?: string;
+        readonly content?: string;
+        readonly error?: string;
+    } | null;
+    readonly workspaceTab: "canvas" | "interactions";
+    readonly animationPreviewActive: boolean;
+    readonly animationIsPlaying: boolean;
+    readonly animationCurrentTimeMs: number;
+    readonly isAiPromptOpen: boolean;
+    readonly aiGenerationState: {
+        readonly isLoading: boolean;
+        readonly requestId: string | null;
+        readonly error: string | null;
+        readonly lastResult: {
+            readonly requestId: string;
+            readonly success: boolean;
+            readonly mode: "replace" | "insert";
+            readonly targetParentId?: string;
+            readonly document?: RuxDocument;
+            readonly widgetNode?: WidgetNode;
+        } | null;
+    };
+    readonly isSharePreviewOpen: boolean;
+    readonly wasmBuildMeta: {
+        readonly wasmSizeBytes?: number;
+        readonly buildTimeMs?: number;
+        readonly log?: string;
+        readonly targetFramework?: TargetFramework;
+        readonly cspRefreshed?: boolean;
+    } | null;
+    readonly wasmBundleExportResult: {
+        readonly success: boolean;
+        readonly outputDir?: string;
+        readonly files?: readonly string[];
+        readonly error?: string;
+    } | null;
     readonly targetLanguage: TargetLanguage;
     readonly targetFramework: TargetFramework;
     readonly isThemeEditorOpen: boolean;
@@ -85,6 +128,23 @@ export interface EditorState {
     readonly setDaemonStatus: (daemonStatus: DaemonStatus) => void;
     readonly setCodegenResult: (result: DaemonCodegenResult) => void;
     readonly setExportResult: (result: DaemonExportCodeResult) => void;
+    readonly setLastThemeExportResult: (result: {
+        readonly success: boolean;
+        readonly filePath?: string;
+        readonly filename?: string;
+        readonly content?: string;
+        readonly error?: string;
+    } | null) => void;
+    readonly setWorkspaceTab: (tab: "canvas" | "interactions") => void;
+    readonly setAnimationPreviewActive: (active: boolean) => void;
+    readonly setAnimationIsPlaying: (playing: boolean) => void;
+    readonly setAnimationCurrentTimeMs: (timeMs: number) => void;
+    readonly resetAnimationPlayback: () => void;
+    readonly setIsAiPromptOpen: (isOpen: boolean) => void;
+    readonly setAiGenerationState: (state: EditorState["aiGenerationState"]) => void;
+    readonly setIsSharePreviewOpen: (isOpen: boolean) => void;
+    readonly setWasmBuildMeta: (meta: EditorState["wasmBuildMeta"]) => void;
+    readonly setWasmBundleExportResult: (result: EditorState["wasmBundleExportResult"]) => void;
     readonly setIsGeneratingCode: (isGeneratingCode: boolean) => void;
     readonly setTargetLanguage: (targetLanguage: TargetLanguage) => void;
     readonly setTargetFramework: (targetFramework: TargetFramework) => void;
@@ -109,6 +169,8 @@ export interface EditorState {
     readonly frameworkSyncStatus: DaemonFrameworkSyncStatusResult | null;
     readonly isFrameworkSyncModalOpen: boolean;
     readonly isValidationDrawerOpen: boolean;
+    readonly bindingCompletions: readonly BindingCompletionItem[];
+    readonly hotReloadState: HotReloadStatePayload;
     readonly setFrameworkSyncStatus: (status: DaemonFrameworkSyncStatusResult) => void;
     readonly resolvedAssets: Readonly<Record<string, { readonly webviewUri: string; readonly exists: boolean }>>;
     readonly setResolvedAssets: (
@@ -116,6 +178,8 @@ export interface EditorState {
     ) => void;
     readonly setIsFrameworkSyncModalOpen: (isOpen: boolean) => void;
     readonly setIsValidationDrawerOpen: (isOpen: boolean) => void;
+    readonly setBindingCompletions: (items: readonly BindingCompletionItem[]) => void;
+    readonly setHotReloadState: (state: HotReloadStatePayload) => void;
     readonly markClean: () => void;
 }
 
@@ -143,6 +207,21 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     codegenDiagnostics: [],
     isGeneratingCode: false,
     lastExportResult: null,
+    lastThemeExportResult: null,
+    workspaceTab: "canvas",
+    animationPreviewActive: false,
+    animationIsPlaying: false,
+    animationCurrentTimeMs: 0,
+    isAiPromptOpen: false,
+    aiGenerationState: {
+        isLoading: false,
+        requestId: null,
+        error: null,
+        lastResult: null,
+    },
+    isSharePreviewOpen: false,
+    wasmBuildMeta: null,
+    wasmBundleExportResult: null,
     targetLanguage: "rust",
     targetFramework: "iced",
     isThemeEditorOpen: false,
@@ -159,6 +238,12 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     frameworkSyncStatus: null,
     isFrameworkSyncModalOpen: false,
     isValidationDrawerOpen: false,
+    bindingCompletions: [],
+    hotReloadState: {
+        enabled: false,
+        status: "idle",
+        timestamp: 0,
+    },
 
     setInitialDocument: (rawText, doc, isDirty, isReadOnly) => {
         let parsed = doc ?? safeParseJson(rawText).document;
@@ -347,6 +432,47 @@ export const useEditorStore = create<EditorState>((set, get) => ({
         });
     },
 
+    setLastThemeExportResult: (lastThemeExportResult) => {
+        set({ lastThemeExportResult });
+    },
+
+    setWorkspaceTab: (workspaceTab) => {
+        set({ workspaceTab });
+    },
+
+    setAnimationPreviewActive: (animationPreviewActive) => {
+        set({ animationPreviewActive });
+    },
+
+    setAnimationIsPlaying: (animationIsPlaying) => {
+        set({
+            animationIsPlaying,
+            ...(animationIsPlaying ? { animationPreviewActive: true } : {}),
+        });
+    },
+
+    setAnimationCurrentTimeMs: (animationCurrentTimeMs) => {
+        set({ animationCurrentTimeMs });
+    },
+
+    resetAnimationPlayback: () => {
+        set({
+            animationIsPlaying: false,
+            animationCurrentTimeMs: 0,
+    isAiPromptOpen: false,
+    aiGenerationState: {
+        isLoading: false,
+        requestId: null,
+        error: null,
+        lastResult: null,
+    },
+    isSharePreviewOpen: false,
+    wasmBuildMeta: null,
+    wasmBundleExportResult: null,
+            animationPreviewActive: false,
+        });
+    },
+
     setIsGeneratingCode: (isGeneratingCode) => {
         set({ isGeneratingCode });
     },
@@ -420,6 +546,11 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     setIsCompilingWasm: (isCompiling) => set({ isCompilingWasm: isCompiling }),
     setWasmError: (error) => set({ wasmError: error }),
     setIsNativePreview: (isNative) => set({ isNativePreview: isNative }),
+    setIsAiPromptOpen: (isAiPromptOpen) => set({ isAiPromptOpen }),
+    setAiGenerationState: (aiGenerationState) => set({ aiGenerationState }),
+    setIsSharePreviewOpen: (isSharePreviewOpen) => set({ isSharePreviewOpen }),
+    setWasmBuildMeta: (wasmBuildMeta) => set({ wasmBuildMeta }),
+    setWasmBundleExportResult: (wasmBundleExportResult) => set({ wasmBundleExportResult }),
     addImportedAsset: (asset) =>
         set((state) => ({
             importedAssets: [...state.importedAssets, asset],
@@ -427,6 +558,8 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     setFrameworkSyncStatus: (status) => set({ frameworkSyncStatus: status }),
     setIsFrameworkSyncModalOpen: (isOpen) => set({ isFrameworkSyncModalOpen: isOpen }),
     setIsValidationDrawerOpen: (isOpen) => set({ isValidationDrawerOpen: isOpen }),
+    setBindingCompletions: (bindingCompletions) => set({ bindingCompletions }),
+    setHotReloadState: (hotReloadState) => set({ hotReloadState }),
     setResolvedAssets: (assets) =>
         set((state) => ({
             resolvedAssets: {
@@ -439,6 +572,14 @@ export const useEditorStore = create<EditorState>((set, get) => ({
         set({ isDirty: false });
     },
 }));
+
+let remoteDocumentSyncHandler: ((rawText: string, summary: string) => void) | null = null;
+
+export function setRemoteDocumentSyncHandler(
+    handler: ((rawText: string, summary: string) => void) | null
+): void {
+    remoteDocumentSyncHandler = handler;
+}
 
 sharedCrdtBridge.setOnRemoteUpdate((remoteDoc) => {
     const rawText = serializeRuxDocument(remoteDoc);
@@ -458,4 +599,13 @@ sharedCrdtBridge.setOnRemoteUpdate((remoteDoc) => {
         rawText,
         breadcrumbs,
     });
+    if (remoteDocumentSyncHandler) {
+        remoteDocumentSyncHandler(rawText, "Remote CRDT Update");
+    } else if (typeof window !== "undefined") {
+        vscodeApi.postMessage({
+            type: "DOCUMENT_CHANGE",
+            rawText,
+            summary: "Remote CRDT Update",
+        });
+    }
 });

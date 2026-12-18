@@ -422,8 +422,9 @@ fn test_slint_plugin_generation() {
     assert_eq!(output.target_framework, TargetFramework::Slint);
     assert_eq!(output.framework_version, "1.8");
 
-    assert_eq!(output.auxiliary_files.len(), 1);
+    assert_eq!(output.auxiliary_files.len(), 2);
     assert_eq!(output.auxiliary_files[0].filename, "ui_generated.slint");
+    assert_eq!(output.auxiliary_files[1].filename, "theme.rs");
     assert!(output.auxiliary_files[0].content.contains("export component MainWindow inherits Window"));
     assert!(output.auxiliary_files[0].content.contains("VerticalBox"));
 

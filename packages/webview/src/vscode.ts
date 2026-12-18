@@ -24,7 +24,7 @@ class VsCodeApiWrapper implements VsCodeApi {
     public postMessage(message: WebviewToExtensionMessage): void {
         if (this.api) {
             this.api.postMessage(message);
-        } else {
+        } else if (typeof window !== "undefined" && window.parent) {
             window.parent.postMessage(message, "*");
         }
     }

@@ -10,7 +10,20 @@ const extensionDir = path.join(rootDir, "packages", "extension");
 const webviewDir = path.join(rootDir, "packages", "webview");
 const sharedTypesDir = path.join(rootDir, "packages", "shared-types");
 const extensionBinDir = path.join(extensionDir, "bin");
-const isLocal = process.argv.includes("--local");
+
+function parseTargetArg(argv) {
+    const targetEq = argv.find((arg) => arg.startsWith("--target="));
+    if (targetEq) {
+        return targetEq.slice("--target=".length).trim() || null;
+    }
+    const targetIdx = argv.indexOf("--target");
+    if (targetIdx !== -1 && argv[targetIdx + 1]) {
+        return argv[targetIdx + 1].trim() || null;
+    }
+    return null;
+}
+
+const targetPlatformArch = parseTargetArg(process.argv.slice(2));
 
 function runCommand(command, args, cwd) {
     const cmdLine = `${command} ${args.join(" ")}`;
@@ -41,10 +54,56 @@ function copyDirectoryRecursive(source, target) {
     }
 }
 
+function cleanStaleVsixArtifacts(dirs) {
+    for (const dir of dirs) {
+        if (!fs.existsSync(dir)) {
+            continue;
+        }
+        const entries = fs.readdirSync(dir, { withFileTypes: true });
+        for (const entry of entries) {
+            if (entry.isFile() && entry.name.endsWith(".vsix")) {
+                const fullPath = path.join(dir, entry.name);
+                fs.unlinkSync(fullPath);
+                console.log(`Removed stale VSIX artifact: ${fullPath}`);
+            }
+        }
+    }
+}
+
+const PLATFORM_ARCH_TO_RUST_TARGET = {
+    "win32-x64": "x86_64-pc-windows-msvc",
+    "linux-x64": "x86_64-unknown-linux-gnu",
+    "darwin-arm64": "aarch64-apple-darwin",
+    "darwin-x64": "x86_64-apple-darwin",
+};
+
 function getHostPlatformArchKey() {
     const platform = process.platform;
     const arch = process.arch === "ia32" ? "x86" : process.arch;
     return `${platform}-${arch}`;
+}
+
+function getBinaryNamesForTarget(targetKey) {
+    const isWin = targetKey.startsWith("win32-");
+    return isWin
+        ? ["rux-daemon.exe", "rux-sync-server.exe"]
+        : ["rux-daemon", "rux-sync-server"];
+}
+
+function copyTargetBinaries(sourceDir, targetDir, binNames) {
+    if (!fs.existsSync(sourceDir)) {
+        return 0;
+    }
+    fs.mkdirSync(targetDir, { recursive: true });
+    let copied = 0;
+    for (const binName of binNames) {
+        const srcBin = path.join(sourceDir, binName);
+        if (fs.existsSync(srcBin)) {
+            fs.copyFileSync(srcBin, path.join(targetDir, binName));
+            copied += 1;
+        }
+    }
+    return copied;
 }
 
 function enforceExecutablePermissions(dir) {
@@ -56,7 +115,7 @@ function enforceExecutablePermissions(dir) {
         const fullPath = path.join(dir, entry.name);
         if (entry.isDirectory()) {
             enforceExecutablePermissions(fullPath);
-        } else {
+        } else if (!entry.name.endsWith(".exe")) {
             try {
                 fs.chmodSync(fullPath, 0o755);
             } catch {
@@ -67,6 +126,8 @@ function enforceExecutablePermissions(dir) {
 }
 
 console.log("=== Ruxel Studio: Staging Production Extension ===");
+
+cleanStaleVsixArtifacts([rootDir, extensionDir]);
 
 console.log("Compiling @ruxel/shared-types...");
 runCommand("npm", ["run", "build"], sharedTypesDir);
@@ -94,42 +155,59 @@ for (const license of licenseFiles) {
     }
 }
 
+if (targetPlatformArch) {
+    fs.rmSync(extensionBinDir, { recursive: true, force: true });
+}
 fs.mkdirSync(extensionBinDir, { recursive: true });
 
 const artifactsDir = path.join(rootDir, "artifacts");
-if (fs.existsSync(artifactsDir)) {
-    console.log("Importing CI matrix binary artifacts...");
-    const artifactFolders = fs.readdirSync(artifactsDir, { withFileTypes: true });
-    for (const folder of artifactFolders) {
-        if (folder.isDirectory()) {
-            const folderName = folder.name.replace(/^bin-/, "");
-            const srcFolder = path.join(artifactsDir, folder.name);
-            const dstFolder = path.join(extensionBinDir, folderName);
-            copyDirectoryRecursive(srcFolder, dstFolder);
+if (targetPlatformArch) {
+    const targetArtifactDir = path.join(artifactsDir, `bin-${targetPlatformArch}`);
+    const targetBinDir = path.join(extensionBinDir, targetPlatformArch);
+    const binNames = getBinaryNamesForTarget(targetPlatformArch);
+    const rustTriple = PLATFORM_ARCH_TO_RUST_TARGET[targetPlatformArch];
+    const tripleReleaseDir = rustTriple ? path.join(rootDir, "target", rustTriple, "release") : null;
+    const hostReleaseDir = path.join(rootDir, "target", "release");
+
+    if (fs.existsSync(targetArtifactDir)) {
+        console.log(`Staging target binary artifact for ${targetPlatformArch}...`);
+        copyDirectoryRecursive(targetArtifactDir, targetBinDir);
+    } else if (tripleReleaseDir && copyTargetBinaries(tripleReleaseDir, targetBinDir, binNames) > 0) {
+        console.log(`Staged binaries from target/${rustTriple}/release for ${targetPlatformArch}.`);
+    } else if (targetPlatformArch === getHostPlatformArchKey()) {
+        copyTargetBinaries(hostReleaseDir, targetBinDir, binNames);
+    }
+} else {
+    if (fs.existsSync(artifactsDir)) {
+        console.log("Importing CI matrix binary artifacts...");
+        const artifactFolders = fs.readdirSync(artifactsDir, { withFileTypes: true });
+        for (const folder of artifactFolders) {
+            if (folder.isDirectory()) {
+                const folderName = folder.name.replace(/^bin-/, "");
+                const srcFolder = path.join(artifactsDir, folder.name);
+                const dstFolder = path.join(extensionBinDir, folderName);
+                copyDirectoryRecursive(srcFolder, dstFolder);
+            }
         }
     }
-}
 
-const targetRelease = path.join(rootDir, "target", "release");
-if (fs.existsSync(targetRelease)) {
-    const hostKey = getHostPlatformArchKey();
-    const hostBinDir = path.join(extensionBinDir, hostKey);
-    fs.mkdirSync(hostBinDir, { recursive: true });
+    const targetRelease = path.join(rootDir, "target", "release");
+    if (fs.existsSync(targetRelease)) {
+        const hostKey = getHostPlatformArchKey();
+        const hostBinDir = path.join(extensionBinDir, hostKey);
+        fs.mkdirSync(hostBinDir, { recursive: true });
 
-    const binaryNames = process.platform === "win32"
-        ? ["rux-daemon.exe", "rux-sync-server.exe"]
-        : ["rux-daemon", "rux-sync-server"];
-
-    for (const binName of binaryNames) {
-        const srcBin = path.join(targetRelease, binName);
-        if (fs.existsSync(srcBin)) {
-            const targetArchPath = path.join(hostBinDir, binName);
-            fs.copyFileSync(srcBin, targetArchPath);
-            console.log(`Staged binary: ${targetArchPath}`);
-        }
-        const staleFlatPath = path.join(extensionBinDir, binName);
-        if (fs.existsSync(staleFlatPath)) {
-            fs.unlinkSync(staleFlatPath);
+        for (const binName of getBinaryNamesForTarget(hostKey)) {
+            const srcBin = path.join(targetRelease, binName);
+            if (fs.existsSync(srcBin)) {
+                const targetArchPath = path.join(hostBinDir, binName);
+                fs.copyFileSync(srcBin, targetArchPath);
+                console.log(`Staged binary: ${targetArchPath}`);
+            }
+            const staleFlatPath = path.join(extensionBinDir, binName);
+            if (fs.existsSync(staleFlatPath)) {
+                fs.unlinkSync(staleFlatPath);
+            }
         }
     }
 }
@@ -144,6 +222,12 @@ const requiredChecks = [
     path.join(extensionDir, "dist", "webview", "index.html"),
     path.join(extensionDir, "assets", "icon.png"),
 ];
+
+if (targetPlatformArch) {
+    for (const binName of getBinaryNamesForTarget(targetPlatformArch)) {
+        requiredChecks.push(path.join(extensionBinDir, targetPlatformArch, binName));
+    }
+}
 
 for (const check of requiredChecks) {
     if (!fs.existsSync(check)) {
