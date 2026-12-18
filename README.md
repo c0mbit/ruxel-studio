@@ -1,8 +1,8 @@
 # Ruxel Studio
 
 [![Version](https://img.shields.io/badge/version-v0.6.0-blue.svg)](https://marketplace.visualstudio.com/items?itemName=c0mbit.ruxel-studio)
-[![VS Code Marketplace](https://img.shields.io/visual-studio-marketplace/v/c0mbit.ruxel-studio?label=VS%20Marketplace&color=orange)](https://marketplace.visualstudio.com/items?itemName=c0mbit.ruxel-studio)
-[![Installs](https://img.shields.io/visual-studio-marketplace/i/c0mbit.ruxel-studio?label=installs&color=brightgreen)](https://marketplace.visualstudio.com/items?itemName=c0mbit.ruxel-studio)
+[![VS Code Marketplace](https://badgen.net/vs-marketplace/v/c0mbit.ruxel-studio?icon=visualstudio&cache=300)](https://marketplace.visualstudio.com/items?itemName=c0mbit.ruxel-studio)
+[![Installs](https://badgen.net/vs-marketplace/i/c0mbit.ruxel-studio?cache=300)](https://marketplace.visualstudio.com/items?itemName=c0mbit.ruxel-studio)
 [![CI/CD](https://github.com/c0mbit/ruxel-studio/actions/workflows/release.yml/badge.svg)](https://github.com/c0mbit/ruxel-studio/actions/workflows/release.yml)
 [![License: MIT / Apache-2.0](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-blue.svg)](https://github.com/c0mbit/ruxel-studio/blob/main/LICENSE.md)
 [![Portfolio](https://img.shields.io/badge/Author-c0mbit.github.io-181717?logo=githubpages)](https://c0mbit.github.io/)
