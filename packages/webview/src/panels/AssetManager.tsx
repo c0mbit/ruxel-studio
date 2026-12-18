@@ -13,6 +13,8 @@ interface AssetManagerProps {
 export const AssetManager: FC<AssetManagerProps> = ({ onDocumentChange }) => {
     const document = useEditorStore((state) => state.document);
     const importedAssets = useEditorStore((state) => state.importedAssets);
+    const assetImportError = useEditorStore((state) => state.assetImportError);
+    const setAssetImportError = useEditorStore((state) => state.setAssetImportError);
     const setSelectedNodeId = useEditorStore((state) => state.setSelectedNodeId);
     const { sendImportAsset } = useExtensionIpc();
     const { executeNodeMutation } = useDocumentMutation(onDocumentChange);
@@ -96,16 +98,13 @@ export const AssetManager: FC<AssetManagerProps> = ({ onDocumentChange }) => {
             if (asset.assetType === "image") {
                 nodeToInsert = {
                     id,
-                    widget_type: "rectangle" as WidgetType,
+                    widget_type: "image" as WidgetType,
                     properties: {
-                        background_color: "#27272a",
+                        image_path: asset.relativePath,
                         border_color: "#3f3f46",
                         border_width: 1,
                         corner_radius: 8,
                         text: asset.alias,
-                        custom_properties: {
-                            image_path: asset.relativePath,
-                        },
                     },
                     layout: {
                         dimensions: {
@@ -228,6 +227,19 @@ export const AssetManager: FC<AssetManagerProps> = ({ onDocumentChange }) => {
                 </span>
             </div>
 
+            {assetImportError && (
+                <div className="mx-2 mb-2 p-2 rounded bg-rose-950/50 border border-rose-700/60 text-rose-200 text-[10px] flex items-center justify-between gap-2">
+                    <span className="truncate">{assetImportError}</span>
+                    <button
+                        type="button"
+                        onClick={() => setAssetImportError(null)}
+                        className="text-rose-300 hover:text-white shrink-0"
+                    >
+                        ×
+                    </button>
+                </div>
+            )}
+
             <div className="flex-1 overflow-y-auto px-2 pb-2 space-y-1.5 scrollbar-thin scrollbar-thumb-zinc-700">
                 {filteredAssets.length === 0 ? (
                     <div className="py-6 text-center text-xs text-zinc-500">
@@ -242,7 +254,7 @@ export const AssetManager: FC<AssetManagerProps> = ({ onDocumentChange }) => {
                                 e.dataTransfer.setData(
                                     "application/ruxel-widget-type",
                                     asset.assetType === "image"
-                                        ? "rectangle"
+                                        ? "image"
                                         : "label"
                                 );
                             }}

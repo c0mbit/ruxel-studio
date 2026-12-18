@@ -198,10 +198,11 @@ export const DomWidgetRenderer: FC<DomWidgetRendererProps> = memo(({
                 height: `${effectiveDimensions.height}px`,
                 backgroundColor: activePalette?.background ?? "#09090b",
                 color: activePalette?.on_background ?? "#f4f4f5",
+                borderColor: activePalette?.outline ?? "#3f3f46",
             }}
-            className={`relative shadow-2xl flex flex-col border border-zinc-700/80 rounded-t-lg transition-[width,height] duration-75 ${
+            className={`relative shadow-2xl flex flex-col border rounded-t-lg transition-[width,height] duration-75 ${
                 deviceMode === "mobile"
-                    ? "rounded-b-2xl border-zinc-600/90 shadow-[0_25px_60px_-15px_rgba(0,0,0,0.7)]"
+                    ? "rounded-b-2xl shadow-[0_25px_60px_-15px_rgba(0,0,0,0.7)]"
                     : ""
             }`}
         >
@@ -213,12 +214,22 @@ export const DomWidgetRenderer: FC<DomWidgetRendererProps> = memo(({
             )}
 
             {winConfig.decorations && (
-                <header className="h-8 bg-zinc-900 border-b border-zinc-800 flex items-center justify-between px-3 shrink-0 select-none">
+                <header
+                    style={{
+                        backgroundColor: activePalette?.surface ?? "#18181b",
+                        borderColor: activePalette?.outline ?? "#27272a",
+                        color: activePalette?.on_surface ?? "#e4e4e7",
+                    }}
+                    className="h-8 border-b flex items-center justify-between px-3 shrink-0 select-none"
+                >
                     <div className="flex items-center gap-2">
                         <span className="w-3 h-3 rounded-full bg-rose-500/80" />
                         <span className="w-3 h-3 rounded-full bg-amber-500/80" />
                         <span className="w-3 h-3 rounded-full bg-emerald-500/80" />
-                        <span className="ml-2 text-xs font-medium text-zinc-300">
+                        <span
+                            style={{ color: activePalette?.on_surface ?? "#e4e4e7" }}
+                            className="ml-2 text-xs font-medium"
+                        >
                             {winConfig.title}
                         </span>
                         {deviceMode !== "responsive" && (
@@ -227,7 +238,10 @@ export const DomWidgetRenderer: FC<DomWidgetRendererProps> = memo(({
                             </span>
                         )}
                     </div>
-                    <span className="text-[10px] text-zinc-500 font-mono">
+                    <span
+                        style={{ color: activePalette?.on_surface_variant ?? "#71717a" }}
+                        className="text-[10px] font-mono"
+                    >
                         {effectiveDimensions.width} &times; {effectiveDimensions.height}
                     </span>
                 </header>
@@ -236,11 +250,15 @@ export const DomWidgetRenderer: FC<DomWidgetRendererProps> = memo(({
             <div
                 ref={scrollContainerRef}
                 data-testid="viewport-scroll-container"
+                style={{
+                    backgroundColor: activePalette?.background ?? "#09090b",
+                }}
                 className="flex-1 relative overflow-y-auto overflow-x-hidden flex flex-col scrollbar-thin scrollbar-thumb-zinc-700 scrollbar-track-transparent"
             >
                 <WidgetDomNode
                     node={root}
                     rootNode={root}
+                    isRoot={true}
                     selectedNodeId={selectedNodeId}
                     setHoveredNodeId={setHoveredNodeId}
                     setSelectedNodeId={setSelectedNodeId}
@@ -258,6 +276,7 @@ export const DomWidgetRenderer: FC<DomWidgetRendererProps> = memo(({
 interface WidgetDomNodeProps {
     readonly node: WidgetNode;
     readonly rootNode: WidgetNode;
+    readonly isRoot?: boolean;
     readonly selectedNodeId: string | null;
     readonly setHoveredNodeId: (id: string | null) => void;
     readonly setSelectedNodeId: (id: string | null) => void;
@@ -274,6 +293,7 @@ interface WidgetDomNodeProps {
 const WidgetDomNode: FC<WidgetDomNodeProps> = ({
     node,
     rootNode,
+    isRoot = false,
     selectedNodeId,
     setHoveredNodeId,
     setSelectedNodeId,
@@ -300,7 +320,7 @@ const WidgetDomNode: FC<WidgetDomNodeProps> = ({
         animationPreviewActive && node.animations && node.animations.length > 0
             ? evaluateNodeAnimatedStyles(node, animationCurrentTimeMs)
             : null;
-    const style: React.CSSProperties = animatedStyle
+    const combinedStyle: React.CSSProperties = animatedStyle
         ? {
               ...baseStyle,
               ...animatedStyle,
@@ -310,6 +330,14 @@ const WidgetDomNode: FC<WidgetDomNodeProps> = ({
                       : (animatedStyle.transform as string | undefined) ?? baseStyle.transform,
           }
         : baseStyle;
+    const style: React.CSSProperties = isRoot
+        ? {
+              width: "100%",
+              minHeight: "100%",
+              flex: "1 0 auto",
+              ...combinedStyle,
+          }
+        : combinedStyle;
 
     const handleMouseEnter = (e: React.MouseEvent) => {
         e.stopPropagation();
@@ -569,7 +597,10 @@ function computeNodeStyle(
     }
 
     if (props) {
-        if (props.opacity !== undefined) {
+        if (props.visible === false) {
+            style.opacity = 0.35;
+            style.outline = "1px dashed rgba(161, 161, 170, 0.7)";
+        } else if (props.opacity !== undefined) {
             style.opacity = props.opacity;
         }
         if (props.background_color) {
@@ -606,6 +637,12 @@ function computeNodeStyle(
             style.fontSize = `${typeToken.font_size}px`;
             style.lineHeight = `${typeToken.line_height}px`;
             style.letterSpacing = `${typeToken.letter_spacing}px`;
+        }
+        if (props.font_alias && !typeToken) {
+            style.fontFamily = props.font_alias;
+        }
+        if (props.wrap_text !== undefined) {
+            style.whiteSpace = props.wrap_text ? "normal" : "nowrap";
         }
         if (props.font_size) {
             style.fontSize = `${props.font_size}px`;
@@ -645,8 +682,8 @@ function computeNodeStyle(
                 } else if (dims.width.type === "hug_content") {
                     style.width = "max-content";
                 } else if (dims.width.type === "fill") {
-                    style.width = dims.width.value ? `${dims.width.value}%` : "100%";
-                    style.flexGrow = 1;
+                    style.width = "100%";
+                    style.flexGrow = dims.width.value && dims.width.value > 0 ? dims.width.value : 1;
                     style.minWidth = 0;
                 }
             }
@@ -658,8 +695,8 @@ function computeNodeStyle(
                 } else if (dims.height.type === "hug_content") {
                     style.height = "max-content";
                 } else if (dims.height.type === "fill") {
-                    style.height = dims.height.value ? `${dims.height.value}%` : "100%";
-                    style.flexGrow = 1;
+                    style.height = "100%";
+                    style.flexGrow = dims.height.value && dims.height.value > 0 ? dims.height.value : 1;
                     style.minHeight = 0;
                 }
             }
@@ -767,13 +804,13 @@ function computeNodeStyle(
         if (layout.grid) {
             const g = layout.grid;
             if (g.column !== undefined) {
-                style.gridColumnStart = g.column;
+                style.gridColumnStart = g.column + 1;
             }
             if (g.column_span !== undefined) {
                 style.gridColumnEnd = `span ${g.column_span}`;
             }
             if (g.row !== undefined) {
-                style.gridRowStart = g.row;
+                style.gridRowStart = g.row + 1;
             }
             if (g.row_span !== undefined) {
                 style.gridRowEnd = `span ${g.row_span}`;
@@ -975,9 +1012,10 @@ interface CanvasImageWidgetProps {
     readonly theme?: ThemeConfig | null;
 }
 
-const CanvasImageWidget: FC<CanvasImageWidgetProps> = ({ node, resolvedAsset }) => {
+const CanvasImageWidget: FC<CanvasImageWidgetProps> = ({ node, resolvedAsset, theme }) => {
     const [hasError, setHasError] = useState(false);
     const rawPath = node.properties?.image_path ?? "";
+    const palette = resolveActivePalette(theme);
 
     useEffect(() => {
         setHasError(false);
@@ -1009,8 +1047,11 @@ const CanvasImageWidget: FC<CanvasImageWidgetProps> = ({ node, resolvedAsset }) 
 
         return (
             <div
-                className="w-full h-full min-h-[96px] min-w-[96px] p-3 rounded-md bg-slate-900/90 border border-slate-700/80 flex flex-col items-center justify-center gap-1.5 text-center select-none shadow-inner overflow-hidden"
+                className="w-full h-full min-h-[96px] min-w-[96px] p-3 rounded-md border flex flex-col items-center justify-center gap-1.5 text-center select-none shadow-inner overflow-hidden"
                 style={{
+                    backgroundColor: palette?.surface ?? "#0f172a",
+                    borderColor: palette?.outline ?? "#334155",
+                    color: palette?.on_surface ?? "#e2e8f0",
                     borderRadius:
                         node.properties?.corner_radius !== undefined
                             ? `${node.properties.corner_radius}px`
@@ -1018,9 +1059,16 @@ const CanvasImageWidget: FC<CanvasImageWidgetProps> = ({ node, resolvedAsset }) 
                 }}
                 title={rawPath ? `Image source: ${rawPath} (${statusLabel})` : "No image path specified"}
             >
-                <div className="w-8 h-8 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-400 shrink-0">
+                <div
+                    style={{
+                        backgroundColor: palette?.surface_variant ?? "#1e293b",
+                        borderColor: palette?.outline ?? "#334155",
+                        color: palette?.on_surface_variant ?? "#94a3b8",
+                    }}
+                    className="w-8 h-8 rounded-full border flex items-center justify-center shrink-0"
+                >
                     <svg
-                        className="w-4 h-4 text-slate-400"
+                        className="w-4 h-4"
                         viewBox="0 0 24 24"
                         fill="none"
                         stroke="currentColor"
@@ -1035,7 +1083,10 @@ const CanvasImageWidget: FC<CanvasImageWidgetProps> = ({ node, resolvedAsset }) 
                     </svg>
                 </div>
                 <div className="flex flex-col items-center max-w-full px-1 overflow-hidden">
-                    <span className="text-[11px] font-mono text-slate-300 truncate max-w-[200px]">
+                    <span
+                        style={{ color: palette?.on_surface ?? "#cbd5e1" }}
+                        className="text-[11px] font-mono truncate max-w-[200px]"
+                    >
                         {rawPath || "No image path"}
                     </span>
                     <span className="text-[9px] uppercase tracking-wider font-semibold font-mono text-rose-400 bg-rose-950/60 border border-rose-900/60 px-1.5 py-0.2 rounded mt-0.5">
@@ -1138,31 +1189,39 @@ function renderWidgetContent(
                 />
             );
         }
-        case "checkbox":
+        case "checkbox": {
+            const palette = resolveActivePalette(theme);
+            const textColor = resolveColorToken(properties?.text_color, theme) ?? palette?.on_background ?? "#d4d4d8";
             return (
-                <label className="flex items-center gap-2 text-sm text-zinc-300 cursor-pointer">
+                <label style={{ color: textColor }} className="flex items-center gap-2 text-sm cursor-pointer">
                     <input
                         type="checkbox"
                         checked={properties?.checked ?? false}
                         readOnly
-                        className="rounded border-zinc-700 bg-zinc-900 text-blue-600"
+                        style={{ accentColor: palette?.primary ?? "#2563eb" }}
+                        className="rounded"
                     />
                     <span>{resolvePropertyValue(properties?.text, "Checkbox")}</span>
                 </label>
             );
-        case "radio_button":
+        }
+        case "radio_button": {
+            const palette = resolveActivePalette(theme);
+            const textColor = resolveColorToken(properties?.text_color, theme) ?? palette?.on_background ?? "#d4d4d8";
             return (
-                <label className="flex items-center gap-2 text-sm text-zinc-300 cursor-pointer">
+                <label style={{ color: textColor }} className="flex items-center gap-2 text-sm cursor-pointer">
                     <input
                         type="radio"
                         checked={properties?.checked ?? false}
                         readOnly
-                        className="border-zinc-700 bg-zinc-900 text-blue-600"
+                        style={{ accentColor: palette?.primary ?? "#2563eb" }}
                     />
                     <span>{resolvePropertyValue(properties?.text, "Radio")}</span>
                 </label>
             );
-        case "slider":
+        }
+        case "slider": {
+            const palette = resolveActivePalette(theme);
             return (
                 <input
                     type="range"
@@ -1170,57 +1229,109 @@ function renderWidgetContent(
                     max={properties?.max_value ?? 100}
                     value={properties?.current_value ?? 50}
                     readOnly
-                    className="w-full h-2 bg-zinc-800 rounded-lg appearance-none cursor-pointer"
+                    style={{
+                        backgroundColor: palette?.surface_variant ?? "#27272a",
+                        accentColor: palette?.primary ?? "#2563eb",
+                    }}
+                    className="w-full h-2 rounded-lg appearance-none cursor-pointer"
                 />
             );
-        case "progress_bar":
+        }
+        case "progress_bar": {
+            const palette = resolveActivePalette(theme);
+            const minVal = properties?.min_value ?? 0;
+            const maxVal = properties?.max_value ?? 100;
+            const currVal = properties?.current_value ?? 50;
+            const span = maxVal - minVal;
+            const pct = span > 0 ? Math.max(0, Math.min(100, ((currVal - minVal) / span) * 100)) : 0;
             return (
-                <div className="w-full bg-zinc-800 rounded-full h-2.5 overflow-hidden">
+                <div
+                    style={{ backgroundColor: palette?.surface_variant ?? "#27272a" }}
+                    className="w-full rounded-full h-2.5 overflow-hidden"
+                >
                     <div
-                        className="bg-blue-600 h-2.5 rounded-full"
+                        className="h-2.5 rounded-full"
                         style={{
-                            width: `${Math.round(
-                                ((properties?.current_value ?? 50) /
-                                    (properties?.max_value ?? 100)) *
-                                    100
-                            )}%`,
+                            width: `${Math.round(pct)}%`,
+                            backgroundColor: resolveColorToken(properties?.background_color, theme) ?? palette?.primary ?? "#2563eb",
                         }}
                     />
                 </div>
             );
-        case "combo_box":
+        }
+        case "combo_box": {
+            const palette = resolveActivePalette(theme);
             return (
-                <div className="px-3 py-1.5 rounded bg-zinc-900 border border-zinc-700 text-zinc-200 text-sm flex items-center justify-between w-full">
+                <div
+                    style={{
+                        backgroundColor: resolveColorToken(properties?.background_color, theme) ?? palette?.surface ?? "#18181b",
+                        borderColor: resolveColorToken(properties?.border_color, theme) ?? palette?.outline ?? "#3f3f46",
+                        color: resolveColorToken(properties?.text_color, theme) ?? palette?.on_surface ?? "#e4e4e7",
+                    }}
+                    className="px-3 py-1.5 rounded border text-sm flex items-center justify-between w-full"
+                >
                     <span>{resolvePropertyValue(properties?.text, "Select option")}</span>
-                    <span className="text-zinc-500 text-xs">&#9662;</span>
+                    <span style={{ color: palette?.on_surface_variant ?? "#71717a" }} className="text-xs">&#9662;</span>
                 </div>
             );
-        case "table_view":
+        }
+        case "table_view": {
+            const palette = resolveActivePalette(theme);
             return (
-                <div className="w-full border border-zinc-800 rounded overflow-hidden text-xs">
-                    <div className="flex bg-zinc-900 text-zinc-400 font-semibold border-b border-zinc-800 p-2">
+                <div
+                    style={{
+                        backgroundColor: palette?.surface ?? "#18181b",
+                        borderColor: palette?.outline ?? "#27272a",
+                        color: palette?.on_surface ?? "#e4e4e7",
+                    }}
+                    className="w-full border rounded overflow-hidden text-xs"
+                >
+                    <div
+                        style={{
+                            backgroundColor: palette?.surface_variant ?? "#18181b",
+                            borderColor: palette?.outline ?? "#27272a",
+                            color: palette?.on_surface_variant ?? "#a1a1aa",
+                        }}
+                        className="flex font-semibold border-b p-2"
+                    >
                         {properties?.columns?.map((col) => (
                             <div key={col.id} className="flex-1">
                                 {col.title}
                             </div>
                         )) ?? <div className="flex-1">Columns</div>}
                     </div>
-                    <div className="p-3 text-zinc-500 italic text-center">
+                    <div style={{ color: palette?.on_surface_variant ?? "#71717a" }} className="p-3 italic text-center">
                         Data Table Rows
                     </div>
                 </div>
             );
-        case "data_grid":
+        }
+        case "data_grid": {
+            const palette = resolveActivePalette(theme);
+            const surface = palette?.surface ?? "#09090b";
+            const surfaceVar = palette?.surface_variant ?? "#18181b";
+            const outline = palette?.outline ?? "#27272a";
+            const onSurface = palette?.on_surface ?? "#e4e4e7";
+            const muted = palette?.on_surface_variant ?? "#a1a1aa";
             return (
-                <div className="w-full h-full min-h-[160px] border border-zinc-700/80 rounded bg-zinc-950 flex flex-col overflow-hidden text-xs font-sans shadow-inner">
-                    <div className="flex items-center justify-between px-2.5 py-1.5 bg-zinc-900 border-b border-zinc-800 text-[11px] text-zinc-400 select-none">
+                <div
+                    style={{ backgroundColor: surface, borderColor: outline, color: onSurface }}
+                    className="w-full h-full min-h-[160px] border rounded flex flex-col overflow-hidden text-xs font-sans shadow-inner"
+                >
+                    <div
+                        style={{ backgroundColor: surfaceVar, borderColor: outline, color: muted }}
+                        className="flex items-center justify-between px-2.5 py-1.5 border-b text-[11px] select-none"
+                    >
                         <div className="flex items-center gap-2">
-                            <span className="font-semibold text-zinc-200">DataGrid</span>
-                            <span className="px-1.5 py-0.2 rounded bg-blue-900/40 border border-blue-700/60 text-blue-300 text-[10px]">Virtualized</span>
+                            <span style={{ color: onSurface }} className="font-semibold">DataGrid</span>
+                            <span className="px-1.5 py-0.2 rounded bg-blue-500/20 border border-blue-500/40 text-blue-400 text-[10px]">Virtualized</span>
                         </div>
-                        <span className="text-[10px] text-zinc-500 font-mono">100,000 items</span>
+                        <span className="text-[10px] font-mono">100,000 items</span>
                     </div>
-                    <div className="flex bg-zinc-900/90 text-zinc-300 font-medium border-b border-zinc-800 text-[11px]">
+                    <div
+                        style={{ backgroundColor: surfaceVar, borderColor: outline, color: onSurface }}
+                        className="flex font-medium border-b text-[11px]"
+                    >
                         {(properties?.columns && properties.columns.length > 0 ? properties.columns : [
                             { id: "col_id", title: "ID", width: 60 },
                             { id: "col_name", title: "Name", width: 140 },
@@ -1229,11 +1340,11 @@ function renderWidgetContent(
                         ]).map((col) => (
                             <div
                                 key={col.id}
-                                style={{ width: col.width ? `${col.width}px` : "auto" }}
-                                className="px-3 py-1.5 flex items-center justify-between border-r border-zinc-800/80 shrink-0 font-mono text-[11px]"
+                                style={{ width: col.width ? `${col.width}px` : "auto", borderColor: outline }}
+                                className="px-3 py-1.5 flex items-center justify-between border-r shrink-0 font-mono text-[11px]"
                             >
                                 <span>{col.title}</span>
-                                <span className="text-[9px] text-zinc-500">▲▼</span>
+                                <span style={{ color: muted }} className="text-[9px]">▲▼</span>
                             </div>
                         ))}
                     </div>
@@ -1247,39 +1358,51 @@ function renderWidgetContent(
                         ].map((row, idx) => (
                             <div
                                 key={row.id}
-                                className={`flex items-center px-3 py-1 border-b border-zinc-900/70 ${
-                                    idx % 2 === 0 ? "bg-zinc-950" : "bg-zinc-900/30"
-                                } hover:bg-blue-950/20 text-zinc-300`}
+                                style={{
+                                    backgroundColor: idx % 2 === 0 ? surface : surfaceVar,
+                                    borderColor: outline,
+                                    color: onSurface,
+                                }}
+                                className="flex items-center px-3 py-1 border-b"
                             >
-                                <span className="w-[60px] shrink-0 text-zinc-500">{row.id}</span>
-                                <span className="w-[140px] shrink-0 font-sans text-zinc-200">{row.name}</span>
-                                <span className="w-[120px] shrink-0 text-zinc-400">{row.role}</span>
-                                <span className="w-[100px] shrink-0 text-emerald-400 text-[10px]">● {row.status}</span>
+                                <span style={{ color: muted }} className="w-[60px] shrink-0">{row.id}</span>
+                                <span className="w-[140px] shrink-0 font-sans">{row.name}</span>
+                                <span style={{ color: muted }} className="w-[120px] shrink-0">{row.role}</span>
+                                <span className="w-[100px] shrink-0 text-emerald-500 text-[10px]">● {row.status}</span>
                             </div>
                         ))}
-                        <div className="absolute right-0 top-0 bottom-0 w-2.5 bg-zinc-900/60 border-l border-zinc-800/60 flex flex-col justify-start p-0.5">
-                            <div className="w-full h-8 bg-zinc-600/70 rounded-sm" />
-                        </div>
                     </div>
-                    <div className="px-3 py-1 bg-zinc-900/80 border-t border-zinc-800 text-[10px] text-zinc-500 flex justify-between select-none">
+                    <div
+                        style={{ backgroundColor: surfaceVar, borderColor: outline, color: muted }}
+                        className="px-3 py-1 border-t text-[10px] flex justify-between select-none"
+                    >
                         <span>Rendering rows 1-5 of 100,000 (virtual window 140px)</span>
                         <span>Row Height: {properties?.row_height ?? 28}px</span>
                     </div>
                 </div>
             );
+        }
         case "chart":
         case "line_chart":
         case "bar_chart":
         case "pie_chart":
-        case "scatter_chart":
+        case "scatter_chart": {
+            const palette = resolveActivePalette(theme);
+            const surface = palette?.surface ?? "#09090b";
+            const outline = palette?.outline ?? "#27272a";
+            const onSurface = palette?.on_surface ?? "#e4e4e7";
+            const muted = palette?.on_surface_variant ?? "#71717a";
             return (
-                <div className="w-full h-full min-h-[180px] p-3 rounded bg-zinc-950 border border-zinc-800 flex flex-col justify-between overflow-hidden shadow-inner">
+                <div
+                    style={{ backgroundColor: surface, borderColor: outline, color: onSurface }}
+                    className="w-full h-full min-h-[180px] p-3 rounded border flex flex-col justify-between overflow-hidden shadow-inner"
+                >
                     <div className="flex items-center justify-between mb-2">
                         <div className="flex items-center gap-2">
-                            <span className="text-xs font-semibold text-zinc-200">{resolvePropertyValue(properties?.text, "Analytics & Financial Series")}</span>
-                            <span className="text-[10px] font-mono text-zinc-500">{properties?.chart_x_axis ?? "Q1-Q4"}</span>
+                            <span className="text-xs font-semibold">{resolvePropertyValue(properties?.text, "Analytics & Financial Series")}</span>
+                            <span style={{ color: muted }} className="text-[10px] font-mono">{properties?.chart_x_axis ?? "Q1-Q4"}</span>
                         </div>
-                        <div className="flex items-center gap-1.5 text-[10px] text-zinc-400">
+                        <div style={{ color: muted }} className="flex items-center gap-1.5 text-[10px]">
                             <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-blue-500" /> ARR</span>
                             <span className="flex items-center gap-1"><span className="w-2 h-2 rounded-full bg-emerald-500" /> Margin</span>
                         </div>
@@ -1296,9 +1419,9 @@ function renderWidgetContent(
                                     <stop offset="100%" stopColor="#10b981" stopOpacity="0.0" />
                                 </linearGradient>
                             </defs>
-                            <line x1="0" y1="40" x2="400" y2="40" stroke="#27272a" strokeDasharray="3 3" />
-                            <line x1="0" y1="80" x2="400" y2="80" stroke="#27272a" strokeDasharray="3 3" />
-                            <line x1="0" y1="120" x2="400" y2="120" stroke="#27272a" strokeDasharray="3 3" />
+                            <line x1="0" y1="40" x2="400" y2="40" stroke={outline} strokeDasharray="3 3" />
+                            <line x1="0" y1="80" x2="400" y2="80" stroke={outline} strokeDasharray="3 3" />
+                            <line x1="0" y1="120" x2="400" y2="120" stroke={outline} strokeDasharray="3 3" />
                             <path
                                 d="M0,130 C60,110 120,80 180,95 C240,110 300,50 400,30 L400,160 L0,160 Z"
                                 fill="url(#chartGradientBlue)"
@@ -1320,11 +1443,11 @@ function renderWidgetContent(
                                 strokeWidth="2"
                                 strokeDasharray="4 2"
                             />
-                            <circle cx="180" cy="95" r="4" fill="#3b82f6" stroke="#18181b" strokeWidth="2" />
-                            <circle cx="400" cy="30" r="4" fill="#3b82f6" stroke="#18181b" strokeWidth="2" />
+                            <circle cx="180" cy="95" r="4" fill="#3b82f6" stroke={surface} strokeWidth="2" />
+                            <circle cx="400" cy="30" r="4" fill="#3b82f6" stroke={surface} strokeWidth="2" />
                         </svg>
                     </div>
-                    <div className="flex items-center justify-between pt-1 border-t border-zinc-800/80 text-[10px] text-zinc-500 font-mono">
+                    <div style={{ borderColor: outline, color: muted }} className="flex items-center justify-between pt-1 border-t text-[10px] font-mono">
                         <span>Jan</span>
                         <span>Mar</span>
                         <span>Jun</span>
@@ -1333,47 +1456,57 @@ function renderWidgetContent(
                     </div>
                 </div>
             );
-        case "tree_view":
+        }
+        case "tree_view": {
+            const palette = resolveActivePalette(theme);
+            const surface = palette?.surface ?? "#09090b";
+            const outline = palette?.outline ?? "#27272a";
+            const onSurface = palette?.on_surface ?? "#e4e4e7";
+            const muted = palette?.on_surface_variant ?? "#a1a1aa";
             return (
-                <div className="w-full h-full min-h-[160px] p-2 rounded bg-zinc-950 border border-zinc-800 text-xs font-sans flex flex-col gap-1 overflow-hidden">
-                    <div className="flex items-center gap-1.5 px-1 py-1 font-semibold text-zinc-200 border-b border-zinc-800/60 pb-1.5 mb-1">
-                        <span className="text-zinc-400">▾</span>
+                <div
+                    style={{ backgroundColor: surface, borderColor: outline, color: onSurface }}
+                    className="w-full h-full min-h-[160px] p-2 rounded border text-xs font-sans flex flex-col gap-1 overflow-hidden"
+                >
+                    <div style={{ borderColor: outline }} className="flex items-center gap-1.5 px-1 py-1 font-semibold border-b pb-1.5 mb-1">
+                        <span style={{ color: muted }}>▾</span>
                         <span>📂</span>
                         <span>{resolvePropertyValue(properties?.text, "Project Explorer")}</span>
                     </div>
                     <div className="flex flex-col gap-0.5 pl-3">
-                        <div className="flex items-center gap-1.5 px-1 py-0.5 rounded text-zinc-300 hover:bg-zinc-900 cursor-pointer">
-                            <span className="text-zinc-500 text-[10px]">▾</span>
+                        <div className="flex items-center gap-1.5 px-1 py-0.5 rounded cursor-pointer">
+                            <span style={{ color: muted }} className="text-[10px]">▾</span>
                             <span>📁</span>
                             <span className="font-mono text-[11px]">src/</span>
                         </div>
-                        <div className="flex flex-col gap-0.5 pl-4 border-l border-zinc-800 ml-1.5">
-                            <div className="flex items-center gap-1.5 px-1 py-0.5 rounded bg-blue-900/30 text-blue-300">
+                        <div style={{ borderColor: outline }} className="flex flex-col gap-0.5 pl-4 border-l ml-1.5">
+                            <div className="flex items-center gap-1.5 px-1 py-0.5 rounded bg-blue-500/20 text-blue-400">
                                 <span>📄</span>
                                 <span className="font-mono text-[11px]">main.rs</span>
                             </div>
-                            <div className="flex items-center gap-1.5 px-1 py-0.5 rounded text-zinc-400 hover:bg-zinc-900">
+                            <div style={{ color: muted }} className="flex items-center gap-1.5 px-1 py-0.5 rounded">
                                 <span>📄</span>
                                 <span className="font-mono text-[11px]">ui_generated.rs</span>
                             </div>
-                            <div className="flex items-center gap-1.5 px-1 py-0.5 rounded text-zinc-400 hover:bg-zinc-900">
+                            <div style={{ color: muted }} className="flex items-center gap-1.5 px-1 py-0.5 rounded">
                                 <span>📄</span>
                                 <span className="font-mono text-[11px]">controller.rs</span>
                             </div>
                         </div>
-                        <div className="flex items-center gap-1.5 px-1 py-0.5 rounded text-zinc-400 hover:bg-zinc-900 cursor-pointer">
-                            <span className="text-zinc-500 text-[10px]">▸</span>
+                        <div style={{ color: muted }} className="flex items-center gap-1.5 px-1 py-0.5 rounded cursor-pointer">
+                            <span className="text-[10px]">▸</span>
                             <span>📁</span>
                             <span className="font-mono text-[11px]">assets/</span>
                         </div>
-                        <div className="flex items-center gap-1.5 px-1 py-0.5 rounded text-zinc-400 hover:bg-zinc-900">
-                            <span className="text-zinc-500 text-[10px]">▸</span>
+                        <div style={{ color: muted }} className="flex items-center gap-1.5 px-1 py-0.5 rounded">
+                            <span className="text-[10px]">▸</span>
                             <span>⚙️</span>
                             <span className="font-mono text-[11px]">Cargo.toml</span>
                         </div>
                     </div>
                 </div>
             );
+        }
         case "viewport3_d":
         case "canvas3_d":
             return (
@@ -1406,36 +1539,119 @@ function renderWidgetContent(
                     </div>
                 </div>
             );
-        case "menu_bar":
+        case "menu_bar": {
+            const palette = resolveActivePalette(theme);
             return (
-                <div className="flex items-center gap-4 bg-zinc-900 px-3 py-1 border-b border-zinc-800 text-xs text-zinc-300">
+                <div
+                    style={{
+                        backgroundColor: palette?.surface ?? "#18181b",
+                        borderColor: palette?.outline ?? "#27272a",
+                        color: palette?.on_surface ?? "#d4d4d8",
+                    }}
+                    className="flex items-center gap-4 px-3 py-1 border-b text-xs"
+                >
                     <span>File</span>
                     <span>Edit</span>
                     <span>View</span>
                     <span>Help</span>
                 </div>
             );
-        case "rectangle":
+        }
+        case "menu":
+        case "menu_item": {
+            const palette = resolveActivePalette(theme);
             return (
                 <div
-                    className="w-24 h-16 bg-zinc-800/80 border border-zinc-700 rounded"
                     style={{
-                        backgroundColor: resolveColorToken(properties?.background_color, theme),
-                        borderColor: resolveColorToken(properties?.border_color, theme),
+                        backgroundColor: palette?.surface ?? "#18181b",
+                        borderColor: palette?.outline ?? "#27272a",
+                        color: palette?.on_surface ?? "#d4d4d8",
+                    }}
+                    className="px-2.5 py-1 rounded border text-xs flex items-center justify-between"
+                >
+                    <span>{resolvePropertyValue(properties?.text, widget_type === "menu" ? "Menu" : "Menu Item")}</span>
+                    {widget_type === "menu" && <span className="text-[10px]">▸</span>}
+                </div>
+            );
+        }
+        case "menu_separator": {
+            const palette = resolveActivePalette(theme);
+            return (
+                <div
+                    style={{ backgroundColor: palette?.outline ?? "#3f3f46" }}
+                    className="w-full h-px my-1"
+                />
+            );
+        }
+        case "rectangle": {
+            const palette = resolveActivePalette(theme);
+            return (
+                <div
+                    className="w-full h-full min-w-[48px] min-h-[32px] border rounded"
+                    style={{
+                        backgroundColor: resolveColorToken(properties?.background_color, theme) ?? palette?.surface_variant ?? "#27272a",
+                        borderColor: resolveColorToken(properties?.border_color, theme) ?? palette?.outline ?? "#3f3f46",
                         borderRadius: properties?.corner_radius,
                     }}
                 />
             );
+        }
         case "circle":
+        case "ellipse": {
+            const palette = resolveActivePalette(theme);
             return (
                 <div
-                    className="w-16 h-16 rounded-full bg-zinc-800/80 border border-zinc-700"
+                    className="w-full h-full min-w-[40px] min-h-[40px] rounded-full border"
                     style={{
-                        backgroundColor: resolveColorToken(properties?.background_color, theme),
-                        borderColor: resolveColorToken(properties?.border_color, theme),
+                        backgroundColor: resolveColorToken(properties?.background_color, theme) ?? palette?.primary ?? "#8b5cf6",
+                        borderColor: resolveColorToken(properties?.border_color, theme) ?? palette?.outline ?? "#3f3f46",
                     }}
                 />
             );
+        }
+        case "line":
+        case "path": {
+            const palette = resolveActivePalette(theme);
+            return (
+                <div
+                    style={{ backgroundColor: resolveColorToken(properties?.border_color, theme) ?? palette?.outline ?? "#71717a" }}
+                    className="w-full h-0.5 rounded"
+                />
+            );
+        }
+        case "split_pane":
+        case "tab_pane":
+        case "accordion": {
+            const palette = resolveActivePalette(theme);
+            return (
+                <div
+                    style={{
+                        borderColor: palette?.outline ?? "#3f3f46",
+                        color: palette?.on_surface_variant ?? "#a1a1aa",
+                    }}
+                    className="w-full px-2 py-1 border-b text-[10px] font-mono uppercase tracking-wider flex items-center justify-between"
+                >
+                    <span>{getWidgetTypeLabel(widget_type)}</span>
+                    <span>#{node.id}</span>
+                </div>
+            );
+        }
+        case "custom_component": {
+            const palette = resolveActivePalette(theme);
+            return (
+                <div
+                    style={{
+                        backgroundColor: palette?.surface ?? "#18181b",
+                        borderColor: palette?.primary ?? "#3b82f6",
+                        color: palette?.on_surface ?? "#e4e4e7",
+                    }}
+                    className="w-full px-2.5 py-1.5 rounded border border-dashed text-xs font-mono flex items-center justify-between gap-2"
+                >
+                    <span>🧩 {properties?.custom_type || node.id}</span>
+                    <span className="text-[10px] opacity-70">component</span>
+                </div>
+            );
+        }
         case "conditional_node":
             return (
                 <div className="w-full flex flex-col p-2 rounded border border-dashed border-amber-500/50 bg-amber-950/20 text-amber-300">

@@ -24,6 +24,8 @@ export function resolveActivePalette(theme?: ThemeConfig | null): ColorPalette |
 
 const COLOR_TOKEN_ALIASES: Readonly<Record<string, keyof ColorPalette>> = {
     text: "on_background",
+    text_muted: "on_surface_variant",
+    muted: "on_surface_variant",
     border: "outline",
     accent: "tertiary",
     on_accent: "on_tertiary",
@@ -37,10 +39,11 @@ export const THEME_COLOR_BINDING_OPTIONS: readonly { readonly token: string; rea
     { token: "theme:tertiary", label: "Accent (Tertiary)" },
     { token: "theme:background", label: "Background" },
     { token: "theme:on_background", label: "Text (On Background)" },
+    { token: "theme:text_muted", label: "Muted Text" },
     { token: "theme:surface", label: "Surface" },
     { token: "theme:on_surface", label: "On Surface" },
     { token: "theme:surface_variant", label: "Surface Variant" },
-    { token: "theme:outline", label: "Border (Outline)" },
+    { token: "theme:border", label: "Border (Outline)" },
     { token: "theme:error", label: "Error" },
     { token: "theme:on_error", label: "On Error" },
 ];

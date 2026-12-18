@@ -2,7 +2,7 @@
   "name": "ruxel-studio",
   "displayName": "Ruxel Studio",
   "description": "Visual drag-and-drop UI builder for Rust desktop apps (Iced, egui, Slint, Dioxus) with lossless two-way code sync, AI generation, animations, and WASM preview.",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "publisher": "c0mbit",
   "author": {
     "name": "Oleksandr Holovanov",
@@ -175,7 +175,7 @@
     "compile": "npm run build",
     "build": "tsc -p tsconfig.json && esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --format=cjs --platform=node",
     "watch": "tsc -watch -p tsconfig.json",
-    "test": "node test/binaryResolver.test.mjs && node test/debounceQueue.test.mjs && node test/telemetry.test.mjs && node test/assetResolver.test.mjs && node test/part1_hardening_dx.test.mjs && node test/part2_features.test.mjs",
+    "test": "node test/binaryResolver.test.mjs && node test/debounceQueue.test.mjs && node test/telemetry.test.mjs && node test/assetResolver.test.mjs && node test/part1_hardening_dx.test.mjs && node test/part2_features.test.mjs && node test/stabilization_regression.test.mjs",
     "package": "vsce package --no-dependencies"
   },
   "devDependencies": {

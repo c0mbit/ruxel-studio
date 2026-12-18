@@ -1,20 +1,25 @@
-import { FC, useState, useMemo } from "react";
-import type { RuxDocument } from "@ruxel/shared-types";
+import { FC, useEffect, useState, useMemo } from "react";
+import { serializeRuxDocument, type RuxDocument } from "@ruxel/shared-types";
 import { useEditorStore } from "../state/editorStore";
 
 interface FigmaImportModalProps {
     readonly isOpen: boolean;
     readonly onClose: () => void;
     readonly onImport: (token: string, fileKeyOrUrl: string, nodeId?: string, figmaJson?: string) => void;
+    readonly onDocumentChange?: (rawText: string, summary?: string) => void;
 }
 
 export const FigmaImportModal: FC<FigmaImportModalProps> = ({
     isOpen,
     onClose,
     onImport,
+    onDocumentChange,
 }) => {
     const isImporting = useEditorStore((state) => state.isImportingFigma);
+    const setIsImportingFigma = useEditorStore((state) => state.setIsImportingFigma);
     const progress = useEditorStore((state) => state.figmaImportProgress);
+    const figmaImportError = useEditorStore((state) => state.figmaImportError);
+    const setFigmaImportError = useEditorStore((state) => state.setFigmaImportError);
     const applyImportedFigmaDocument = useEditorStore(
         (state) => state.applyImportedFigmaDocument
     );
@@ -25,6 +30,33 @@ export const FigmaImportModal: FC<FigmaImportModalProps> = ({
     const [pluginJson, setPluginJson] = useState<string>("");
     const [showToken, setShowToken] = useState<boolean>(false);
     const [localError, setLocalError] = useState<string | null>(null);
+
+    const handleClose = () => {
+        if (isImporting) {
+            setIsImportingFigma(false);
+        }
+        setFigmaImportError(null);
+        setLocalError(null);
+        onClose();
+    };
+
+    useEffect(() => {
+        if (!isOpen) {
+            return;
+        }
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === "Escape") {
+                if (isImporting) {
+                    setIsImportingFigma(false);
+                }
+                setFigmaImportError(null);
+                setLocalError(null);
+                onClose();
+            }
+        };
+        window.addEventListener("keydown", onKeyDown);
+        return () => window.removeEventListener("keydown", onKeyDown);
+    }, [isOpen, isImporting, setIsImportingFigma, setFigmaImportError, onClose]);
 
     const parsedInfo = useMemo(() => {
         const clean = figmaUrl.trim();
@@ -337,7 +369,9 @@ export const FigmaImportModal: FC<FigmaImportModalProps> = ({
                 ],
             },
         };
+        setFigmaImportError(null);
         applyImportedFigmaDocument(demoDoc);
+        onDocumentChange?.(serializeRuxDocument(demoDoc), "Load Demo Figma Frame");
         onClose();
     };
 
@@ -362,9 +396,8 @@ export const FigmaImportModal: FC<FigmaImportModalProps> = ({
                     </div>
                     <button
                         type="button"
-                        onClick={onClose}
-                        disabled={isImporting}
-                        className="text-zinc-400 hover:text-zinc-200 p-1.5 rounded-lg hover:bg-zinc-800 transition disabled:opacity-50"
+                        onClick={handleClose}
+                        className="text-zinc-400 hover:text-zinc-200 p-1.5 rounded-lg hover:bg-zinc-800 transition"
                     >
                         <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -373,12 +406,12 @@ export const FigmaImportModal: FC<FigmaImportModalProps> = ({
                 </div>
 
                 <div className="p-6 space-y-5">
-                    {localError && (
+                    {(localError ?? figmaImportError) && (
                         <div className="p-3 text-xs bg-red-950/50 border border-red-800/80 rounded-lg text-red-300 flex items-center gap-2">
                             <svg className="w-4 h-4 shrink-0 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                             </svg>
-                            <span>{localError}</span>
+                            <span>{localError ?? figmaImportError}</span>
                         </div>
                     )}
 
@@ -528,9 +561,8 @@ export const FigmaImportModal: FC<FigmaImportModalProps> = ({
                     <div className="flex items-center gap-3">
                         <button
                             type="button"
-                            onClick={onClose}
-                            disabled={isImporting}
-                            className="px-4 py-2 rounded-lg text-xs font-medium text-zinc-300 hover:text-zinc-100 hover:bg-zinc-800 transition disabled:opacity-50"
+                            onClick={handleClose}
+                            className="px-4 py-2 rounded-lg text-xs font-medium text-zinc-300 hover:text-zinc-100 hover:bg-zinc-800 transition"
                         >
                             Cancel
                         </button>

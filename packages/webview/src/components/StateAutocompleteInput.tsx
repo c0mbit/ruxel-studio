@@ -50,11 +50,18 @@ export const StateAutocompleteInput: FC<StateAutocompleteInputProps> = ({
     const containerRef = useRef<HTMLDivElement>(null);
     const inputRef = useRef<HTMLInputElement>(null);
     const requestTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const blurTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const draftRef = useRef(draft);
     const listboxId = useId();
 
     useEffect(() => {
         setDraft(value ?? "");
+        draftRef.current = value ?? "";
     }, [value]);
+
+    useEffect(() => {
+        draftRef.current = draft;
+    }, [draft]);
 
     useEffect(() => {
         const handleClickOutside = (e: MouseEvent) => {
@@ -70,6 +77,9 @@ export const StateAutocompleteInput: FC<StateAutocompleteInputProps> = ({
             document.removeEventListener("mousedown", handleClickOutside);
             if (requestTimerRef.current) {
                 clearTimeout(requestTimerRef.current);
+            }
+            if (blurTimerRef.current) {
+                clearTimeout(blurTimerRef.current);
             }
         };
     }, []);
@@ -239,8 +249,12 @@ export const StateAutocompleteInput: FC<StateAutocompleteInputProps> = ({
                         onRequestCompletions?.(draft);
                     }}
                     onBlur={() => {
-                        setTimeout(() => {
-                            commitDraft(draft);
+                        if (blurTimerRef.current) {
+                            clearTimeout(blurTimerRef.current);
+                        }
+                        blurTimerRef.current = setTimeout(() => {
+                            blurTimerRef.current = null;
+                            commitDraft(draftRef.current);
                         }, 150);
                     }}
                     onKeyDown={handleKeyDown}

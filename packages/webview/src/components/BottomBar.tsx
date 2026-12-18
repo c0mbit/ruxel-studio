@@ -29,6 +29,7 @@ export const BottomBar: FC<BottomBarProps> = ({
     const targetFramework = useEditorStore((state) => state.targetFramework);
     const setTargetFramework = useEditorStore((state) => state.setTargetFramework);
     const targetLanguage = useEditorStore((state) => state.targetLanguage);
+    const collaborationEnabled = useEditorStore((state) => state.collaborationEnabled);
     const setIsThemeEditorOpen = useEditorStore((state) => state.setIsThemeEditorOpen);
     const setIsFigmaImportOpen = useEditorStore((state) => state.setIsFigmaImportOpen);
     const setIsFrameworkSyncModalOpen = useEditorStore((state) => state.setIsFrameworkSyncModalOpen);
@@ -36,7 +37,6 @@ export const BottomBar: FC<BottomBarProps> = ({
     const setIsAnimationTimelineOpen = useEditorStore((state) => state.setIsAnimationTimelineOpen);
     const isValidationDrawerOpen = useEditorStore((state) => state.isValidationDrawerOpen);
     const setIsValidationDrawerOpen = useEditorStore((state) => state.setIsValidationDrawerOpen);
-    const docTheme = useEditorStore((state) => state.document?.theme);
     const connectionStatus = useCrdtStore((state) => state.connectionStatus);
     const peers = useCrdtStore((state) => state.peers);
     const setIsMultiplayerModalOpen = useCrdtStore((state) => state.setIsMultiplayerModalOpen);
@@ -46,7 +46,7 @@ export const BottomBar: FC<BottomBarProps> = ({
     const canUndo = useHistoryStore((state) => state.canUndo);
     const canRedo = useHistoryStore((state) => state.canRedo);
 
-    const { sendExportCode, sendDocumentChange } = useExtensionIpc();
+    const { sendExportCode, sendRestartDaemon, sendShowDaemonLogs } = useExtensionIpc();
 
     const handleModeClick = (mode: ViewMode) => {
         setViewMode(mode);
@@ -63,11 +63,7 @@ export const BottomBar: FC<BottomBarProps> = ({
         if (!popped) {
             return;
         }
-        if (onUndo) {
-            onUndo();
-        } else {
-            sendDocumentChange(useEditorStore.getState().rawText, "Undo");
-        }
+        onUndo?.();
     };
 
     const handleRedoClick = () => {
@@ -75,11 +71,7 @@ export const BottomBar: FC<BottomBarProps> = ({
         if (!popped) {
             return;
         }
-        if (onRedo) {
-            onRedo();
-        } else {
-            sendDocumentChange(useEditorStore.getState().rawText, "Redo");
-        }
+        onRedo?.();
     };
 
     const handleExportClick = () => {
@@ -88,35 +80,47 @@ export const BottomBar: FC<BottomBarProps> = ({
 
     const renderDaemonStatusBadge = (status: DaemonStatus) => {
         let colorClass = "bg-zinc-500";
-        let label = "Disconnected";
+        let label = "Daemon: Offline";
+        let tooltip = "rux-daemon offline — click to restart";
+        let onClickHandler = sendRestartDaemon;
 
         switch (status) {
             case "connected":
                 colorClass = "bg-emerald-500";
-                label = "Connected";
+                label = "Daemon: Online";
+                tooltip = "rux-daemon online — click to view output logs";
+                onClickHandler = sendShowDaemonLogs;
                 break;
             case "validating":
                 colorClass = "bg-amber-500 animate-pulse";
-                label = "Validating";
+                label = "Daemon: Validating";
+                tooltip = "rux-daemon validating — click to view output logs";
+                onClickHandler = sendShowDaemonLogs;
                 break;
             case "error":
                 colorClass = "bg-rose-500";
-                label = "Error";
+                label = "Daemon: Error";
+                tooltip = "rux-daemon error — click to restart daemon";
+                onClickHandler = sendRestartDaemon;
                 break;
             case "disconnected":
                 colorClass = "bg-zinc-500";
-                label = "Offline";
+                label = "Daemon: Offline";
+                tooltip = "rux-daemon offline — click to restart daemon";
+                onClickHandler = sendRestartDaemon;
                 break;
         }
 
         return (
-            <div
-                className="flex items-center gap-1.5 px-2 py-0.5 rounded bg-zinc-900 border border-zinc-800 text-xs text-zinc-300"
-                title={`AST Daemon status: ${status}`}
+            <button
+                type="button"
+                onClick={onClickHandler}
+                className="flex items-center gap-1.5 px-2 py-0.5 rounded bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs text-zinc-300 transition-colors"
+                title={tooltip}
             >
                 <span className={`w-2 h-2 rounded-full ${colorClass}`} />
                 <span className="font-mono text-[11px]">{label}</span>
-            </div>
+            </button>
         );
     };
 
@@ -222,7 +226,7 @@ export const BottomBar: FC<BottomBarProps> = ({
                             <path
                                 strokeLinecap="round"
                                 strokeLinejoin="round"
-                                d="M3 10h10a5 5 0 015 5v2m0 0l-4-4m4 4l4-4"
+                                d="M9 14L4 9m0 0l5-5M4 9h10.5a5.5 5.5 0 015.5 5.5v0a5.5 5.5 0 01-5.5 5.5H11"
                             />
                         </svg>
                     </button>
@@ -231,7 +235,7 @@ export const BottomBar: FC<BottomBarProps> = ({
                         onClick={handleRedoClick}
                         disabled={!canRedo}
                         className="w-5 h-5 flex items-center justify-center rounded hover:bg-zinc-800 text-zinc-400 hover:text-zinc-200 disabled:opacity-40 disabled:hover:bg-transparent"
-                        title="Redo (Ctrl+Y)"
+                        title="Redo (Ctrl+Y / Ctrl+Shift+Z)"
                     >
                         <svg
                             className="w-3.5 h-3.5"
@@ -243,7 +247,7 @@ export const BottomBar: FC<BottomBarProps> = ({
                             <path
                                 strokeLinecap="round"
                                 strokeLinejoin="round"
-                                d="M21 10H11a5 5 0 00-5 5v2m0 0l4-4m-4 4l-4-4"
+                                d="M15 14l5-5m0 0l-5-5m5 5H9.5A5.5 5.5 0 004 14.5v0A5.5 5.5 0 009.5 20H13"
                             />
                         </svg>
                     </button>
@@ -341,10 +345,10 @@ export const BottomBar: FC<BottomBarProps> = ({
                     type="button"
                     onClick={() => setIsFrameworkSyncModalOpen(true)}
                     className="flex items-center gap-1.5 px-2 py-0.5 rounded border text-xs transition-colors bg-zinc-900 hover:bg-zinc-800 border-zinc-800 text-emerald-400"
-                    title="Open Framework Sync Status (AI-Driven Framework Sync)"
+                    title="Check & sync target framework crate versions"
                 >
                     <span>⚡</span>
-                    <span className="font-mono text-[11px]">AI Sync</span>
+                    <span className="font-mono text-[11px]">Frameworks</span>
                 </button>
 
                 <div className="flex items-center bg-zinc-900 border border-zinc-800 rounded">
@@ -386,8 +390,20 @@ export const BottomBar: FC<BottomBarProps> = ({
                 <button
                     type="button"
                     onClick={() => setIsMultiplayerModalOpen(true)}
-                    className="flex items-center gap-1.5 px-2 py-0.5 rounded border text-xs transition-colors bg-zinc-900 hover:bg-zinc-800 border-zinc-800 text-zinc-300"
-                    title="Open Multiplayer Collaboration (CRDT)"
+                    className={`flex items-center gap-1.5 px-2 py-0.5 rounded border text-xs transition-colors ${
+                        connectionStatus === "connected"
+                            ? "bg-sky-950/30 hover:bg-sky-900/40 border-sky-800/60 text-sky-300"
+                            : !collaborationEnabled
+                            ? "bg-zinc-900 hover:bg-zinc-800 border-zinc-800 text-zinc-400"
+                            : "bg-zinc-900 hover:bg-zinc-800 border-zinc-800 text-zinc-300"
+                    }`}
+                    title={
+                        connectionStatus === "connected"
+                            ? `Multiplayer active (${peers.length + 1} peers) — click to manage`
+                            : !collaborationEnabled
+                            ? "Local-only editing (ruxel.collaboration.enabled is off) — click to connect multiplayer"
+                            : "Multiplayer collaboration disconnected — click to reconnect"
+                    }
                 >
                     <span
                         className={`w-2 h-2 rounded-full ${
@@ -395,15 +411,19 @@ export const BottomBar: FC<BottomBarProps> = ({
                                 ? "bg-sky-400 animate-pulse"
                                 : connectionStatus === "connecting"
                                 ? "bg-amber-400 animate-pulse"
-                                : "bg-zinc-600"
+                                : !collaborationEnabled
+                                ? "bg-zinc-500"
+                                : "bg-rose-500"
                         }`}
                     />
                     <span className="font-mono text-[11px]">
                         {connectionStatus === "connected"
-                            ? `Live (${peers.length + 1})`
+                            ? `Collab: Synced (${peers.length + 1})`
                             : connectionStatus === "connecting"
-                            ? "Connecting"
-                            : "Offline"}
+                            ? "Collab: Connecting"
+                            : !collaborationEnabled
+                            ? "Collab: Local"
+                            : "Collab: Offline"}
                     </span>
                 </button>
                 {renderValidationBadge()}

@@ -8,7 +8,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         vscode.languages.createDiagnosticCollection("ruxel");
     context.subscriptions.push(diagnosticCollection);
 
-    const daemonClient = new DaemonClient(context);
+    const outputChannel = vscode.window.createOutputChannel("Ruxel Studio");
+    context.subscriptions.push(outputChannel);
+
+    const daemonClient = new DaemonClient(context, outputChannel);
     context.subscriptions.push(daemonClient);
 
     void daemonClient.start();
@@ -16,7 +19,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     const editorProvider = new RuxEditorProvider(
         context,
         daemonClient,
-        diagnosticCollection
+        diagnosticCollection,
+        outputChannel
     );
 
     context.subscriptions.push(

@@ -61,7 +61,10 @@ export class DaemonClient implements vscode.Disposable {
     private readonly astParseErrorEmitter: vscode.EventEmitter<AstParseErrorPayload> =
         new vscode.EventEmitter<AstParseErrorPayload>();
     private restartTimeout: NodeJS.Timeout | null = null;
+    private startPromise: Promise<void> | null = null;
     private isExplicitlyDisposed: boolean = false;
+    private readonly outputChannel: vscode.OutputChannel;
+    private readonly ownsOutputChannel: boolean;
 
     public readonly onDidChangeStatus: vscode.Event<DaemonStatus> =
         this.statusEmitter.event;
@@ -70,10 +73,30 @@ export class DaemonClient implements vscode.Disposable {
     public readonly onDidReceiveAstParseError: vscode.Event<AstParseErrorPayload> =
         this.astParseErrorEmitter.event;
 
-    constructor(private readonly extensionContext: vscode.ExtensionContext) {}
+    constructor(
+        private readonly extensionContext: vscode.ExtensionContext,
+        outputChannel?: vscode.OutputChannel
+    ) {
+        if (outputChannel) {
+            this.outputChannel = outputChannel;
+            this.ownsOutputChannel = false;
+        } else {
+            this.outputChannel = vscode.window.createOutputChannel("Ruxel Studio");
+            this.ownsOutputChannel = true;
+        }
+    }
 
     public get status(): DaemonStatus {
         return this.currentStatus;
+    }
+
+    public showLogs(): void {
+        this.outputChannel.show(true);
+    }
+
+    private log(message: string): void {
+        const timestamp = new Date().toISOString();
+        this.outputChannel.appendLine(`[${timestamp}] [daemon] ${message}`);
     }
 
     private setStatus(status: DaemonStatus): void {
@@ -83,68 +106,123 @@ export class DaemonClient implements vscode.Disposable {
         }
     }
 
+    private isConnectionReady(): boolean {
+        return (
+            this.connection !== null &&
+            (this.currentStatus === "connected" ||
+                this.currentStatus === "validating")
+        );
+    }
+
+    public async ensureStarted(): Promise<void> {
+        if (this.isExplicitlyDisposed) {
+            return;
+        }
+        if (this.isConnectionReady()) {
+            return;
+        }
+        if (this.startPromise) {
+            return this.startPromise;
+        }
+        return this.start();
+    }
+
     public async start(): Promise<void> {
         if (this.isExplicitlyDisposed) {
             return;
         }
-
-        this.killExistingProcess();
-
-        const binaryPath = this.resolveDaemonBinaryPath();
-        if (!binaryPath) {
-            this.setStatus("error");
-            console.error("Could not find rux-daemon executable binary");
-            return;
+        if (this.startPromise) {
+            return this.startPromise;
         }
 
-        try {
-            const spawned = child_process.spawn(binaryPath, ["--stdio"], {
-                stdio: ["pipe", "pipe", "pipe"],
-                windowsHide: true,
-            });
+        const runStart = async () => {
+            this.killExistingProcess();
 
-            this.process = spawned;
-            this.connection = new JsonRpcConnection(spawned);
-
-            this.connection.onNotification<AstPatchedFromCodePayload>(
-                "rux/astPatchedFromCode",
-                (payload) => {
-                    this.astPatchedEmitter.fire(payload);
-                }
+            const isTrusted = vscode.workspace.isTrusted;
+            const binaryPath = this.resolveDaemonBinaryPath();
+            this.log(
+                `Starting rux-daemon (trusted=${String(isTrusted)}, path=${binaryPath ?? "null"})`
             );
 
-            this.connection.onNotification<AstParseErrorPayload>(
-                "rux/astParseError",
-                (payload) => {
-                    this.astParseErrorEmitter.fire(payload);
-                }
-            );
+            if (!binaryPath) {
+                this.setStatus("error");
+                this.log("ERROR: Could not resolve rux-daemon executable binary.");
+                return;
+            }
 
-            spawned.on("spawn", () => {
+            try {
+                const spawned = child_process.spawn(binaryPath, ["--stdio"], {
+                    stdio: ["pipe", "pipe", "pipe"],
+                    windowsHide: true,
+                });
+
+                this.process = spawned;
+                this.connection = new JsonRpcConnection(spawned);
+
+                spawned.stderr?.on("data", (chunk: Buffer | string) => {
+                    const text = chunk.toString().trim();
+                    if (text) {
+                        this.log(`stderr: ${text}`);
+                    }
+                });
+
+                this.connection.onNotification<AstPatchedFromCodePayload>(
+                    "rux/astPatchedFromCode",
+                    (payload) => {
+                        this.astPatchedEmitter.fire(payload);
+                    }
+                );
+
+                this.connection.onNotification<AstParseErrorPayload>(
+                    "rux/astParseError",
+                    (payload) => {
+                        this.astParseErrorEmitter.fire(payload);
+                    }
+                );
+
+                spawned.on("error", (error: Error) => {
+                    if (this.process !== spawned) {
+                        return;
+                    }
+                    this.log(`Process error: ${error.message}`);
+                    this.setStatus("error");
+                    this.scheduleRestart();
+                });
+
+                spawned.on("exit", (code: number | null, signal: string | null) => {
+                    if (this.process !== spawned) {
+                        return;
+                    }
+                    this.log(
+                        `Process exited (code=${String(code)}, signal=${String(signal)})`
+                    );
+                    this.connection?.dispose();
+                    this.connection = null;
+                    this.process = null;
+                    this.setStatus("disconnected");
+                    this.scheduleRestart();
+                });
+
+                const versionInfo = await this.version();
+                if (this.process !== spawned || this.isExplicitlyDisposed) {
+                    return;
+                }
+                this.log(
+                    `Connected (pid=${String(spawned.pid)}, version=${versionInfo.version}, protocol=${versionInfo.protocol_version})`
+                );
                 this.setStatus("connected");
-            });
-
-            spawned.on("error", (error: Error) => {
-                console.error("Failed to spawn rux-daemon:", error);
+            } catch (error) {
+                const msg = error instanceof Error ? error.message : String(error);
+                this.log(`ERROR during daemon initialization: ${msg}`);
                 this.setStatus("error");
                 this.scheduleRestart();
-            });
+            }
+        };
 
-            spawned.on("exit", (code: number | null, signal: string | null) => {
-                console.warn(
-                    `rux-daemon process exited with code ${code}, signal ${signal}`
-                );
-                this.setStatus("disconnected");
-                this.scheduleRestart();
-            });
-
-            await this.version();
-            this.setStatus("connected");
-        } catch (error) {
-            console.error("Error during daemon initialization:", error);
-            this.setStatus("error");
-            this.scheduleRestart();
-        }
+        this.startPromise = runStart().finally(() => {
+            this.startPromise = null;
+        });
+        return this.startPromise;
     }
 
     private scheduleRestart(): void {
@@ -215,7 +293,7 @@ export class DaemonClient implements vscode.Disposable {
     }
 
     public async validate(content: string): Promise<DaemonValidationResult> {
-        if (!this.connection || this.currentStatus !== "connected") {
+        if (!this.connection || !this.isConnectionReady()) {
             return {
                 valid: false,
                 errors: [
@@ -236,16 +314,23 @@ export class DaemonClient implements vscode.Disposable {
                 DaemonValidationResult,
                 DaemonValidateParams
             >("rux/validate", params);
-            this.setStatus("connected");
+            if (this.connection && this.process) {
+                this.setStatus("connected");
+            }
             return result;
         } catch (error) {
-            this.setStatus("error");
+            const msg = error instanceof Error ? error.message : String(error);
+            this.log(`validate RPC failed: ${msg}`);
+            if (this.connection && this.process) {
+                this.setStatus("connected");
+            } else {
+                this.setStatus("error");
+            }
             return {
                 valid: false,
                 errors: [
                     {
-                        message:
-                            error instanceof Error ? error.message : String(error),
+                        message: msg,
                         code: "RPC_ERROR",
                     },
                 ],
@@ -254,7 +339,7 @@ export class DaemonClient implements vscode.Disposable {
     }
 
     public async format(content: string): Promise<string> {
-        if (!this.connection || this.currentStatus !== "connected") {
+        if (!this.connection || !this.isConnectionReady()) {
             throw new Error("rux-daemon is not connected");
         }
 
@@ -271,7 +356,7 @@ export class DaemonClient implements vscode.Disposable {
     public async generateCode(
         params: DaemonCodegenParams
     ): Promise<DaemonCodegenResult> {
-        if (!this.connection || this.currentStatus !== "connected") {
+        if (!this.connection || !this.isConnectionReady()) {
             throw new Error("rux-daemon is not connected");
         }
 
@@ -288,7 +373,7 @@ export class DaemonClient implements vscode.Disposable {
     public async exportCode(
         params: DaemonExportCodeParams
     ): Promise<DaemonExportCodeResult> {
-        if (!this.connection || this.currentStatus !== "connected") {
+        if (!this.connection || !this.isConnectionReady()) {
             throw new Error("rux-daemon is not connected");
         }
 
@@ -305,7 +390,7 @@ export class DaemonClient implements vscode.Disposable {
     public async generateTheme(
         params: DaemonGenerateThemeParams
     ): Promise<GeneratedFile> {
-        if (!this.connection || this.currentStatus !== "connected") {
+        if (!this.connection || !this.isConnectionReady()) {
             throw new Error("rux-daemon is not connected");
         }
 
@@ -322,7 +407,7 @@ export class DaemonClient implements vscode.Disposable {
     public async watchTarget(
         params: DaemonWatchParams
     ): Promise<DaemonWatchResult> {
-        if (!this.connection || this.currentStatus !== "connected") {
+        if (!this.connection || !this.isConnectionReady()) {
             throw new Error("rux-daemon is not connected");
         }
 
@@ -335,7 +420,7 @@ export class DaemonClient implements vscode.Disposable {
     public async unwatchTarget(
         params: DaemonUnwatchParams
     ): Promise<DaemonUnwatchResult> {
-        if (!this.connection || this.currentStatus !== "connected") {
+        if (!this.connection || !this.isConnectionReady()) {
             throw new Error("rux-daemon is not connected");
         }
 
@@ -348,7 +433,7 @@ export class DaemonClient implements vscode.Disposable {
     public async reverseParse(
         params: DaemonReverseParseParams
     ): Promise<DaemonReverseParseResult> {
-        if (!this.connection || this.currentStatus !== "connected") {
+        if (!this.connection || !this.isConnectionReady()) {
             throw new Error("rux-daemon is not connected");
         }
 
@@ -361,7 +446,7 @@ export class DaemonClient implements vscode.Disposable {
     public async importFigma(
         params: DaemonImportFigmaParams
     ): Promise<DaemonImportFigmaResult> {
-        if (!this.connection || this.currentStatus !== "connected") {
+        if (!this.connection || !this.isConnectionReady()) {
             throw new Error("rux-daemon is not connected");
         }
 
@@ -374,7 +459,7 @@ export class DaemonClient implements vscode.Disposable {
     public async compileWasm(
         params: DaemonCompileWasmParams
     ): Promise<DaemonCompileWasmResult> {
-        if (!this.connection || this.currentStatus !== "connected") {
+        if (!this.connection || !this.isConnectionReady()) {
             throw new Error("rux-daemon is not connected");
         }
 
@@ -389,7 +474,7 @@ export class DaemonClient implements vscode.Disposable {
     }
 
     public async getWasmPreviewStatus(): Promise<DaemonWasmPreviewStatus> {
-        if (!this.connection || this.currentStatus !== "connected") {
+        if (!this.connection || !this.isConnectionReady()) {
             throw new Error("rux-daemon is not connected");
         }
 
@@ -399,7 +484,7 @@ export class DaemonClient implements vscode.Disposable {
     }
 
     public async getWasmBundle(): Promise<DaemonWasmBundleResult> {
-        if (!this.connection || this.currentStatus !== "connected") {
+        if (!this.connection || !this.isConnectionReady()) {
             throw new Error("rux-daemon is not connected");
         }
 
@@ -411,7 +496,7 @@ export class DaemonClient implements vscode.Disposable {
     public async importAsset(
         params: DaemonImportAssetParams
     ): Promise<DaemonImportAssetResult> {
-        if (!this.connection || this.currentStatus !== "connected") {
+        if (!this.connection || !this.isConnectionReady()) {
             throw new Error("rux-daemon is not connected");
         }
 
@@ -422,7 +507,7 @@ export class DaemonClient implements vscode.Disposable {
     }
 
     public async getFrameworkSyncStatus(): Promise<DaemonFrameworkSyncStatusResult> {
-        if (!this.connection || this.currentStatus !== "connected") {
+        if (!this.connection || !this.isConnectionReady()) {
             throw new Error("rux-daemon is not connected");
         }
 
@@ -434,7 +519,7 @@ export class DaemonClient implements vscode.Disposable {
     public async patchMultiFile(
         params: DaemonPatchMultiFileParams
     ): Promise<DaemonPatchMultiFileResult> {
-        if (!this.connection || this.currentStatus !== "connected") {
+        if (!this.connection || !this.isConnectionReady()) {
             throw new Error("rux-daemon is not connected");
         }
 
@@ -447,7 +532,7 @@ export class DaemonClient implements vscode.Disposable {
     public async crdtSync(
         params: DaemonCrdtSyncParams
     ): Promise<DaemonCrdtSyncResult> {
-        if (!this.connection || this.currentStatus !== "connected") {
+        if (!this.connection || !this.isConnectionReady()) {
             throw new Error("rux-daemon is not connected");
         }
 
@@ -460,7 +545,7 @@ export class DaemonClient implements vscode.Disposable {
     public async crdtApplyDelta(
         params: DaemonCrdtApplyDeltaParams
     ): Promise<DaemonCrdtApplyDeltaResult> {
-        if (!this.connection || this.currentStatus !== "connected") {
+        if (!this.connection || !this.isConnectionReady()) {
             throw new Error("rux-daemon is not connected");
         }
 
@@ -479,7 +564,7 @@ export class DaemonClient implements vscode.Disposable {
     }
 
     public async setTelemetryOptIn(enabled: boolean): Promise<boolean> {
-        if (!this.connection || this.currentStatus !== "connected") {
+        if (!this.connection || !this.isConnectionReady()) {
             return false;
         }
         const result = await this.connection.sendRequest<
@@ -496,13 +581,15 @@ export class DaemonClient implements vscode.Disposable {
         log_path: string;
         reports_recorded: number;
     } | null> {
-        if (!this.connection || this.currentStatus !== "connected") {
+        if (!this.connection || !this.isConnectionReady()) {
             return null;
         }
         return this.connection.sendRequest("rux/telemetryStatus");
     }
 
     public async restart(): Promise<void> {
+        this.log("Manual daemon restart requested.");
+        this.startPromise = null;
         this.killExistingProcess();
         await this.start();
     }
@@ -512,6 +599,10 @@ export class DaemonClient implements vscode.Disposable {
         this.killExistingProcess();
         this.statusEmitter.dispose();
         this.astPatchedEmitter.dispose();
+        this.astParseErrorEmitter.dispose();
+        if (this.ownsOutputChannel) {
+            this.outputChannel.dispose();
+        }
         this.setStatus("disconnected");
     }
 }

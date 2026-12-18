@@ -21,7 +21,11 @@ import type {
 } from "@ruxel/shared-types";
 import { useEditorStore } from "../../state/editorStore";
 import { useDocumentMutation } from "../../hooks/useDocumentMutation";
-import { findNodeById, findParentNode } from "../../utils/treeTraversal";
+import {
+    findNodeById,
+    findParentNode,
+    updateNodeProperty,
+} from "../../utils/treeTraversal";
 import { isContainerWidget } from "../../utils/widgetFactory";
 import { SliderInput } from "../../components/inputs";
 import {
@@ -116,6 +120,21 @@ export const LayoutTab: FC<LayoutTabProps> = ({ onDocumentChange }) => {
         document && selectedNodeId
             ? findParentNode(document.root, selectedNodeId)
             : null;
+
+    const updateSlot = useCallback(
+        (slot: BorderPosition) => {
+            if (!selectedNodeId) {
+                return;
+            }
+            executeNodeMutation(`Set BorderPane slot ${slot} on ${selectedNodeId}`, (root) =>
+                updateNodeProperty(root, selectedNodeId, (node) => ({
+                    ...node,
+                    slot,
+                }))
+            );
+        },
+        [selectedNodeId, executeNodeMutation]
+    );
 
     const toggleSection = useCallback((section: string) => {
         setExpandedSections((prev) => {
@@ -369,7 +388,7 @@ export const LayoutTab: FC<LayoutTabProps> = ({ onDocumentChange }) => {
                         <SegmentedControl
                             options={BORDER_POSITIONS as unknown as string[]}
                             value={selectedNode.slot ?? "center"}
-                            onChange={() => {}}
+                            onChange={(val) => updateSlot(val as BorderPosition)}
                         />
                     </PropertyRow>
                 )}
@@ -805,16 +824,16 @@ const ContainerLayoutEditor: FC<ContainerLayoutEditorProps> = ({
                 </select>
             </PropertyRow>
 
-            {containerType === "flex" && container && (
+            {containerType === "flex" && (
                 <FlexContainerEditor
-                    flex={container as unknown as FlexContainer}
+                    flex={(container ?? { type: "flex", direction: "column" }) as unknown as FlexContainer}
                     onChange={onChange}
                 />
             )}
 
-            {containerType === "grid" && container && (
+            {containerType === "grid" && (
                 <GridContainerEditor
-                    grid={container as unknown as GridContainer}
+                    grid={(container ?? { type: "grid", rows: [], columns: [] }) as unknown as GridContainer}
                     onChange={onChange}
                 />
             )}

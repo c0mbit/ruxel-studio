@@ -1257,7 +1257,7 @@ checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
 name = "rux-ast"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "pretty_assertions",
  "serde",
@@ -1268,7 +1268,7 @@ dependencies = [
 
 [[package]]
 name = "rux-autopatch"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "rux-ast",
  "rux-codegen",
@@ -1280,7 +1280,7 @@ dependencies = [
 
 [[package]]
 name = "rux-codegen"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "dioxus-rsx",
  "prettyplease",
@@ -1296,7 +1296,7 @@ dependencies = [
 
 [[package]]
 name = "rux-daemon"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "base64",
  "notify",
@@ -1312,7 +1312,7 @@ dependencies = [
 
 [[package]]
 name = "rux-figma"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "pretty_assertions",
  "rux-ast",
@@ -1324,7 +1324,7 @@ dependencies = [
 
 [[package]]
 name = "rux-sync-server"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "axum",
  "bytes",

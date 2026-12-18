@@ -1,19 +1,38 @@
-import React, { FC } from "react";
+import { FC, useEffect } from "react";
 import {
     createDefaultStarterDocument,
-    serializeRuxDocument,
     type DaemonValidationError,
 } from "@ruxel/shared-types";
 import { useEditorStore } from "../state/editorStore";
 import { useExtensionIpc } from "../hooks/useExtensionIpc";
+import { useDocumentMutation } from "../hooks/useDocumentMutation";
 
-export const ValidationDrawer: FC = () => {
+interface ValidationDrawerProps {
+    readonly onDocumentChange?: (rawText: string, summary?: string) => void;
+}
+
+export const ValidationDrawer: FC<ValidationDrawerProps> = ({ onDocumentChange }) => {
     const isOpen = useEditorStore((state) => state.isValidationDrawerOpen);
     const setIsOpen = useEditorStore((state) => state.setIsValidationDrawerOpen);
     const validationResult = useEditorStore((state) => state.validationResult);
-    const setInitialDocument = useEditorStore((state) => state.setInitialDocument);
+    const targetFramework = useEditorStore((state) => state.targetFramework);
+    const setSelectedNodeId = useEditorStore((state) => state.setSelectedNodeId);
     const setViewMode = useEditorStore((state) => state.setViewMode);
-    const { sendDocumentChange, sendSwitchViewMode } = useExtensionIpc();
+    const { sendSwitchViewMode } = useExtensionIpc();
+    const { executeDocumentMutation } = useDocumentMutation(onDocumentChange);
+
+    useEffect(() => {
+        if (!isOpen) {
+            return;
+        }
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === "Escape") {
+                setIsOpen(false);
+            }
+        };
+        window.addEventListener("keydown", onKeyDown);
+        return () => window.removeEventListener("keydown", onKeyDown);
+    }, [isOpen, setIsOpen]);
 
     if (!isOpen) {
         return null;
@@ -22,10 +41,8 @@ export const ValidationDrawer: FC = () => {
     const errors: readonly DaemonValidationError[] = validationResult.errors;
 
     const handleReset = () => {
-        const starter = createDefaultStarterDocument();
-        const starterText = serializeRuxDocument(starter);
-        setInitialDocument(starterText, starter, true, false);
-        sendDocumentChange(starterText, "Reset to default template");
+        const starter = createDefaultStarterDocument(undefined, targetFramework);
+        executeDocumentMutation("Reset to default template", () => starter);
         setIsOpen(false);
     };
 
@@ -46,6 +63,7 @@ export const ValidationDrawer: FC = () => {
                         </h3>
                     </div>
                     <button
+                        type="button"
                         onClick={() => setIsOpen(false)}
                         className="text-zinc-400 hover:text-zinc-200 text-xs px-2 py-1 rounded hover:bg-zinc-700/60 transition-colors"
                     >
@@ -67,10 +85,25 @@ export const ValidationDrawer: FC = () => {
                             >
                                 <div className="font-semibold text-red-200">{error.code}</div>
                                 <div className="mt-0.5">{error.message}</div>
-                                {(error.line !== undefined || error.column !== undefined) && (
-                                    <div className="text-[10px] text-red-400/80 mt-1">
-                                        Line {error.line ?? 1}, Column {error.column ?? 1}
-                                        {error.nodeId ? ` (Node: #${error.nodeId})` : ""}
+                                {(error.line !== undefined || error.column !== undefined || error.nodeId) && (
+                                    <div className="text-[10px] text-red-400/80 mt-1 flex items-center gap-2 flex-wrap">
+                                        {(error.line !== undefined || error.column !== undefined) && (
+                                            <span>
+                                                Line {error.line ?? 1}, Column {error.column ?? 1}
+                                            </span>
+                                        )}
+                                        {error.nodeId && (
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    setSelectedNodeId(error.nodeId ?? null);
+                                                    setIsOpen(false);
+                                                }}
+                                                className="px-1.5 py-0.5 rounded bg-red-900/50 hover:bg-red-800/70 text-red-100 underline"
+                                            >
+                                                Select #{error.nodeId}
+                                            </button>
+                                        )}
                                     </div>
                                 )}
                             </div>
@@ -82,6 +115,7 @@ export const ValidationDrawer: FC = () => {
                     <div className="flex items-center gap-2">
                         {errors.length > 0 && (
                             <button
+                                type="button"
                                 onClick={handleReset}
                                 className="px-3 py-1.5 text-xs font-medium rounded bg-red-600 hover:bg-red-500 text-white transition-colors"
                             >
@@ -89,6 +123,7 @@ export const ValidationDrawer: FC = () => {
                             </button>
                         )}
                         <button
+                            type="button"
                             onClick={handleOpenInCode}
                             className="px-3 py-1.5 text-xs font-medium rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700 transition-colors"
                         >
@@ -96,6 +131,7 @@ export const ValidationDrawer: FC = () => {
                         </button>
                     </div>
                     <button
+                        type="button"
                         onClick={() => setIsOpen(false)}
                         className="px-3 py-1.5 text-xs font-medium rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 transition-colors"
                     >

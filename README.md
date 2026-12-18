@@ -1,6 +1,6 @@
 # Ruxel Studio
 
-[![Version](https://img.shields.io/badge/version-v0.6.0-blue.svg)](https://marketplace.visualstudio.com/items?itemName=c0mbit.ruxel-studio)
+[![Version](https://img.shields.io/badge/version-v0.6.1-blue.svg)](https://marketplace.visualstudio.com/items?itemName=c0mbit.ruxel-studio)
 [![VS Code Marketplace](https://badgen.net/vs-marketplace/v/c0mbit.ruxel-studio?icon=visualstudio&cache=300)](https://marketplace.visualstudio.com/items?itemName=c0mbit.ruxel-studio)
 [![Installs](https://badgen.net/vs-marketplace/i/c0mbit.ruxel-studio?cache=300)](https://marketplace.visualstudio.com/items?itemName=c0mbit.ruxel-studio)
 [![CI/CD](https://github.com/c0mbit/ruxel-studio/actions/workflows/release.yml/badge.svg)](https://github.com/c0mbit/ruxel-studio/actions/workflows/release.yml)

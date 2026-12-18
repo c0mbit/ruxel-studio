@@ -1,16 +1,18 @@
 import { FC, useState, useEffect, useCallback, useRef } from "react";
-import { type WidgetNode, serializeRuxDocument } from "@ruxel/shared-types";
+import type { WidgetNode } from "@ruxel/shared-types";
 import { useEditorStore } from "../state/editorStore";
 import { useDocumentMutation } from "../hooks/useDocumentMutation";
 import { useExtensionIpc } from "../hooks/useExtensionIpc";
 import {
     findNodeById,
     findParentNode,
+    isDescendant,
     removeChild,
     moveNode,
     duplicateNode,
     findChildIndex,
     extractComponentFromNode,
+    updateNodeProperty,
 } from "../utils/treeTraversal";
 import {
     getWidgetTypeLabel,
@@ -36,13 +38,17 @@ export const HierarchyTree: FC<HierarchyTreeProps> = ({
     const document = useEditorStore((state) => state.document);
     const selectedNodeId = useEditorStore((state) => state.selectedNodeId);
     const setSelectedNodeId = useEditorStore((state) => state.setSelectedNodeId);
-    const { executeNodeMutation } = useDocumentMutation(onDocumentChange);
+    const { executeNodeMutation, executeDocumentMutation } = useDocumentMutation(onDocumentChange);
     const { sendJumpToCode } = useExtensionIpc();
 
     const [dropTarget, setDropTarget] = useState<DropTarget | null>(null);
     const [expandedNodes, setExpandedNodes] = useState<ReadonlySet<string>>(
         new Set<string>(["root"])
     );
+    const [extractPrompt, setExtractPrompt] = useState<{
+        readonly nodeId: string;
+        readonly name: string;
+    } | null>(null);
     const dragSourceIdRef = useRef<string | null>(null);
 
     useEffect(() => {
@@ -117,33 +123,31 @@ export const HierarchyTree: FC<HierarchyTreeProps> = ({
 
     const handleExtractComponent = useCallback(
         (nodeId: string) => {
-            if (!document) {
+            if (!document || nodeId === document.root.id) {
                 return;
             }
-            if (nodeId === document.root.id) {
-                return;
-            }
-
             const defaultName = `Custom${nodeId.charAt(0).toUpperCase() + nodeId.slice(1).replace(/[^a-zA-Z0-9]/g, "")}`;
-            const compName = window.prompt("Enter name for extracted component:", defaultName);
-            if (!compName || !compName.trim()) {
-                return;
-            }
-
-            const cleanName = compName.trim();
-            const result = extractComponentFromNode(document, nodeId, cleanName);
-            if (!result) {
-                return;
-            }
-
-            executeNodeMutation(`Extract ${nodeId} to <${cleanName} />`, () => result.doc.root);
-            useEditorStore.getState().updateDocumentFromExternal(serializeRuxDocument(result.doc), result.doc);
-            if (onDocumentChange) {
-                onDocumentChange(serializeRuxDocument(result.doc), `Extract to Component: ${cleanName}`);
-            }
+            setExtractPrompt({ nodeId, name: defaultName });
         },
-        [document, executeNodeMutation, onDocumentChange]
+        [document]
     );
+
+    const handleConfirmExtractComponent = useCallback(() => {
+        if (!document || !extractPrompt) {
+            return;
+        }
+        const cleanName = extractPrompt.name.trim();
+        if (!cleanName) {
+            return;
+        }
+        const result = extractComponentFromNode(document, extractPrompt.nodeId, cleanName);
+        if (!result) {
+            setExtractPrompt(null);
+            return;
+        }
+        executeDocumentMutation(`Extract ${extractPrompt.nodeId} to <${cleanName} />`, () => result.doc);
+        setExtractPrompt(null);
+    }, [document, extractPrompt, executeDocumentMutation]);
 
     const handleToggleVisibility = useCallback(
         (nodeId: string) => {
@@ -160,15 +164,14 @@ export const HierarchyTree: FC<HierarchyTreeProps> = ({
 
             executeNodeMutation(
                 `${currentlyVisible ? "Hide" : "Show"} ${nodeId}`,
-                (root) => {
-                    return updateNodeInTree(root, nodeId, (n) => ({
+                (root) =>
+                    updateNodeProperty(root, nodeId, (n) => ({
                         ...n,
                         properties: {
                             ...n.properties,
                             visible: !currentlyVisible,
                         },
-                    }));
-                }
+                    }))
             );
         },
         [document, executeNodeMutation]
@@ -189,15 +192,14 @@ export const HierarchyTree: FC<HierarchyTreeProps> = ({
 
             executeNodeMutation(
                 `${currentlyDisabled ? "Enable" : "Disable"} ${nodeId}`,
-                (root) => {
-                    return updateNodeInTree(root, nodeId, (n) => ({
+                (root) =>
+                    updateNodeProperty(root, nodeId, (n) => ({
                         ...n,
                         properties: {
                             ...n.properties,
                             disabled: !currentlyDisabled,
                         },
-                    }));
-                }
+                    }))
             );
         },
         [document, executeNodeMutation]
@@ -279,7 +281,7 @@ export const HierarchyTree: FC<HierarchyTreeProps> = ({
                 return;
             }
 
-            if (isDescendantOf(document.root, targetNodeId, sourceId)) {
+            if (isDescendant(document.root, sourceId, targetNodeId)) {
                 return;
             }
 
@@ -297,9 +299,16 @@ export const HierarchyTree: FC<HierarchyTreeProps> = ({
                         return root;
                     }
 
+                    const sourceParent = findParentNode(root, sourceId);
                     const targetIndex = findChildIndex(parent, targetNodeId);
-                    const insertionIndex =
+                    let insertionIndex =
                         position === "before" ? targetIndex : targetIndex + 1;
+                    if (sourceParent && sourceParent.id === parent.id) {
+                        const sourceIndex = findChildIndex(parent, sourceId);
+                        if (sourceIndex !== -1 && sourceIndex < insertionIndex) {
+                            insertionIndex = Math.max(0, insertionIndex - 1);
+                        }
+                    }
 
                     return moveNode(
                         root,
@@ -320,17 +329,22 @@ export const HierarchyTree: FC<HierarchyTreeProps> = ({
 
     const handleKeyDown = useCallback(
         (e: React.KeyboardEvent, nodeId: string) => {
+            if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) {
+                return;
+            }
             if (
                 e.key === "Delete" ||
                 e.key === "Backspace"
             ) {
                 e.preventDefault();
+                e.stopPropagation();
                 handleDeleteNode(nodeId);
                 return;
             }
 
-            if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") {
+            if ((e.ctrlKey || e.metaKey) && (e.code === "KeyD" || e.key.toLowerCase() === "d")) {
                 e.preventDefault();
+                e.stopPropagation();
                 handleDuplicateNode(nodeId);
             }
         },
@@ -352,6 +366,48 @@ export const HierarchyTree: FC<HierarchyTreeProps> = ({
                     Hierarchy
                 </h2>
             </header>
+
+            {extractPrompt && (
+                <div className="px-3 py-2 bg-zinc-950 border-b border-indigo-700/60 space-y-1.5">
+                    <div className="text-[11px] font-medium text-indigo-300">
+                        Extract #{extractPrompt.nodeId} to Component
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                        <input
+                            type="text"
+                            autoFocus
+                            value={extractPrompt.name}
+                            onChange={(e) =>
+                                setExtractPrompt({ ...extractPrompt, name: e.target.value })
+                            }
+                            onKeyDown={(e) => {
+                                if (e.key === "Enter") {
+                                    e.preventDefault();
+                                    handleConfirmExtractComponent();
+                                } else if (e.key === "Escape") {
+                                    e.preventDefault();
+                                    setExtractPrompt(null);
+                                }
+                            }}
+                            className="flex-1 h-6 px-2 rounded bg-zinc-900 border border-zinc-700 text-xs text-zinc-100 outline-none focus:border-indigo-500"
+                        />
+                        <button
+                            type="button"
+                            onClick={handleConfirmExtractComponent}
+                            className="px-2 h-6 rounded bg-indigo-600 hover:bg-indigo-500 text-white text-[11px] font-medium"
+                        >
+                            Extract
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setExtractPrompt(null)}
+                            className="px-1.5 h-6 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-[11px]"
+                        >
+                            Cancel
+                        </button>
+                    </div>
+                </div>
+            )}
 
             <div className="flex-1 overflow-y-auto scrollbar-thin scrollbar-thumb-zinc-700 py-1">
                 <TreeNodeRow
@@ -722,45 +778,4 @@ const TreeNodeRow: FC<TreeNodeRowProps> = ({
         </div>
     );
 };
-
-function updateNodeInTree(
-    root: WidgetNode,
-    nodeId: string,
-    updater: (node: WidgetNode) => WidgetNode
-): WidgetNode {
-    if (root.id === nodeId) {
-        return updater(root);
-    }
-    if (root.children) {
-        return {
-            ...root,
-            children: root.children.map((child) =>
-                updateNodeInTree(child, nodeId, updater)
-            ),
-        };
-    }
-    return root;
-}
-
-function isDescendantOf(
-    root: WidgetNode,
-    nodeId: string,
-    potentialAncestorId: string
-): boolean {
-    const ancestor = findNodeById(root, potentialAncestorId);
-    if (!ancestor) {
-        return false;
-    }
-    if (ancestor.id === nodeId) {
-        return true;
-    }
-    if (ancestor.children) {
-        for (const child of ancestor.children) {
-            if (isDescendantOf(child, nodeId, child.id)) {
-                return true;
-            }
-        }
-    }
-    return false;
-}
 

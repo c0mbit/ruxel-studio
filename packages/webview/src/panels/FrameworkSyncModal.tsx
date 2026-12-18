@@ -1,4 +1,4 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { useEditorStore } from "../state/editorStore";
 import { useExtensionIpc } from "../hooks/useExtensionIpc";
 
@@ -7,12 +7,33 @@ export const FrameworkSyncModal: React.FC = () => {
     const setIsOpen = useEditorStore((state) => state.setIsFrameworkSyncModalOpen);
     const syncStatus = useEditorStore((state) => state.frameworkSyncStatus);
     const { requestFrameworkSyncStatus } = useExtensionIpc();
+    const [isRefreshing, setIsRefreshing] = useState(false);
 
     useEffect(() => {
         if (isOpen) {
+            setIsRefreshing(true);
             requestFrameworkSyncStatus();
         }
     }, [isOpen, requestFrameworkSyncStatus]);
+
+    useEffect(() => {
+        if (syncStatus) {
+            setIsRefreshing(false);
+        }
+    }, [syncStatus]);
+
+    useEffect(() => {
+        if (!isOpen) {
+            return;
+        }
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === "Escape") {
+                setIsOpen(false);
+            }
+        };
+        window.addEventListener("keydown", onKeyDown);
+        return () => window.removeEventListener("keydown", onKeyDown);
+    }, [isOpen, setIsOpen]);
 
     if (!isOpen) {
         return null;
@@ -142,13 +163,29 @@ export const FrameworkSyncModal: React.FC = () => {
 
                                     <div className="mt-4 pt-3 border-t border-[#333333] flex items-center justify-between">
                                         <div className="flex items-center gap-1.5">
-                                            <span className="w-2 h-2 rounded-full bg-emerald-400"></span>
-                                            <span className="text-xs font-mono font-medium text-emerald-400">
+                                            <span
+                                                className={`w-2 h-2 rounded-full ${
+                                                    fw.status === "error"
+                                                        ? "bg-rose-400"
+                                                        : fw.status === "outdated" || fw.status === "pending"
+                                                        ? "bg-amber-400"
+                                                        : "bg-emerald-400"
+                                                }`}
+                                            ></span>
+                                            <span
+                                                className={`text-xs font-mono font-medium ${
+                                                    fw.status === "error"
+                                                        ? "text-rose-400"
+                                                        : fw.status === "outdated" || fw.status === "pending"
+                                                        ? "text-amber-400"
+                                                        : "text-emerald-400"
+                                                }`}
+                                            >
                                                 v{fw.current_version}
                                             </span>
                                         </div>
-                                        <span className="text-[11px] text-[#888888]">
-                                            Synced
+                                        <span className="text-[11px] text-[#888888] capitalize">
+                                            {fw.status || "synced"}
                                         </span>
                                     </div>
                                 </div>
@@ -212,10 +249,15 @@ export const FrameworkSyncModal: React.FC = () => {
                     </span>
                     <div className="flex items-center gap-2">
                         <button
-                            onClick={requestFrameworkSyncStatus}
-                            className="px-3 py-1.5 text-xs font-medium rounded bg-[#333333] hover:bg-[#3d3d3d] text-white transition-colors"
+                            type="button"
+                            disabled={isRefreshing}
+                            onClick={() => {
+                                setIsRefreshing(true);
+                                requestFrameworkSyncStatus();
+                            }}
+                            className="px-3 py-1.5 text-xs font-medium rounded bg-[#333333] hover:bg-[#3d3d3d] disabled:opacity-50 text-white transition-colors"
                         >
-                            Refresh Status
+                            {isRefreshing ? "Refreshing..." : "Refresh Status"}
                         </button>
                         <button
                             onClick={() => setIsOpen(false)}

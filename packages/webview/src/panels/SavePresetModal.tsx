@@ -1,4 +1,4 @@
-import { FC, useState } from "react";
+import { FC, useEffect, useState } from "react";
 import { useEditorStore } from "../state/editorStore";
 import { usePresetStore } from "../state/presetStore";
 import { useCrdtStore } from "../state/crdtStore";
@@ -14,6 +14,7 @@ export const SavePresetModal: FC = () => {
     );
     const savePreset = usePresetStore((state) => state.savePreset);
     const isLoading = usePresetStore((state) => state.isLoading);
+    const presetError = usePresetStore((state) => state.error);
 
     const document = useEditorStore((state) => state.document);
     const selectedNodeId = useEditorStore((state) => state.selectedNodeId);
@@ -34,6 +35,25 @@ export const SavePresetModal: FC = () => {
         "Reusable team preset component"
     );
     const [tags, setTags] = useState("team, custom, ui");
+
+    useEffect(() => {
+        if (isSavePresetModalOpen && selectedNode) {
+            setName(`${getWidgetTypeLabel(selectedNode.widget_type)} Component`);
+        }
+    }, [isSavePresetModalOpen, selectedNode?.id, selectedNode?.widget_type]);
+
+    useEffect(() => {
+        if (!isSavePresetModalOpen) {
+            return;
+        }
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === "Escape") {
+                setIsSavePresetModalOpen(false);
+            }
+        };
+        window.addEventListener("keydown", onKeyDown);
+        return () => window.removeEventListener("keydown", onKeyDown);
+    }, [isSavePresetModalOpen, setIsSavePresetModalOpen]);
 
     if (!isSavePresetModalOpen || !selectedNode) {
         return null;
@@ -160,6 +180,12 @@ export const SavePresetModal: FC = () => {
                             className="w-full p-2 rounded bg-zinc-950 border border-zinc-700 text-zinc-200 outline-none focus:border-blue-500 resize-none"
                         />
                     </div>
+
+                    {presetError && (
+                        <div className="p-2.5 rounded bg-rose-950/40 border border-rose-700/60 text-rose-200 text-[11px]">
+                            {presetError}
+                        </div>
+                    )}
 
                     <div className="pt-2 flex justify-end gap-2">
                         <button

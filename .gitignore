@@ -54,6 +54,7 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 CHECKPOINT.md
+rux_cloud_presets.db
 .gemini/
 **/.gemini/
 !bin/

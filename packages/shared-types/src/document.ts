@@ -1,4 +1,4 @@
-import type { ProjectMetadata } from "./metadata";
+import type { ProjectMetadata, TargetFramework } from "./metadata";
 import type { WindowConfig } from "./window";
 import type { AssetRegistry } from "./asset";
 import { type ThemeConfig, createDefaultTheme } from "./theme";
@@ -58,13 +58,58 @@ function stripInternalCrdtKeysFromNode(
     return rest as unknown as WidgetNode;
 }
 
-export function parseRuxDocument(rawJson: string): RuxDocument | null {
+export interface ParsedRuxResult {
+    readonly document: RuxDocument | null;
+    readonly status: "empty" | "loaded" | "syntax_error";
+    readonly parseError?: string;
+}
+
+export function parseRuxDocumentWithError(rawJson: string): ParsedRuxResult {
+    if (!rawJson || rawJson.trim().length === 0) {
+        return { document: null, status: "empty" };
+    }
+    let raw: unknown;
     try {
-        const raw = JSON.parse(rawJson);
-        if (!raw || typeof raw !== "object") {
-            return null;
-        }
-        const record = raw as Record<string, unknown>;
+        raw = JSON.parse(rawJson);
+    } catch (err) {
+        return {
+            document: null,
+            status: "syntax_error",
+            parseError: err instanceof Error ? err.message : String(err),
+        };
+    }
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+        return {
+            document: null,
+            status: "syntax_error",
+            parseError: "Document root must be a JSON object.",
+        };
+    }
+    const record = raw as Record<string, unknown>;
+    const candidateRoot =
+        record.root && typeof record.root === "object" && !Array.isArray(record.root)
+            ? (record.root as Record<string, unknown>)
+            : record;
+    const hasWidgetShape =
+        typeof candidateRoot.widget_type === "string" ||
+        typeof candidateRoot.type === "string" ||
+        Boolean(record.root && typeof record.root === "object");
+    if (!hasWidgetShape) {
+        return {
+            document: null,
+            status: "syntax_error",
+            parseError: "Missing 'root' widget definition.",
+        };
+    }
+    const parsed = parseRuxDocumentNormalized(record);
+    return { document: parsed, status: "loaded" };
+}
+
+export function parseRuxDocument(rawJson: string): RuxDocument | null {
+    return parseRuxDocumentWithError(rawJson).document;
+}
+
+function parseRuxDocumentNormalized(record: Record<string, unknown>): RuxDocument {
         const rawMeta =
             record.metadata && typeof record.metadata === "object"
                 ? (record.metadata as Record<string, unknown>)
@@ -100,14 +145,7 @@ export function parseRuxDocument(rawJson: string): RuxDocument | null {
             schema_version: schemaVersion,
             app_name: appName,
             app_version: appVersion,
-            target_frameworks: targetFrameworks as readonly (
-                | "iced"
-                | "egui"
-                | "slint"
-                | "dioxus"
-                | "fyne"
-                | "flet"
-            )[],
+            target_frameworks: targetFrameworks as readonly TargetFramework[],
             ...(rawMeta.description
                 ? { description: String(rawMeta.description) }
                 : {}),
@@ -247,12 +285,25 @@ export function parseRuxDocument(rawJson: string): RuxDocument | null {
                 : {}),
             root,
         };
-    } catch {
-        return null;
-    }
 }
 
-export function createDefaultStarterDocument(fileName?: string): RuxDocument {
+const SUPPORTED_TARGET_FRAMEWORKS: readonly TargetFramework[] = [
+    "iced",
+    "egui",
+    "slint",
+    "dioxus",
+    "fyne",
+    "flet",
+];
+
+function buildOrderedFrameworks(primary: TargetFramework): readonly TargetFramework[] {
+    return [primary, ...SUPPORTED_TARGET_FRAMEWORKS.filter((fw) => fw !== primary)];
+}
+
+export function createBlankCanvasDocument(
+    fileName?: string,
+    targetFramework: TargetFramework = "iced"
+): RuxDocument {
     const rawName = fileName
         ? fileName.replace(/^.*[\\/]/, "").replace(/\.rux$/, "")
         : "RuxelApp";
@@ -266,7 +317,72 @@ export function createDefaultStarterDocument(fileName?: string): RuxDocument {
             schema_version: "1.0.0",
             app_name: appName,
             app_version: "0.1.0",
-            target_frameworks: ["iced", "egui", "slint", "dioxus", "fyne", "flet"],
+            target_frameworks: buildOrderedFrameworks(targetFramework),
+            description: "Blank UI document created with Ruxel Studio",
+            authors: ["Developer"],
+            license: "MIT",
+        },
+        window: {
+            title: `${appName} — Ruxel Studio`,
+            initial_width: 800,
+            initial_height: 600,
+            resizable: true,
+            scale_mode: "logical",
+            transparent: false,
+            decorations: true,
+            always_on_top: false,
+            fullscreen: false,
+        },
+        assets: {
+            fonts: [],
+            icons: [],
+            images: [],
+        },
+        theme: createDefaultTheme(),
+        root: {
+            id: "root",
+            widget_type: "v_box",
+            properties: {
+                background_color: "theme:background",
+            },
+            layout: {
+                container: {
+                    type: "flex",
+                    direction: "column",
+                    align_items: "stretch",
+                    justify_content: "start",
+                    gap: 12,
+                },
+                spacing: {
+                    padding: { top: 24, bottom: 24, left: 24, right: 24 },
+                },
+            },
+            events: {},
+            bindings: {},
+            animations: [],
+            children: [],
+        },
+    };
+}
+
+export function createDefaultStarterDocument(
+    fileName?: string,
+    targetFramework: TargetFramework = "iced"
+): RuxDocument {
+    const rawName = fileName
+        ? fileName.replace(/^.*[\\/]/, "").replace(/\.rux$/, "")
+        : "RuxelApp";
+    const appName = rawName.replace(/[^a-zA-Z0-9_]/g, "") || "RuxelApp";
+
+    return {
+        $schema: "https://ruxel.dev/schemas/rux-document.schema.json",
+        schema_version: "1.0.0",
+        version: "0.1.0",
+        metadata: {
+            schema_version: "1.0.0",
+            app_name: appName,
+            app_version: "0.1.0",
+            target_frameworks: buildOrderedFrameworks(targetFramework),
             description: "Starter UI document created with Ruxel Studio",
             authors: ["Developer"],
             license: "MIT",
@@ -292,7 +408,7 @@ export function createDefaultStarterDocument(fileName?: string): RuxDocument {
             id: "root",
             widget_type: "v_box",
             properties: {
-                background_color: "#09090b",
+                background_color: "theme:background",
             },
             layout: {
                 container: {
@@ -317,6 +433,7 @@ export function createDefaultStarterDocument(fileName?: string): RuxDocument {
                         text: "Welcome to Ruxel Studio",
                         font_size: 24,
                         font_weight: "bold",
+                        text_color: "theme:text",
                     },
                     events: {},
                     bindings: {},
@@ -329,6 +446,7 @@ export function createDefaultStarterDocument(fileName?: string): RuxDocument {
                     properties: {
                         text: "Drag widgets from the palette or start designing",
                         font_size: 14,
+                        text_color: "theme:text_muted",
                     },
                     events: {},
                     bindings: {},
@@ -340,6 +458,9 @@ export function createDefaultStarterDocument(fileName?: string): RuxDocument {
                     widget_type: "button",
                     properties: {
                         text: "Get Started",
+                        background_color: "theme:primary",
+                        text_color: "theme:on_primary",
+                        corner_radius: 6,
                     },
                     events: {
                         on_click: {

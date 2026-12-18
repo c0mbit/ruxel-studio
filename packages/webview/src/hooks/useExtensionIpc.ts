@@ -25,43 +25,191 @@ function cleanPayloadText(rawText: string): string {
     return rawText;
 }
 
+export const READY_RETRY_INTERVAL_MS = 350;
+export const READY_MAX_RETRIES = 10;
+
+export const KNOWN_EXTENSION_MESSAGE_TYPES: ReadonlySet<ExtensionToWebviewMessage["type"]> = new Set([
+    "DOCUMENT_INIT",
+    "DOCUMENT_UPDATE",
+    "CONFIG_UPDATE",
+    "VALIDATION_RESULT",
+    "DAEMON_STATUS",
+    "SELECT_NODE_EXTERNAL",
+    "APPLY_PATCH_RESULT",
+    "GENERATE_CODE_RESULT",
+    "EXPORT_CODE_RESULT",
+    "AST_UPDATED_FROM_CODE",
+    "FIGMA_IMPORT_RESULT",
+    "FIGMA_IMPORT_PROGRESS",
+    "WASM_PREVIEW_RESULT",
+    "IMPORT_ASSET_RESULT",
+    "FRAMEWORK_SYNC_STATUS_RESULT",
+    "SAVE_COMPLETE",
+    "CRDT_DELTA_UPDATE",
+    "CRDT_SYNC_RESPONSE",
+    "ERROR",
+    "ASSET_MAP_UPDATE",
+    "FETCH_PRESETS_RESULT",
+    "SAVE_PRESET_RESULT",
+    "DELETE_PRESET_RESULT",
+    "JUMP_TO_CODE_RESULT",
+    "BINDING_COMPLETIONS_RESULT",
+    "HOT_RELOAD_STATUS",
+    "EXPORT_THEME_RESULT",
+    "AI_UI_GENERATION_RESULT",
+    "EXPORT_WASM_BUNDLE_RESULT",
+]);
+
+export function isValidExtensionMessage(data: unknown): data is ExtensionToWebviewMessage {
+    if (data === null || typeof data !== "object" || Array.isArray(data)) {
+        return false;
+    }
+    const candidateType = (data as { readonly type?: unknown }).type;
+    if (typeof candidateType !== "string") {
+        return false;
+    }
+    return KNOWN_EXTENSION_MESSAGE_TYPES.has(candidateType as ExtensionToWebviewMessage["type"]);
+}
+
+export function isAllowedExtensionMessageSource(
+    source: MessageEventSource | null,
+    doc: Pick<Document, "querySelectorAll"> | undefined = typeof document !== "undefined" ? document : undefined
+): boolean {
+    if (!source || !doc) {
+        return true;
+    }
+    const frames = doc.querySelectorAll("iframe");
+    for (let i = 0; i < frames.length; i++) {
+        if (frames[i].contentWindow === source) {
+            return false;
+        }
+    }
+    return true;
+}
+
 let listenerRefCount = 0;
 let activeMessageListener: ((event: MessageEvent<ExtensionToWebviewMessage>) => void) | null = null;
+let readyRetryTimer: ReturnType<typeof setInterval> | null = null;
+let hasReceivedInitialDocument = false;
 
-function dispatchIncomingExtensionMessage(event: MessageEvent<ExtensionToWebviewMessage>) {
-    if (event.source && event.source !== window) {
+export function stopReadyHandshake(): void {
+    if (readyRetryTimer !== null) {
+        clearInterval(readyRetryTimer);
+        readyRetryTimer = null;
+    }
+}
+
+export function resetReadyHandshakeState(): void {
+    stopReadyHandshake();
+    hasReceivedInitialDocument = false;
+}
+
+export function startReadyHandshake(options?: {
+    readonly postMessage?: (msg: WebviewToExtensionMessage) => void;
+    readonly intervalMs?: number;
+    readonly maxRetries?: number;
+    readonly onTimeout?: () => void;
+    readonly isLoaded?: () => boolean;
+}): () => void {
+    stopReadyHandshake();
+    const send = options?.postMessage ?? ((msg: WebviewToExtensionMessage) => vscodeApi.postMessage(msg));
+    const intervalMs = options?.intervalMs ?? READY_RETRY_INTERVAL_MS;
+    const maxRetries = options?.maxRetries ?? READY_MAX_RETRIES;
+    const onTimeout = options?.onTimeout ?? (() => useEditorStore.getState().setIpcConnectionTimedOut(true));
+    const isLoaded = options?.isLoaded ?? (() => useEditorStore.getState().documentStatus !== "loading");
+
+    if (hasReceivedInitialDocument || isLoaded()) {
+        hasReceivedInitialDocument = true;
+        return stopReadyHandshake;
+    }
+
+    let retries = 0;
+    send({ type: "READY" });
+
+    readyRetryTimer = setInterval(() => {
+        if (hasReceivedInitialDocument || isLoaded()) {
+            hasReceivedInitialDocument = true;
+            stopReadyHandshake();
+            return;
+        }
+        if (retries < maxRetries) {
+            retries += 1;
+            send({ type: "READY" });
+        } else {
+            stopReadyHandshake();
+            onTimeout();
+        }
+    }, intervalMs);
+
+    return stopReadyHandshake;
+}
+
+export function dispatchIncomingExtensionMessage(
+    event: MessageEvent<ExtensionToWebviewMessage>
+): void {
+    if (!isAllowedExtensionMessageSource(event.source)) {
+        return;
+    }
+    if (!isValidExtensionMessage(event.data)) {
         return;
     }
     const message = event.data;
-    if (!message || typeof message !== "object" || !("type" in message)) {
-        return;
-    }
 
     switch (message.type) {
         case "DOCUMENT_INIT":
+            hasReceivedInitialDocument = true;
+            stopReadyHandshake();
             useHistoryStore.getState().clear();
             useEditorStore.getState().setInitialDocument(
                 message.rawText,
                 message.document,
                 message.isDirty,
-                message.isReadOnly
+                message.isReadOnly,
+                {
+                    documentStatus: message.documentStatus,
+                    parseError: message.parseError,
+                    collaborationEnabled: message.collaborationEnabled,
+                    defaultFramework: message.defaultFramework,
+                }
             );
             break;
         case "DOCUMENT_UPDATE": {
-            const currentRaw = useEditorStore.getState().rawText;
+            const currentState = useEditorStore.getState();
+            const currentRaw = currentState.rawText;
             if (
                 currentRaw &&
                 message.rawText &&
-                currentRaw.replace(/\r\n/g, "\n") === message.rawText.replace(/\r\n/g, "\n")
+                currentRaw.replace(/\r\n/g, "\n") === message.rawText.replace(/\r\n/g, "\n") &&
+                currentState.documentStatus === (message.documentStatus ?? currentState.documentStatus)
             ) {
                 return;
             }
             useEditorStore.getState().updateDocumentFromExternal(
                 message.rawText,
-                message.document
+                message.document,
+                {
+                    documentStatus: message.documentStatus,
+                    parseError: message.parseError,
+                }
             );
             break;
         }
+        case "CONFIG_UPDATE":
+            useEditorStore.getState().setConfigFlags({
+                collaborationEnabled: message.collaborationEnabled,
+                defaultFramework: message.defaultFramework,
+            });
+            break;
+        case "SAVE_COMPLETE":
+            if (message.success) {
+                useEditorStore.getState().markClean();
+            } else {
+                useEditorStore.getState().setUiNotice({
+                    type: "error",
+                    message: "Failed to save .rux document to disk.",
+                });
+            }
+            break;
         case "VALIDATION_RESULT":
             useEditorStore.getState().setValidationResult(message.result);
             break;
@@ -89,9 +237,13 @@ function dispatchIncomingExtensionMessage(event: MessageEvent<ExtensionToWebview
         case "FIGMA_IMPORT_RESULT":
             useEditorStore.getState().setIsImportingFigma(false);
             if (message.success && message.result) {
+                useEditorStore.getState().setFigmaImportError(null);
                 useEditorStore.getState().applyImportedFigmaDocument(message.result.document);
             } else {
                 useEditorStore.getState().setFigmaImportProgress(null);
+                useEditorStore.getState().setFigmaImportError(
+                    message.error ?? "Figma import failed."
+                );
             }
             break;
         case "WASM_PREVIEW_RESULT":
@@ -123,12 +275,17 @@ function dispatchIncomingExtensionMessage(event: MessageEvent<ExtensionToWebview
             break;
         case "IMPORT_ASSET_RESULT":
             if (message.success && message.result) {
+                useEditorStore.getState().setAssetImportError(null);
                 useEditorStore.getState().addImportedAsset({
                     alias: message.result.alias,
                     relativePath: message.result.relative_path,
                     fullPath: message.result.full_path,
                     assetType: message.result.asset_type,
                 });
+            } else {
+                useEditorStore.getState().setAssetImportError(
+                    message.error ?? "Failed to import asset."
+                );
             }
             break;
         case "FRAMEWORK_SYNC_STATUS_RESULT":
@@ -147,6 +304,12 @@ function dispatchIncomingExtensionMessage(event: MessageEvent<ExtensionToWebview
             usePresetStore.getState().handleDeletePresetResult(message);
             break;
         case "JUMP_TO_CODE_RESULT":
+            if (!message.found) {
+                useEditorStore.getState().setUiNotice({
+                    type: "info",
+                    message: `Could not locate '${message.nodeId}' in .rux or exported Rust code.`,
+                });
+            }
             break;
         case "BINDING_COMPLETIONS_RESULT":
             useEditorStore.getState().setBindingCompletions(message.items);
@@ -163,7 +326,18 @@ function dispatchIncomingExtensionMessage(event: MessageEvent<ExtensionToWebview
                 error: message.error,
             });
             break;
-        case "AI_UI_GENERATION_RESULT":
+        case "AI_UI_GENERATION_RESULT": {
+            const currentAiState = useEditorStore.getState().aiGenerationState;
+            if (
+                currentAiState.requestId &&
+                message.requestId &&
+                currentAiState.requestId !== message.requestId
+            ) {
+                return;
+            }
+            if (!currentAiState.isLoading && !currentAiState.requestId) {
+                return;
+            }
             useEditorStore.getState().setAiGenerationState({
                 isLoading: false,
                 requestId: message.requestId,
@@ -180,6 +354,7 @@ function dispatchIncomingExtensionMessage(event: MessageEvent<ExtensionToWebview
                     : null,
             });
             break;
+        }
         case "CRDT_DELTA_UPDATE": {
             try {
                 const binaryStr = window.atob(message.deltaBase64);
@@ -208,11 +383,25 @@ function dispatchIncomingExtensionMessage(event: MessageEvent<ExtensionToWebview
             }
             break;
         }
-        case "ERROR":
-            useEditorStore.getState().setIsGeneratingCode(false);
-            useEditorStore.getState().setIsImportingFigma(false);
-            useEditorStore.getState().setFigmaImportProgress(null);
+        case "ERROR": {
+            const store = useEditorStore.getState();
+            store.setIsGeneratingCode(false);
+            store.setIsImportingFigma(false);
+            store.setFigmaImportProgress(null);
+            store.setIsCompilingWasm(false);
+            if (store.aiGenerationState.isLoading) {
+                store.setAiGenerationState({
+                    ...store.aiGenerationState,
+                    isLoading: false,
+                    error: message.message,
+                });
+            }
+            store.setUiNotice({
+                type: "error",
+                message: message.message || `Error (${message.code})`,
+            });
             break;
+        }
     }
 }
 
@@ -221,7 +410,9 @@ export function useExtensionIpc() {
         if (listenerRefCount === 0) {
             activeMessageListener = dispatchIncomingExtensionMessage;
             window.addEventListener("message", activeMessageListener);
-            vscodeApi.postMessage({ type: "READY" });
+            if (useEditorStore.getState().documentStatus === "loading") {
+                startReadyHandshake();
+            }
         }
         listenerRefCount++;
 
@@ -229,6 +420,7 @@ export function useExtensionIpc() {
             listenerRefCount--;
             if (listenerRefCount <= 0) {
                 listenerRefCount = 0;
+                stopReadyHandshake();
                 if (activeMessageListener) {
                     window.removeEventListener("message", activeMessageListener);
                     activeMessageListener = null;
@@ -512,6 +704,24 @@ export function useExtensionIpc() {
         postMessage({ type: "OPEN_AI_KEY_SETTINGS" });
     }, [postMessage]);
 
+    const sendOpenAiExtensionSettings = useCallback(() => {
+        postMessage({ type: "OPEN_AI_EXTENSION_SETTINGS" });
+    }, [postMessage]);
+
+    const sendRestartDaemon = useCallback(() => {
+        postMessage({ type: "RESTART_DAEMON" });
+    }, [postMessage]);
+
+    const sendShowDaemonLogs = useCallback(() => {
+        postMessage({ type: "SHOW_DAEMON_LOGS" });
+    }, [postMessage]);
+
+    const sendRetryConnection = useCallback(() => {
+        useEditorStore.getState().setIpcConnectionTimedOut(false);
+        resetReadyHandshakeState();
+        startReadyHandshake();
+    }, []);
+
     const sendOpenWasmPreviewExternal = useCallback(
         (previewUrl: string, mode: "external" | "simple_browser" = "external") => {
             postMessage({
@@ -558,6 +768,10 @@ export function useExtensionIpc() {
         sendGenerateUiFromPrompt,
         sendCancelAiGeneration,
         sendOpenAiKeySettings,
+        sendOpenAiExtensionSettings,
+        sendRestartDaemon,
+        sendShowDaemonLogs,
+        sendRetryConnection,
         sendOpenWasmPreviewExternal,
         sendExportWasmWebBundle,
     };

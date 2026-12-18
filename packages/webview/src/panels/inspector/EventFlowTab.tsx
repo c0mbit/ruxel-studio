@@ -120,22 +120,50 @@ export const EventFlowTab: FC<EventFlowTabProps> = ({ onDocumentChange }) => {
         eventKind: string,
         targetScreen?: string
     ) => {
+        const standardKeys = new Set([
+            "on_click",
+            "on_change",
+            "on_hover",
+            "on_submit",
+            "on_focus",
+        ]);
         executeNodeMutation(
             `Set navigate_to on ${widgetId}.${eventKind}`,
             (root) =>
                 updateNodeInTree(root, widgetId, (node) => {
-                    const existingEvents = node.events as Record<string, EventHandler | undefined> | undefined;
-                    const existing = existingEvents?.[eventKind];
-                    if (!existing) {
+                    if (standardKeys.has(eventKind)) {
+                        const existingEvents = node.events as
+                            | Record<string, EventHandler | undefined>
+                            | undefined;
+                        const existing = existingEvents?.[eventKind];
+                        if (!existing) {
+                            return node;
+                        }
+                        return {
+                            ...node,
+                            events: {
+                                ...node.events,
+                                [eventKind]: {
+                                    ...existing,
+                                    navigate_to: targetScreen,
+                                },
+                            },
+                        };
+                    }
+                    const existingCustom = node.events?.custom_events?.[eventKind];
+                    if (!existingCustom) {
                         return node;
                     }
                     return {
                         ...node,
                         events: {
                             ...node.events,
-                            [eventKind]: {
-                                ...existing,
-                                navigate_to: targetScreen,
+                            custom_events: {
+                                ...node.events?.custom_events,
+                                [eventKind]: {
+                                    ...existingCustom,
+                                    navigate_to: targetScreen,
+                                },
                             },
                         },
                     };

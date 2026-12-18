@@ -33,6 +33,7 @@ import {
 import { computeSnapping } from "./snapping";
 import type { Point, Rect, ResizeHandleType } from "./types";
 import { useExtensionIpc } from "../hooks/useExtensionIpc";
+import { isEditableKeyboardTarget } from "../hooks/useKeyboardShortcuts";
 
 interface ViewportContainerProps {
     readonly document: RuxDocument;
@@ -78,6 +79,9 @@ export const ViewportContainer: FC<ViewportContainerProps> = ({
     const nodeBounds = useViewportStore((state) => state.nodeBounds);
 
     const setPreviewScale = useViewportStore((state) => state.setPreviewScale);
+    const autoFitScale = useViewportStore((state) => state.autoFitScale);
+    const setAutoFitScale = useViewportStore((state) => state.setAutoFitScale);
+    const isCustomResizing = useViewportStore((state) => state.isCustomResizing);
     const deviceMode = useViewportStore((state) => state.deviceMode);
     const orientation = useViewportStore((state) => state.orientation);
     const customDimensions = useViewportStore((state) => state.customDimensions);
@@ -98,13 +102,15 @@ export const ViewportContainer: FC<ViewportContainerProps> = ({
     const targetFramework = useEditorStore((state) => state.targetFramework);
     const hotReloadState = useEditorStore((state) => state.hotReloadState);
     const setIsSharePreviewOpen = useEditorStore((state) => state.setIsSharePreviewOpen);
-    const { sendCompileWasm, sendImportAsset, sendDocumentChange, sendToggleHotReload } = useExtensionIpc();
+    const { sendCompileWasm, sendImportAsset, sendToggleHotReload } = useExtensionIpc();
 
     const pushCommand = useHistoryStore((state) => state.pushCommand);
     const undo = useHistoryStore((state) => state.undo);
     const redo = useHistoryStore((state) => state.redo);
     const canUndo = useHistoryStore((state) => state.canUndo);
     const canRedo = useHistoryStore((state) => state.canRedo);
+
+    const wasmTargetFramework = targetFramework === "dioxus" ? "dioxus" : "egui";
 
     const panStartRef = useRef<Point | null>(null);
     const dragStartDocRef = useRef<RuxDocument | null>(null);
@@ -170,8 +176,30 @@ export const ViewportContainer: FC<ViewportContainerProps> = ({
     }, []);
 
     useEffect(() => {
+        if (!autoFitScale || isCustomResizing) {
+            return;
+        }
+        if (containerSize.width <= 0 || containerSize.height <= 0) {
+            return;
+        }
+        fitAndCenterPreset(
+            effectiveDimensions.width,
+            effectiveDimensions.height,
+            false
+        );
+    }, [
+        autoFitScale,
+        isCustomResizing,
+        containerSize.width,
+        containerSize.height,
+        effectiveDimensions.width,
+        effectiveDimensions.height,
+        fitAndCenterPreset,
+    ]);
+
+    useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
-            if (e.code === "Space" && !e.repeat && !(e.target instanceof HTMLInputElement)) {
+            if (e.code === "Space" && !e.repeat && !isEditableKeyboardTarget(e.target)) {
                 setSpacePressed(true);
             }
         };
@@ -207,6 +235,7 @@ export const ViewportContainer: FC<ViewportContainerProps> = ({
         };
 
         if (e.ctrlKey || e.metaKey) {
+            setAutoFitScale(false);
             const zoomFactor = e.deltaY < 0 ? 1.08 : 0.92;
             zoomAt(cursorScreen, zoomFactor);
         } else {
@@ -276,6 +305,9 @@ export const ViewportContainer: FC<ViewportContainerProps> = ({
                 const nodeId = nodeEl.getAttribute("data-node-id");
                 if (nodeId) {
                     setSelectedNodeId(nodeId);
+                    if (nodeId === document.root.id) {
+                        return;
+                    }
                     const bounds = nodeBounds.get(nodeId);
                     if (bounds) {
                         e.preventDefault();
@@ -466,7 +498,8 @@ export const ViewportContainer: FC<ViewportContainerProps> = ({
     const handleCanvasDragOver = (e: React.DragEvent) => {
         if (
             e.dataTransfer.types.includes("application/ruxel-widget-type") ||
-            e.dataTransfer.types.includes("application/ruxel-preset-json")
+            e.dataTransfer.types.includes("application/ruxel-preset-json") ||
+            e.dataTransfer.types.includes("Files")
         ) {
             e.preventDefault();
             e.dataTransfer.dropEffect = "copy";
@@ -539,16 +572,10 @@ export const ViewportContainer: FC<ViewportContainerProps> = ({
             if (isImage) {
                 newNode = {
                     id,
-                    widget_type: "rectangle" as WidgetType,
+                    widget_type: "image" as WidgetType,
                     properties: {
-                        background_color: "#27272a",
-                        border_color: "#3f3f46",
-                        border_width: 1,
+                        image_path: `assets/${file.name}`,
                         corner_radius: 6,
-                        text: file.name,
-                        custom_properties: {
-                            image_path: `assets/${file.name}`,
-                        },
                     },
                     layout: {
                         dimensions: {
@@ -559,7 +586,6 @@ export const ViewportContainer: FC<ViewportContainerProps> = ({
                     events: {},
                     bindings: {},
                     animations: [],
-                    children: [],
                 };
                 mutationDescription = `Import Image Asset: ${file.name}`;
             } else {
@@ -597,18 +623,8 @@ export const ViewportContainer: FC<ViewportContainerProps> = ({
             mutationDescription = `Insert ${getWidgetTypeLabel(widgetType)}`;
         }
 
-        const nodeWithPosition: WidgetNode = {
-            ...newNode,
-            layout: {
-                ...newNode.layout,
-                absolute: {
-                    x: Math.round(worldCoord.x),
-                    y: Math.round(worldCoord.y),
-                },
-            },
-        };
-
         let targetParentId = document.root.id;
+        let targetParentNode = document.root;
         const targetEl = (e.target as HTMLElement).closest("[data-node-id]");
         if (targetEl) {
             const targetId = targetEl.getAttribute("data-node-id");
@@ -616,14 +632,29 @@ export const ViewportContainer: FC<ViewportContainerProps> = ({
                 const targetNode = findNodeById(document.root, targetId);
                 if (targetNode && isContainerWidget(targetNode.widget_type)) {
                     targetParentId = targetId;
+                    targetParentNode = targetNode;
                 }
             }
         }
 
+        const useAbsolutePlacement = targetParentNode.widget_type === "anchor_pane";
+        const nodeToInsert: WidgetNode = useAbsolutePlacement
+            ? {
+                  ...newNode,
+                  layout: {
+                      ...newNode.layout,
+                      absolute: {
+                          x: Math.round(worldCoord.x),
+                          y: Math.round(worldCoord.y),
+                      },
+                  },
+              }
+            : newNode;
+
         const updatedRoot = insertChild(
             document.root,
             targetParentId,
-            nodeWithPosition
+            nodeToInsert
         );
         const updatedDoc: RuxDocument = {
             ...document,
@@ -679,16 +710,7 @@ export const ViewportContainer: FC<ViewportContainerProps> = ({
                     <button
                         type="button"
                         onClick={() => {
-                            const popped = undo();
-                            if (!popped) {
-                                return;
-                            }
-                            const currentText = useEditorStore.getState().rawText;
-                            if (onDocumentChange) {
-                                onDocumentChange(currentText, "Undo");
-                            } else {
-                                sendDocumentChange(currentText, "Undo");
-                            }
+                            undo();
                         }}
                         disabled={!canUndo}
                         className="px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs border border-zinc-700/60 transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1"
@@ -704,8 +726,7 @@ export const ViewportContainer: FC<ViewportContainerProps> = ({
                             <path
                                 strokeLinecap="round"
                                 strokeLinejoin="round"
-                                d="M3 10h10a5 5 0 015 5v2m0 0l-4-4m4 4l4-4"
-                                transform="scale(-1, 1) translate(-24, 0)"
+                                d="M9 14L4 9m0 0l5-5M4 9h10.5a5.5 5.5 0 015.5 5.5v0a5.5 5.5 0 01-5.5 5.5H11"
                             />
                         </svg>
                         Undo
@@ -714,20 +735,11 @@ export const ViewportContainer: FC<ViewportContainerProps> = ({
                     <button
                         type="button"
                         onClick={() => {
-                            const popped = redo();
-                            if (!popped) {
-                                return;
-                            }
-                            const currentText = useEditorStore.getState().rawText;
-                            if (onDocumentChange) {
-                                onDocumentChange(currentText, "Redo");
-                            } else {
-                                sendDocumentChange(currentText, "Redo");
-                            }
+                            redo();
                         }}
                         disabled={!canRedo}
                         className="px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs border border-zinc-700/60 transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1"
-                        title="Redo (Ctrl+Y)"
+                        title="Redo (Ctrl+Y / Ctrl+Shift+Z)"
                     >
                         <svg
                             className="w-3.5 h-3.5"
@@ -739,7 +751,7 @@ export const ViewportContainer: FC<ViewportContainerProps> = ({
                             <path
                                 strokeLinecap="round"
                                 strokeLinejoin="round"
-                                d="M3 10h10a5 5 0 015 5v2m0 0l-4-4m4 4l4-4"
+                                d="M15 14l5-5m0 0l-5-5m5 5H9.5A5.5 5.5 0 004 14.5v0A5.5 5.5 0 009.5 20H13"
                             />
                         </svg>
                         Redo
@@ -749,15 +761,16 @@ export const ViewportContainer: FC<ViewportContainerProps> = ({
 
                     <button
                         type="button"
-                        onClick={() =>
+                        onClick={() => {
+                            setAutoFitScale(false);
                             zoomAt(
                                 {
                                     x: containerSize.width / 2,
                                     y: containerSize.height / 2,
                                 },
                                 0.8
-                            )
-                        }
+                            );
+                        }}
                         className="px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-mono text-xs border border-zinc-700/60 transition-colors"
                         title="Zoom out"
                     >
@@ -768,15 +781,16 @@ export const ViewportContainer: FC<ViewportContainerProps> = ({
                     </span>
                     <button
                         type="button"
-                        onClick={() =>
+                        onClick={() => {
+                            setAutoFitScale(false);
                             zoomAt(
                                 {
                                     x: containerSize.width / 2,
                                     y: containerSize.height / 2,
                                 },
                                 1.25
-                            )
-                        }
+                            );
+                        }}
                         className="px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-mono text-xs border border-zinc-700/60 transition-colors"
                         title="Zoom in"
                     >
@@ -802,14 +816,15 @@ export const ViewportContainer: FC<ViewportContainerProps> = ({
                     </button>
                     <button
                         type="button"
-                        onClick={() =>
+                        onClick={() => {
+                            setAutoFitScale(false);
                             resetZoom(
                                 containerSize.width,
                                 containerSize.height,
                                 targetWindowRect.width,
                                 targetWindowRect.height
-                            )
-                        }
+                            );
+                        }}
                         className="px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs border border-zinc-700/60 transition-colors"
                         title="Reset zoom to 100%"
                     >
@@ -876,7 +891,7 @@ export const ViewportContainer: FC<ViewportContainerProps> = ({
                             if (next) {
                                 sendCompileWasm(
                                     serializeRuxDocument(document),
-                                    targetFramework
+                                    wasmTargetFramework
                                 );
                             }
                         }}
@@ -885,7 +900,7 @@ export const ViewportContainer: FC<ViewportContainerProps> = ({
                                 ? "bg-emerald-600/20 border-emerald-500/50 text-emerald-400 font-medium"
                                 : "bg-zinc-800/80 border-zinc-700/60 text-zinc-400 hover:text-zinc-200"
                         }`}
-                        title="Toggle Wasm Native Preview (Zero-Mockup Rendering)"
+                        title={`Toggle Wasm Native Preview (${wasmTargetFramework})`}
                     >
                         <span className={isCompilingWasm ? "animate-spin" : ""}>
                             {isCompilingWasm ? "⚙️" : "⚡"}
@@ -903,7 +918,7 @@ export const ViewportContainer: FC<ViewportContainerProps> = ({
                             onClick={() =>
                                 sendCompileWasm(
                                     serializeRuxDocument(document),
-                                    targetFramework
+                                    wasmTargetFramework
                                 )
                             }
                             className="px-2 py-0.5 rounded text-xs border bg-zinc-800/80 hover:bg-zinc-700 border-zinc-700/60 text-zinc-300 disabled:opacity-50"
@@ -989,7 +1004,7 @@ export const ViewportContainer: FC<ViewportContainerProps> = ({
                             <iframe
                                 src={wasmPreviewUrl}
                                 title="Ruxel Wasm Native Preview"
-                                sandbox="allow-scripts"
+                                sandbox="allow-scripts allow-same-origin"
                                 className="rounded-lg shadow-2xl border border-zinc-700 bg-zinc-900"
                                 style={{
                                     width: `${targetWindowRect.width}px`,
@@ -998,14 +1013,35 @@ export const ViewportContainer: FC<ViewportContainerProps> = ({
                             />
                         ) : (
                             <div className="flex flex-col items-center justify-center gap-3 p-8 rounded-lg bg-zinc-900/90 border border-zinc-800 text-zinc-300">
-                                <div className="animate-spin text-2xl">⚙️</div>
-                                <div className="text-sm font-medium">
-                                    Compiling Wasm Native Preview...
-                                </div>
-                                {wasmError && (
-                                    <div className="text-xs text-rose-400 max-w-md text-center">
-                                        {wasmError}
-                                    </div>
+                                {isCompilingWasm || !wasmError ? (
+                                    <>
+                                        <div className="animate-spin text-2xl">⚙️</div>
+                                        <div className="text-sm font-medium">
+                                            Compiling Wasm Native Preview...
+                                        </div>
+                                    </>
+                                ) : (
+                                    <>
+                                        <div className="text-xl text-rose-400">⚠️</div>
+                                        <div className="text-sm font-medium text-rose-300">
+                                            WASM Preview Unavailable
+                                        </div>
+                                        <div className="text-xs text-rose-400 max-w-md text-center">
+                                            {wasmError}
+                                        </div>
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                sendCompileWasm(
+                                                    serializeRuxDocument(document),
+                                                    wasmTargetFramework
+                                                )
+                                            }
+                                            className="px-3 py-1 rounded bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium"
+                                        >
+                                            Retry WASM Compile
+                                        </button>
+                                    </>
                                 )}
                             </div>
                         )}
@@ -1029,6 +1065,7 @@ export const ViewportContainer: FC<ViewportContainerProps> = ({
                             width={containerSize.width}
                             height={containerSize.height}
                             targetWindowRect={targetWindowRect}
+                            windowDecorations={document.window?.decorations !== false}
                         />
                     </>
                 )}

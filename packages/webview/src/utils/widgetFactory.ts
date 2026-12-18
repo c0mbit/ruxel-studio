@@ -51,8 +51,8 @@ export const PALETTE_CATEGORIES: readonly PaletteCategory[] = [
         types: ["menu_bar", "menu", "menu_item", "menu_separator"],
     },
     {
-        name: "Miscellaneous",
-        types: [],
+        name: "Media",
+        types: ["image"],
     },
     {
         name: "Shapes",
@@ -269,7 +269,21 @@ function getDefaultConfig(widgetType: WidgetType): DefaultWidgetConfig {
                 width: 400,
                 height: 300,
                 layoutOverrides: {
-                    container: { type: "grid", rows: 3, columns: 3, gap: 8 },
+                    container: {
+                        type: "grid",
+                        rows: [
+                            { unit: "fr", value: 1 },
+                            { unit: "fr", value: 1 },
+                            { unit: "fr", value: 1 },
+                        ],
+                        columns: [
+                            { unit: "fr", value: 1 },
+                            { unit: "fr", value: 1 },
+                            { unit: "fr", value: 1 },
+                        ],
+                        row_gap: 8,
+                        column_gap: 8,
+                    },
                 },
             };
         case "scroll_pane":
@@ -513,7 +527,6 @@ export function createDefaultWidgetNode(
             width: fixedSize(config.width),
             height: fixedSize(config.height),
         },
-        absolute: { x: 0, y: 0 },
         ...config.layoutOverrides,
     };
 

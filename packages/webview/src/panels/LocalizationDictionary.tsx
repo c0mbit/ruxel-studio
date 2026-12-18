@@ -227,6 +227,13 @@ export const LocalizationDictionary: FC<LocalizationDictionaryProps> = ({
         }
         walk(document.root);
 
+        const existingDefLoc = document.i18n?.default_locale || "en-US";
+        const existingDefMap = document.i18n?.locales?.[existingDefLoc] ?? {};
+        const hasNewKeys = Object.keys(extracted).some((k) => !existingDefMap[k]);
+        if (!hasNewKeys && document.i18n) {
+            return;
+        }
+
         executeDocumentMutation("Extract keys from document widgets", (doc) => {
             const currentI18n: I18nConfig = doc.i18n ?? {
                 default_locale: "en-US",

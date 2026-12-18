@@ -848,22 +848,50 @@ fn handle_import_figma(
 }
 
 #[derive(Debug, Deserialize)]
-struct DaemonPatchMultiFileParams {
-    content: String,
-    base_dir: String,
+struct PatchInputItem {
     widget_id: String,
     property_name: String,
+    #[allow(dead_code)]
+    old_value: Option<String>,
     new_value: Value,
+}
+
+#[derive(Debug, Deserialize)]
+struct DaemonPatchMultiFileParams {
+    content: Option<String>,
+    base_dir: String,
+    rux_path: Option<String>,
+    widget_id: Option<String>,
+    property_name: Option<String>,
+    new_value: Option<Value>,
+    patches: Option<Vec<PatchInputItem>>,
     target_framework: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
 struct DaemonPatchMultiFileResult {
-    target_file: String,
-    patched_source: String,
-    widget_id: String,
-    property_name: String,
+    success: bool,
+    patched_files: Vec<String>,
+    errors: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    target_file: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    patched_source: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    widget_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    property_name: Option<String>,
     applied_cleanly: bool,
+}
+
+fn value_to_property_value(val: &Value) -> rux_ast::widget::PropertyValue {
+    if let Ok(pv) = serde_json::from_value::<rux_ast::widget::PropertyValue>(val.clone()) {
+        pv
+    } else if let Some(s) = val.as_str() {
+        rux_ast::widget::PropertyValue::Static(s.to_string())
+    } else {
+        rux_ast::widget::PropertyValue::Static(val.to_string())
+    }
 }
 
 fn handle_patch_multi_file(
@@ -873,7 +901,19 @@ fn handle_patch_multi_file(
     let patch_params: DaemonPatchMultiFileParams = serde_json::from_value(raw_params)
         .map_err(|e| (-32602, format!("Invalid params for rux/patchMultiFile: {}", e)))?;
 
-    let doc = RuxDocument::from_json(&patch_params.content)
+    let content = match patch_params.content {
+        Some(c) => c,
+        None => {
+            if let Some(ref rux_path) = patch_params.rux_path {
+                fs::read_to_string(rux_path)
+                    .map_err(|e| (-32602, format!("Failed to read rux_path '{}': {}", rux_path, e)))?
+            } else {
+                return Err((-32602, "Missing content or rux_path for rux/patchMultiFile".to_string()));
+            }
+        }
+    };
+
+    let doc = RuxDocument::from_json(&content)
         .map_err(|e| (-32602, format!("Invalid RUX document JSON: {}", e)))?;
 
     let framework = patch_params
@@ -882,47 +922,93 @@ fn handle_patch_multi_file(
         .and_then(TargetFramework::from_str_loose)
         .unwrap_or(TargetFramework::Iced);
 
-    let prop_value = if let Ok(pv) = serde_json::from_value::<rux_ast::widget::PropertyValue>(patch_params.new_value.clone()) {
-        pv
-    } else if let Some(s) = patch_params.new_value.as_str() {
-        rux_ast::widget::PropertyValue::Static(s.to_string())
+    let items: Vec<(String, String, Value)> = if let Some(batch) = patch_params.patches {
+        batch
+            .into_iter()
+            .map(|item| (item.widget_id, item.property_name, item.new_value))
+            .collect()
+    } else if let (Some(wid), Some(pname), Some(nval)) = (
+        patch_params.widget_id,
+        patch_params.property_name,
+        patch_params.new_value,
+    ) {
+        vec![(wid, pname, nval)]
     } else {
-        rux_ast::widget::PropertyValue::Static(patch_params.new_value.to_string())
+        return Err((
+            -32602,
+            "Missing widget_id/property_name/new_value or patches for rux/patchMultiFile".to_string(),
+        ));
     };
 
-    let report = rux_codegen::patcher::AstPatcher::patch_multi_file(
-        Path::new(&patch_params.base_dir),
-        &doc,
-        &patch_params.widget_id,
-        &patch_params.property_name,
-        &prop_value,
-        framework,
-    )
-    .map_err(|e| (-32603, format!("Multi-file patch error: {}", e)))?;
+    let mut patched_files: Vec<String> = Vec::new();
+    let mut errors: Vec<String> = Vec::new();
+    let mut last_target_file: Option<String> = None;
+    let mut last_patched_source: Option<String> = None;
+    let mut last_widget_id: Option<String> = None;
+    let mut last_property_name: Option<String> = None;
+    let mut all_clean = true;
 
-    if let Err(e) = fs::write(&report.target_file, &report.patched_source) {
-        return Err((-32603, format!("Failed to write patched component file: {}", e)));
+    for (wid, pname, nval) in items {
+        let prop_value = value_to_property_value(&nval);
+        match rux_codegen::patcher::AstPatcher::patch_multi_file(
+            Path::new(&patch_params.base_dir),
+            &doc,
+            &wid,
+            &pname,
+            &prop_value,
+            framework,
+        ) {
+            Ok(report) => {
+                let target_str = report.target_file.to_string_lossy().to_string();
+                if let Err(e) = fs::write(&report.target_file, &report.patched_source) {
+                    errors.push(format!("Failed to write {}: {}", target_str, e));
+                    all_clean = false;
+                } else {
+                    if !patched_files.contains(&target_str) {
+                        patched_files.push(target_str.clone());
+                    }
+                    last_target_file = Some(target_str);
+                    last_patched_source = Some(report.patched_source);
+                    last_widget_id = Some(report.widget_id);
+                    last_property_name = Some(report.property_name);
+                    if !report.applied_cleanly {
+                        all_clean = false;
+                    }
+                }
+            }
+            Err(e) => {
+                errors.push(format!("Multi-file patch error for {}.{}: {}", wid, pname, e));
+                all_clean = false;
+            }
+        }
     }
 
     Ok(DaemonPatchMultiFileResult {
-        target_file: report.target_file.to_string_lossy().to_string(),
-        patched_source: report.patched_source,
-        widget_id: report.widget_id,
-        property_name: report.property_name,
-        applied_cleanly: report.applied_cleanly,
+        success: errors.is_empty(),
+        patched_files,
+        errors,
+        target_file: last_target_file,
+        patched_source: last_patched_source,
+        widget_id: last_widget_id,
+        property_name: last_property_name,
+        applied_cleanly: all_clean,
     })
 }
 
 #[derive(Debug, Deserialize)]
 struct DaemonCrdtSyncParams {
+    #[serde(alias = "state_vector_base64")]
     state_vector: Option<String>,
     document: Option<String>,
+    rux_path: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
 struct DaemonCrdtSyncResult {
     update: String,
+    delta_base64: String,
     state_vector: String,
+    state_vector_base64: String,
 }
 
 fn handle_crdt_sync(
@@ -931,7 +1017,11 @@ fn handle_crdt_sync(
 ) -> Result<DaemonCrdtSyncResult, (i32, String)> {
     let raw_params = params.unwrap_or(Value::Null);
     let sync_params: DaemonCrdtSyncParams = serde_json::from_value(raw_params)
-        .unwrap_or(DaemonCrdtSyncParams { state_vector: None, document: None });
+        .unwrap_or(DaemonCrdtSyncParams {
+            state_vector: None,
+            document: None,
+            rux_path: None,
+        });
 
     let mut guard = ctx.crdt_session.lock().map_err(|e| (-32603, e.to_string()))?;
     let crdt = guard.get_or_insert_with(CrdtSession::new);
@@ -940,33 +1030,48 @@ fn handle_crdt_sync(
         if let Ok(doc) = RuxDocument::from_json(doc_json) {
             let _ = crdt.set_ast_document(&doc);
         }
+    } else if let Some(ref rux_path) = sync_params.rux_path {
+        if let Ok(disk_json) = fs::read_to_string(rux_path) {
+            if let Ok(doc) = RuxDocument::from_json(&disk_json) {
+                let _ = crdt.set_ast_document(&doc);
+            }
+        }
     }
 
     let remote_sv_bytes = match sync_params.state_vector {
-        Some(b64) => BASE64_STANDARD.decode(b64.as_bytes()).unwrap_or_default(),
-        None => Vec::new(),
+        Some(b64) if !b64.is_empty() => BASE64_STANDARD.decode(b64.as_bytes()).unwrap_or_default(),
+        _ => Vec::new(),
     };
 
     let diff_bytes = crdt.encode_diff_v1(&remote_sv_bytes)
         .map_err(|e| (-32603, e))?;
     let server_sv = crdt.state_vector_v1();
+    let encoded_diff = BASE64_STANDARD.encode(diff_bytes);
+    let encoded_sv = BASE64_STANDARD.encode(server_sv);
 
     Ok(DaemonCrdtSyncResult {
-        update: BASE64_STANDARD.encode(diff_bytes),
-        state_vector: BASE64_STANDARD.encode(server_sv),
+        update: encoded_diff.clone(),
+        delta_base64: encoded_diff,
+        state_vector: encoded_sv.clone(),
+        state_vector_base64: encoded_sv,
     })
 }
 
 #[derive(Debug, Deserialize)]
 struct DaemonCrdtApplyDeltaParams {
+    #[serde(alias = "delta_base64")]
     delta: String,
+    #[allow(dead_code)]
+    rux_path: Option<String>,
 }
 
 #[derive(Debug, Serialize)]
 struct DaemonCrdtApplyDeltaResult {
     success: bool,
     state_vector: String,
+    state_vector_base64: String,
     document: Option<RuxDocument>,
+    updated_ast: Option<RuxDocument>,
 }
 
 fn handle_crdt_apply_delta(
@@ -987,12 +1092,15 @@ fn handle_crdt_apply_delta(
         .map_err(|e| (-32603, format!("Failed to apply CRDT delta: {}", e)))?;
 
     let server_sv = crdt.state_vector_v1();
+    let encoded_sv = BASE64_STANDARD.encode(server_sv);
     let doc_opt = crdt.get_ast_document().ok();
 
     Ok(DaemonCrdtApplyDeltaResult {
         success: true,
-        state_vector: BASE64_STANDARD.encode(server_sv),
-        document: doc_opt,
+        state_vector: encoded_sv.clone(),
+        state_vector_base64: encoded_sv,
+        document: doc_opt.clone(),
+        updated_ast: doc_opt,
     })
 }
 

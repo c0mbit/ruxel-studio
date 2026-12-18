@@ -36,7 +36,9 @@ export const ComponentPalette: FC<ComponentPaletteProps> = ({
 
     const presets = usePresetStore((state) => state.presets);
     const isLoadingPresets = usePresetStore((state) => state.isLoading);
+    const presetError = usePresetStore((state) => state.error);
     const fetchPresets = usePresetStore((state) => state.fetchPresets);
+    const deletePreset = usePresetStore((state) => state.deletePreset);
     const setIsSavePresetModalOpen = usePresetStore(
         (state) => state.setIsSavePresetModalOpen
     );
@@ -358,9 +360,6 @@ export const ComponentPalette: FC<ComponentPaletteProps> = ({
                                                 onClick={() =>
                                                     insertWidgetIntoDocument(widgetType)
                                                 }
-                                                onDoubleClick={() =>
-                                                    insertWidgetIntoDocument(widgetType)
-                                                }
                                                 className="w-full flex items-center justify-between px-2.5 py-1 rounded text-xs text-zinc-300 hover:bg-zinc-800 hover:text-zinc-100 cursor-pointer group transition-colors"
                                                 title={`Click to insert ${getWidgetTypeLabel(widgetType)} into selected container, or drag onto canvas`}
                                             >
@@ -382,8 +381,13 @@ export const ComponentPalette: FC<ComponentPaletteProps> = ({
                             </div>
                         ))
                     )
-                ) : (
+                ) : activeTab === "cloud" ? (
                     <div className="p-2 space-y-2">
+                        {presetError && (
+                            <div className="p-2 rounded bg-rose-950/50 border border-rose-800/70 text-[11px] text-rose-300">
+                                {presetError}
+                            </div>
+                        )}
                         {isLoadingPresets && presets.length === 0 ? (
                             <div className="p-4 text-center text-zinc-500 text-xs">
                                 Loading team presets...
@@ -418,19 +422,29 @@ export const ComponentPalette: FC<ComponentPaletteProps> = ({
 
                                     <div className="flex items-center justify-between text-[10px] text-zinc-500">
                                         <span>By {preset.author}</span>
-                                        <button
-                                            type="button"
-                                            onClick={() => insertPresetIntoDocument(preset)}
-                                            className="px-2 py-0.5 rounded bg-blue-600/30 hover:bg-blue-600/50 text-blue-300 font-medium transition-colors"
-                                        >
-                                            Insert
-                                        </button>
+                                        <div className="flex items-center gap-1">
+                                            <button
+                                                type="button"
+                                                onClick={() => void deletePreset(preset.id)}
+                                                className="px-1.5 py-0.5 rounded bg-rose-950/50 hover:bg-rose-900/60 text-rose-300 font-medium transition-colors"
+                                                title="Delete preset"
+                                            >
+                                                Delete
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => insertPresetIntoDocument(preset)}
+                                                className="px-2 py-0.5 rounded bg-blue-600/30 hover:bg-blue-600/50 text-blue-300 font-medium transition-colors"
+                                            >
+                                                Insert
+                                            </button>
+                                        </div>
                                     </div>
                                 </div>
                             ))
                         )}
                     </div>
-                )}
+                ) : null}
 
                 {activeTab === "i18n" && (
                     <LocalizationDictionary onDocumentChange={onDocumentChange} />

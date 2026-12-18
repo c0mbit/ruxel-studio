@@ -19,6 +19,8 @@ export interface DaemonValidationResult {
 
 export type DaemonStatus = "connected" | "disconnected" | "validating" | "error";
 
+export type DocumentLoadStatus = "loading" | "empty" | "loaded" | "syntax_error";
+
 export type ViewMode = "scene_builder" | "text";
 
 export interface BreadcrumbItem {
@@ -146,12 +148,23 @@ export type ExtensionToWebviewMessage =
           readonly rawText: string;
           readonly isDirty: boolean;
           readonly isReadOnly: boolean;
+          readonly documentStatus?: DocumentLoadStatus;
+          readonly parseError?: string;
+          readonly collaborationEnabled?: boolean;
+          readonly defaultFramework?: TargetFramework;
       }
     | {
           readonly type: "DOCUMENT_UPDATE";
           readonly rawText: string;
           readonly document: RuxDocument | null;
           readonly revision: number;
+          readonly documentStatus?: DocumentLoadStatus;
+          readonly parseError?: string;
+      }
+    | {
+          readonly type: "CONFIG_UPDATE";
+          readonly collaborationEnabled: boolean;
+          readonly defaultFramework?: TargetFramework;
       }
     | {
           readonly type: "VALIDATION_RESULT";
@@ -451,6 +464,15 @@ export type WebviewToExtensionMessage =
           readonly type: "OPEN_AI_KEY_SETTINGS";
       }
     | {
+          readonly type: "OPEN_AI_EXTENSION_SETTINGS";
+      }
+    | {
+          readonly type: "RESTART_DAEMON";
+      }
+    | {
+          readonly type: "SHOW_DAEMON_LOGS";
+      }
+    | {
           readonly type: "OPEN_WASM_PREVIEW_EXTERNAL";
           readonly previewUrl: string;
           readonly mode: "external" | "simple_browser";
@@ -623,6 +645,7 @@ export interface DaemonPatchMultiFileResult {
 export interface DaemonCrdtSyncParams {
     readonly rux_path: string;
     readonly state_vector_base64?: string;
+    readonly document?: RuxDocument;
 }
 
 export interface DaemonCrdtSyncResult {

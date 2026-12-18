@@ -7,6 +7,33 @@ interface KeyboardShortcutsOptions {
     readonly onSave?: () => void;
     readonly onDelete?: () => void;
     readonly onDuplicate?: () => void;
+    readonly onCopy?: () => void;
+    readonly onPaste?: () => void;
+}
+
+export function isEditableKeyboardTarget(target: EventTarget | null): boolean {
+    if (!target || typeof target !== "object") {
+        return false;
+    }
+    const el = target as HTMLElement;
+    const tag = el.tagName?.toUpperCase();
+    if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") {
+        return true;
+    }
+    if (el.isContentEditable) {
+        return true;
+    }
+    if (typeof el.closest === "function" && el.closest("[contenteditable='true']")) {
+        return true;
+    }
+    return false;
+}
+
+export function matchPhysicalKeyCode(e: Pick<KeyboardEvent, "code" | "key">, code: string, fallbackKey: string): boolean {
+    if (e.code) {
+        return e.code === code;
+    }
+    return e.key?.toLowerCase() === fallbackKey;
 }
 
 export function useKeyboardShortcuts(options?: KeyboardShortcutsOptions): void {
@@ -20,14 +47,14 @@ export function useKeyboardShortcuts(options?: KeyboardShortcutsOptions): void {
 
     useEffect(() => {
         const handleKeyDown = (e: KeyboardEvent) => {
-            const isInputTarget =
-                e.target instanceof HTMLInputElement ||
-                e.target instanceof HTMLTextAreaElement;
+            const isInputTarget = isEditableKeyboardTarget(e.target);
 
-            const isMac = navigator.platform.toUpperCase().indexOf("MAC") >= 0;
+            const isMac =
+                typeof navigator !== "undefined" &&
+                navigator.platform.toUpperCase().indexOf("MAC") >= 0;
             const modifierKey = isMac ? e.metaKey : e.ctrlKey;
 
-            if (modifierKey && e.key.toLowerCase() === "s") {
+            if (modifierKey && !e.altKey && matchPhysicalKeyCode(e, "KeyS", "s")) {
                 e.preventDefault();
                 optionsRef.current?.onSave?.();
                 return;
@@ -37,22 +64,25 @@ export function useKeyboardShortcuts(options?: KeyboardShortcutsOptions): void {
                 return;
             }
 
-            if (modifierKey && e.key.toLowerCase() === "z") {
+            if (modifierKey && !e.altKey && matchPhysicalKeyCode(e, "KeyZ", "z")) {
                 e.preventDefault();
                 if (e.shiftKey) {
-                    redo();
-                    optionsRef.current?.onRedo?.();
+                    if (redo()) {
+                        optionsRef.current?.onRedo?.();
+                    }
                 } else {
-                    undo();
-                    optionsRef.current?.onUndo?.();
+                    if (undo()) {
+                        optionsRef.current?.onUndo?.();
+                    }
                 }
                 return;
             }
 
-            if (modifierKey && e.key.toLowerCase() === "y") {
+            if (modifierKey && !e.altKey && matchPhysicalKeyCode(e, "KeyY", "y")) {
                 e.preventDefault();
-                redo();
-                optionsRef.current?.onRedo?.();
+                if (redo()) {
+                    optionsRef.current?.onRedo?.();
+                }
                 return;
             }
 
@@ -62,9 +92,25 @@ export function useKeyboardShortcuts(options?: KeyboardShortcutsOptions): void {
                 return;
             }
 
-            if (modifierKey && e.key.toLowerCase() === "d") {
+            if (modifierKey && !e.altKey && matchPhysicalKeyCode(e, "KeyD", "d")) {
                 e.preventDefault();
                 optionsRef.current?.onDuplicate?.();
+                return;
+            }
+
+            if (modifierKey && !e.altKey && !e.shiftKey && matchPhysicalKeyCode(e, "KeyC", "c")) {
+                const selectionText =
+                    typeof window !== "undefined" ? window.getSelection()?.toString() : "";
+                if (!selectionText) {
+                    e.preventDefault();
+                    optionsRef.current?.onCopy?.();
+                }
+                return;
+            }
+
+            if (modifierKey && !e.altKey && !e.shiftKey && matchPhysicalKeyCode(e, "KeyV", "v")) {
+                e.preventDefault();
+                optionsRef.current?.onPaste?.();
                 return;
             }
         };

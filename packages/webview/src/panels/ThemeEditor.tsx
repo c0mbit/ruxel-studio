@@ -1,4 +1,4 @@
-import { FC, useState, useCallback } from "react";
+import { FC, useState, useCallback, useEffect } from "react";
 import {
     type BorderRadii,
     type ColorPalette,
@@ -87,6 +87,20 @@ const RADIUS_KEYS: readonly { readonly key: keyof BorderRadii; readonly label: s
     { key: "full", label: "Pill / Full (full)", max: 9999 },
 ];
 
+function normalizeHex6(color: string): string {
+    const trimmed = color.trim();
+    if (/^#[0-9a-fA-F]{6}$/.test(trimmed)) {
+        return trimmed;
+    }
+    if (/^#[0-9a-fA-F]{3}$/.test(trimmed)) {
+        return `#${trimmed[1]}${trimmed[1]}${trimmed[2]}${trimmed[2]}${trimmed[3]}${trimmed[3]}`;
+    }
+    if (/^#[0-9a-fA-F]{8}$/.test(trimmed)) {
+        return trimmed.slice(0, 7);
+    }
+    return "#000000";
+}
+
 export const ThemeEditor: FC<ThemeEditorProps> = ({
     isOpen,
     onClose,
@@ -95,6 +109,7 @@ export const ThemeEditor: FC<ThemeEditorProps> = ({
     const document = useEditorStore((state) => state.document);
     const targetFramework = useEditorStore((state) => state.targetFramework);
     const lastThemeExportResult = useEditorStore((state) => state.lastThemeExportResult);
+    const setLastThemeExportResult = useEditorStore((state) => state.setLastThemeExportResult);
     const { executeDocumentMutation } = useDocumentMutation(onDocumentChange);
     const { sendExportTheme } = useExtensionIpc();
 
@@ -102,6 +117,20 @@ export const ThemeEditor: FC<ThemeEditorProps> = ({
     const [activeEditMode, setActiveEditMode] = useState<"light" | "dark">("dark");
     const [selectedCategory, setSelectedCategory] = useState<"All" | "Brand" | "Surface" | "Feedback" | "Inverse">("All");
     const [selectedTypeKey, setSelectedTypeKey] = useState<keyof TypeScale>("body_medium");
+
+    useEffect(() => {
+        if (!isOpen) {
+            return;
+        }
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === "Escape") {
+                setLastThemeExportResult(null);
+                onClose();
+            }
+        };
+        window.addEventListener("keydown", onKeyDown);
+        return () => window.removeEventListener("keydown", onKeyDown);
+    }, [isOpen, onClose, setLastThemeExportResult]);
 
     const currentScheme = document?.theme.active_scheme ?? "dark";
     const themeConfig: ThemeConfig | undefined = document?.theme;
@@ -246,8 +275,10 @@ export const ThemeEditor: FC<ThemeEditorProps> = ({
             executeDocumentMutation(`Apply theme preset: ${presetName}`, (doc) => {
                 let lightPalette = { ...doc.theme.color_palettes.light };
                 let darkPalette = { ...doc.theme.color_palettes.dark };
+                let nextScheme = doc.theme.active_scheme;
 
                 if (presetName === "cyberpunk") {
+                    nextScheme = "dark";
                     darkPalette = {
                         ...darkPalette,
                         primary: "#06b6d4",
@@ -287,6 +318,7 @@ export const ThemeEditor: FC<ThemeEditorProps> = ({
                         outline: "#27272a",
                     };
                 } else if (presetName === "nordic") {
+                    nextScheme = "dark";
                     darkPalette = {
                         ...darkPalette,
                         primary: "#38bdf8",
@@ -305,6 +337,7 @@ export const ThemeEditor: FC<ThemeEditorProps> = ({
                     ...doc,
                     theme: {
                         ...doc.theme,
+                        active_scheme: nextScheme,
                         color_palettes: {
                             light: lightPalette,
                             dark: darkPalette,
@@ -312,6 +345,9 @@ export const ThemeEditor: FC<ThemeEditorProps> = ({
                     },
                 };
             });
+            if (presetName !== "minimal") {
+                setActiveEditMode("dark");
+            }
         },
         [executeDocumentMutation]
     );
@@ -514,7 +550,7 @@ export const ThemeEditor: FC<ThemeEditorProps> = ({
                                                 <div className="flex items-center gap-1.5 shrink-0">
                                                     <input
                                                         type="color"
-                                                        value={currentColor}
+                                                        value={normalizeHex6(currentColor)}
                                                         onChange={(e) => handleColorChange(token.key, e.target.value)}
                                                         className="w-6 h-6 rounded cursor-pointer border-0 p-0 bg-transparent"
                                                     />
@@ -747,7 +783,7 @@ export const ThemeEditor: FC<ThemeEditorProps> = ({
                                     <div className="space-y-3">
                                         {themeConfig.shadows.map((sh, index) => (
                                             <div
-                                                key={`${sh.name}_${index}`}
+                                                key={index}
                                                 className="p-3 rounded-lg bg-zinc-950/70 border border-zinc-800 space-y-2.5"
                                             >
                                                 <div className="flex items-center justify-between gap-2">
@@ -863,7 +899,10 @@ export const ThemeEditor: FC<ThemeEditorProps> = ({
                         <div className="pt-3 border-t border-zinc-800 space-y-2">
                             <button
                                 type="button"
-                                onClick={onClose}
+                                onClick={() => {
+                                    setLastThemeExportResult(null);
+                                    onClose();
+                                }}
                                 className="w-full py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg font-medium text-xs transition-colors shadow-md"
                             >
                                 Done & Apply

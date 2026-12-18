@@ -73,8 +73,14 @@ export const useCrdtStore = create<CrdtState>((set, get) => {
 
         setServerUrl: (serverUrl) => set({ serverUrl }),
         setRoomId: (roomId) => set({ roomId }),
-        setUserName: (userName) => set({ userName }),
-        setUserColor: (userColor) => set({ userColor }),
+        setUserName: (userName) => {
+            set({ userName });
+            sharedCrdtClient.updateProfile(userName, get().userColor);
+        },
+        setUserColor: (userColor) => {
+            set({ userColor });
+            sharedCrdtClient.updateProfile(get().userName, userColor);
+        },
         setIsMultiplayerModalOpen: (isMultiplayerModalOpen) =>
             set({ isMultiplayerModalOpen }),
 

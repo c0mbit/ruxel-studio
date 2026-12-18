@@ -28,11 +28,34 @@ export const AiPromptModal: FC<AiPromptModalProps> = ({ onDocumentChange }) => {
         sendGenerateUiFromPrompt,
         sendCancelAiGeneration,
         sendOpenAiKeySettings,
+        sendOpenAiExtensionSettings,
     } = useExtensionIpc();
 
     const [prompt, setPrompt] = useState("");
     const [mode, setMode] = useState<"insert" | "replace">("insert");
     const lastAppliedRequestIdRef = useRef<string | null>(null);
+
+    useEffect(() => {
+        if (!isAiPromptOpen) {
+            return;
+        }
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === "Escape") {
+                if (aiGenerationState.isLoading && aiGenerationState.requestId) {
+                    sendCancelAiGeneration(aiGenerationState.requestId);
+                }
+                setIsAiPromptOpen(false);
+            }
+        };
+        window.addEventListener("keydown", onKeyDown);
+        return () => window.removeEventListener("keydown", onKeyDown);
+    }, [
+        isAiPromptOpen,
+        aiGenerationState.isLoading,
+        aiGenerationState.requestId,
+        sendCancelAiGeneration,
+        setIsAiPromptOpen,
+    ]);
 
     useEffect(() => {
         const res = aiGenerationState.lastResult;
@@ -102,6 +125,13 @@ export const AiPromptModal: FC<AiPromptModalProps> = ({ onDocumentChange }) => {
                         </div>
                     </div>
                     <div className="flex items-center gap-2">
+                        <button
+                            type="button"
+                            onClick={sendOpenAiExtensionSettings}
+                            className="px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-300 text-[11px]"
+                        >
+                            AI Settings
+                        </button>
                         <button
                             type="button"
                             onClick={sendOpenAiKeySettings}
@@ -186,13 +216,22 @@ export const AiPromptModal: FC<AiPromptModalProps> = ({ onDocumentChange }) => {
                     {aiGenerationState.error && (
                         <div className="p-3 rounded-lg bg-rose-950/40 border border-rose-700/60 text-rose-200 text-[11px] flex items-start justify-between gap-2">
                             <span>{aiGenerationState.error}</span>
-                            <button
-                                type="button"
-                                onClick={sendOpenAiKeySettings}
-                                className="px-2 py-0.5 rounded bg-rose-900/60 hover:bg-rose-800 text-rose-100 shrink-0 text-[10px]"
-                            >
-                                Configure Key
-                            </button>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                                <button
+                                    type="button"
+                                    onClick={sendOpenAiExtensionSettings}
+                                    className="px-2 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-100 text-[10px]"
+                                >
+                                    AI Settings
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={sendOpenAiKeySettings}
+                                    className="px-2 py-0.5 rounded bg-rose-900/60 hover:bg-rose-800 text-rose-100 text-[10px]"
+                                >
+                                    Configure Key
+                                </button>
+                            </div>
                         </div>
                     )}
                 </div>

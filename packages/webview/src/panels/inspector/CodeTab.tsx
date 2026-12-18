@@ -1,4 +1,4 @@
-import { FC, useCallback, useState, useMemo } from "react";
+import { FC, useCallback, useEffect, useState, useMemo } from "react";
 import type {
     BindingCompletionItem,
     WidgetNode,
@@ -110,6 +110,10 @@ export const CodeTab: FC<CodeTabProps> = ({ onDocumentChange }) => {
     );
     const [activeFileTab, setActiveFileTab] = useState<string>("ui_generated");
     const [copied, setCopied] = useState<boolean>(false);
+
+    useEffect(() => {
+        setActiveFileTab("ui_generated");
+    }, [targetFramework]);
 
     const currentFramework = useMemo(
         () => FRAMEWORKS.find((f) => f.id === targetFramework) ?? FRAMEWORKS[0],
@@ -265,12 +269,16 @@ export const CodeTab: FC<CodeTabProps> = ({ onDocumentChange }) => {
     }, [sendExportCode, rawText, currentFramework, targetFramework]);
 
     const handleCopyCode = useCallback(() => {
-        if (!displayedCode) {
+        if (!displayedCode || !navigator.clipboard) {
             return;
         }
-        void navigator.clipboard.writeText(displayedCode);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
+        navigator.clipboard
+            .writeText(displayedCode)
+            .then(() => {
+                setCopied(true);
+                setTimeout(() => setCopied(false), 2000);
+            })
+            .catch(() => {});
     }, [displayedCode]);
 
     return (
@@ -533,6 +541,11 @@ const IdEditor: FC<IdEditorProps> = ({ currentId, validate, onCommit }) => {
         validate(currentId)
     );
 
+    useEffect(() => {
+        setDraft(currentId);
+        setValidation(validate(currentId));
+    }, [currentId, validate]);
+
     const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const next = e.target.value;
         setDraft(next);
@@ -602,6 +615,11 @@ const EventHandlerRow: FC<EventHandlerRowProps> = ({
     const [fnName, setFnName] = useState(handler?.handler_name ?? "");
     const [msgName, setMsgName] = useState(handler?.message ?? "");
 
+    useEffect(() => {
+        setFnName(handler?.handler_name ?? "");
+        setMsgName(handler?.message ?? "");
+    }, [handler?.handler_name, handler?.message]);
+
     const handleCommit = (nextFn: string, nextMsg: string) => {
         if (nextFn.trim().length === 0) {
             onRemove();
@@ -634,7 +652,11 @@ const EventHandlerRow: FC<EventHandlerRowProps> = ({
                     {isBound && (
                         <button
                             type="button"
-                            onClick={onRemove}
+                            onClick={() => {
+                                setFnName("");
+                                setMsgName("");
+                                onRemove();
+                            }}
                             className="text-[10px] text-rose-400 hover:text-rose-300"
                         >
                             clear
@@ -701,8 +723,8 @@ const CustomEventsEditor: FC<CustomEventsEditorProps> = ({
                     + Add
                 </button>
             </div>
-            {entries.map(([key, handler]) => (
-                <div key={key} className="flex flex-col gap-1 mb-1.5 p-1 rounded bg-zinc-900/40 border border-zinc-800">
+            {entries.map(([key, handler], idx) => (
+                <div key={idx} className="flex flex-col gap-1 mb-1.5 p-1 rounded bg-zinc-900/40 border border-zinc-800">
                     <div className="flex items-center gap-1">
                         <input
                             type="text"
@@ -818,8 +840,8 @@ const CustomBindingsEditor: FC<CustomBindingsEditorProps> = ({
                     + Add
                 </button>
             </div>
-            {entries.map(([key, val]) => (
-                <div key={key} className="flex items-center gap-1 mb-1">
+            {entries.map(([key, val], idx) => (
+                <div key={idx} className="flex items-center gap-1 mb-1">
                     <input
                         type="text"
                         value={key}

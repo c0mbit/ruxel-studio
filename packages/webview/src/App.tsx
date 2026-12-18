@@ -13,9 +13,16 @@ import { SharePreviewModal } from "./panels/SharePreviewModal";
 import { useExtensionIpc } from "./hooks/useExtensionIpc";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import { useDocumentMutation } from "./hooks/useDocumentMutation";
-import { useEditorStore } from "./state/editorStore";
-import { removeChild, duplicateNode } from "./utils/treeTraversal";
-import { collectAllIds } from "./utils/widgetFactory";
+import { setRemoteDocumentSyncHandler, useEditorStore } from "./state/editorStore";
+import {
+    cloneNodeWithNewIds,
+    duplicateNode,
+    findNodeById,
+    findParentNode,
+    insertChild,
+    removeChild,
+} from "./utils/treeTraversal";
+import { isContainerWidget, collectAllIds } from "./utils/widgetFactory";
 import { sharedCrdtBridge, useCrdtStore } from "./state/crdtStore";
 import { shouldDispatchCrdtDelta, uint8ArrayToBase64 } from "./crdt/crdtBridge";
 
@@ -27,6 +34,9 @@ export const App: FC = () => {
     const setIsThemeEditorOpen = useEditorStore((state) => state.setIsThemeEditorOpen);
     const isFigmaImportOpen = useEditorStore((state) => state.isFigmaImportOpen);
     const setIsFigmaImportOpen = useEditorStore((state) => state.setIsFigmaImportOpen);
+    const uiNotice = useEditorStore((state) => state.uiNotice);
+    const setUiNotice = useEditorStore((state) => state.setUiNotice);
+    const setClipboardNode = useEditorStore((state) => state.setClipboardNode);
 
     const {
         sendDocumentChange,
@@ -37,6 +47,23 @@ export const App: FC = () => {
         sendRequestSave,
         sendImportFigma,
     } = useExtensionIpc();
+
+    useEffect(() => {
+        setRemoteDocumentSyncHandler(sendDocumentChange);
+        return () => {
+            setRemoteDocumentSyncHandler(null);
+        };
+    }, [sendDocumentChange]);
+
+    useEffect(() => {
+        if (!uiNotice) {
+            return;
+        }
+        const timer = setTimeout(() => {
+            setUiNotice(null);
+        }, 4000);
+        return () => clearTimeout(timer);
+    }, [uiNotice, setUiNotice]);
 
     useEffect(() => {
         const unsubscribe = sharedCrdtBridge.onLocalDelta((delta, stateVector) => {
@@ -51,11 +78,6 @@ export const App: FC = () => {
     }, [sendCrdtDelta]);
 
     const { executeNodeMutation } = useDocumentMutation(sendDocumentChange);
-
-    const handleHistoryChange = useCallback(() => {
-        const currentText = useEditorStore.getState().rawText;
-        sendDocumentChange(currentText, "History Rollback");
-    }, [sendDocumentChange]);
 
     const handleDeleteSelected = useCallback(() => {
         const doc = useEditorStore.getState().document;
@@ -81,16 +103,53 @@ export const App: FC = () => {
         );
     }, [selectedNodeId, executeNodeMutation]);
 
+    const handleCopySelected = useCallback(() => {
+        const doc = useEditorStore.getState().document;
+        if (!doc || !selectedNodeId || selectedNodeId === doc.root.id) {
+            return;
+        }
+        const targetNode = findNodeById(doc.root, selectedNodeId);
+        if (targetNode) {
+            setClipboardNode(JSON.parse(JSON.stringify(targetNode)));
+            setUiNotice({ type: "info", message: `Copied ${targetNode.id}` });
+        }
+    }, [selectedNodeId, setClipboardNode, setUiNotice]);
+
+    const handlePasteSelected = useCallback(() => {
+        const state = useEditorStore.getState();
+        const doc = state.document;
+        const clip = state.clipboardNode;
+        if (!doc || !clip) {
+            return;
+        }
+        const allIds = collectAllIds(doc.root);
+        const cloned = cloneNodeWithNewIds(JSON.parse(JSON.stringify(clip)), allIds);
+        const selected = state.selectedNodeId ? findNodeById(doc.root, state.selectedNodeId) : null;
+        let targetParentId = doc.root.id;
+        if (selected && isContainerWidget(selected.widget_type)) {
+            targetParentId = selected.id;
+        } else if (selected) {
+            const parent = findParentNode(doc.root, selected.id);
+            if (parent) {
+                targetParentId = parent.id;
+            }
+        }
+        executeNodeMutation(`Paste ${cloned.id}`, (root) =>
+            insertChild(root, targetParentId, cloned)
+        );
+        setSelectedNodeId(cloned.id);
+    }, [executeNodeMutation, setSelectedNodeId]);
+
     useKeyboardShortcuts({
-        onUndo: handleHistoryChange,
-        onRedo: handleHistoryChange,
         onSave: sendRequestSave,
         onDelete: handleDeleteSelected,
         onDuplicate: handleDuplicateSelected,
+        onCopy: handleCopySelected,
+        onPaste: handlePasteSelected,
     });
 
     return (
-        <div className="w-screen h-screen flex flex-col bg-zinc-950 text-zinc-100 overflow-hidden select-none">
+        <div className="w-screen h-screen flex flex-col bg-zinc-950 text-zinc-100 overflow-hidden select-none relative">
             <div className="flex-1 flex overflow-hidden">
                 {viewMode === "scene_builder" ? (
                     <SceneBuilderView
@@ -106,11 +165,32 @@ export const App: FC = () => {
                 )}
             </div>
 
+            {uiNotice && (
+                <div
+                    role="status"
+                    className={`fixed bottom-9 right-4 z-50 px-3 py-1.5 rounded-lg border text-xs shadow-xl flex items-center gap-2 ${
+                        uiNotice.type === "error"
+                            ? "bg-rose-950/95 border-rose-700 text-rose-200"
+                            : uiNotice.type === "success"
+                            ? "bg-emerald-950/95 border-emerald-700 text-emerald-200"
+                            : "bg-zinc-900/95 border-zinc-700 text-zinc-200"
+                    }`}
+                >
+                    <span>{uiNotice.message}</span>
+                    <button
+                        type="button"
+                        onClick={() => setUiNotice(null)}
+                        className="text-zinc-400 hover:text-zinc-100 ml-1"
+                        aria-label="Dismiss notification"
+                    >
+                        ×
+                    </button>
+                </div>
+            )}
+
             <BottomBar
                 onSwitchMode={sendSwitchViewMode}
                 onSelectNode={sendSelectNode}
-                onUndo={handleHistoryChange}
-                onRedo={handleHistoryChange}
             />
 
             <ThemeEditor
@@ -122,6 +202,7 @@ export const App: FC = () => {
             <FigmaImportModal
                 isOpen={isFigmaImportOpen}
                 onClose={() => setIsFigmaImportOpen(false)}
+                onDocumentChange={sendDocumentChange}
                 onImport={(token, url, nodeId, figmaJson) => {
                     sendImportFigma(token, url, nodeId, figmaJson);
                 }}
@@ -130,7 +211,7 @@ export const App: FC = () => {
             <MultiplayerModal />
             <SavePresetModal />
             <FrameworkSyncModal />
-            <ValidationDrawer />
+            <ValidationDrawer onDocumentChange={sendDocumentChange} />
             <AiPromptModal onDocumentChange={sendDocumentChange} />
             <SharePreviewModal />
         </div>

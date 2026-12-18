@@ -10,14 +10,64 @@ interface CanvasOverlayProps {
     readonly width: number;
     readonly height: number;
     readonly targetWindowRect: Rect;
+    readonly windowDecorations?: boolean;
 }
 
 const RULER_THICKNESS = 20;
+const TITLE_BAR_HEIGHT = 32;
+
+export function computeSelectionBadgePosition(params: {
+    readonly screenRect: { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
+    readonly windowScreenRect: { readonly x: number; readonly y: number; readonly width: number; readonly height: number } | null;
+    readonly nodeId: string;
+    readonly rootId: string;
+    readonly zoom: number;
+    readonly hasDecorations: boolean;
+    readonly hasRulers: boolean;
+    readonly badgeHeight?: number;
+}): { readonly x: number; readonly y: number; readonly placement: "above" | "inside-top-left" } {
+    const {
+        screenRect,
+        windowScreenRect,
+        nodeId,
+        rootId,
+        zoom,
+        hasDecorations,
+        hasRulers,
+        badgeHeight = 16,
+    } = params;
+
+    const rulerBottom = hasRulers ? RULER_THICKNESS + 2 : 2;
+    const titleBarBottom =
+        windowScreenRect && hasDecorations
+            ? windowScreenRect.y + TITLE_BAR_HEIGHT * zoom
+            : windowScreenRect
+            ? windowScreenRect.y
+            : 0;
+    const safeTopThreshold = Math.max(rulerBottom, titleBarBottom);
+    const candidateAboveY = screenRect.y - badgeHeight - 4;
+    const minLeft = hasRulers ? RULER_THICKNESS + 6 : 6;
+
+    if (nodeId === rootId || candidateAboveY < safeTopThreshold) {
+        return {
+            x: Math.max(screenRect.x + 6, minLeft),
+            y: Math.max(screenRect.y + 6, safeTopThreshold + 4),
+            placement: "inside-top-left",
+        };
+    }
+
+    return {
+        x: Math.max(screenRect.x, minLeft),
+        y: candidateAboveY,
+        placement: "above",
+    };
+}
 
 export const CanvasOverlay: FC<CanvasOverlayProps> = ({
     width,
     height,
     targetWindowRect,
+    windowDecorations = true,
 }) => {
     const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -59,11 +109,21 @@ export const CanvasOverlay: FC<CanvasOverlayProps> = ({
 
         drawTargetWindowBoundary(ctx, targetWindowRect, camera);
 
+        const windowScreenRect = rectToScreen(targetWindowRect, camera);
+
         for (const peer of peers) {
             if (peer.selectedNodeId) {
                 const peerBounds = nodeBounds.get(peer.selectedNodeId);
                 if (peerBounds) {
-                    drawRemoteSelectionBox(ctx, peerBounds.rect, camera, peer);
+                    drawRemoteSelectionBox(
+                        ctx,
+                        peerBounds.rect,
+                        camera,
+                        peer,
+                        windowScreenRect,
+                        windowDecorations,
+                        showRulers
+                    );
                 }
             }
         }
@@ -88,7 +148,15 @@ export const CanvasOverlay: FC<CanvasOverlayProps> = ({
         }
 
         if (currentSelectedRect) {
-            drawSelectionBox(ctx, currentSelectedRect, camera, selectedNodeId!);
+            drawSelectionBox(
+                ctx,
+                currentSelectedRect,
+                camera,
+                selectedNodeId!,
+                windowScreenRect,
+                windowDecorations,
+                showRulers
+            );
         }
 
         if (activeGuides.length > 0) {
@@ -121,6 +189,7 @@ export const CanvasOverlay: FC<CanvasOverlayProps> = ({
         nodeBounds,
         selectedNodeId,
         targetWindowRect,
+        windowDecorations,
         peers,
     ]);
 
@@ -243,7 +312,10 @@ function drawSelectionBox(
     ctx: CanvasRenderingContext2D,
     rect: Rect,
     camera: Camera,
-    nodeId: string
+    nodeId: string,
+    windowScreenRect: Rect,
+    hasDecorations: boolean,
+    hasRulers: boolean
 ): void {
     const screenRect = rectToScreen(rect, camera);
 
@@ -286,16 +358,24 @@ function drawSelectionBox(
     const textMetrics = ctx.measureText(badgeText);
     const badgeWidth = textMetrics.width + 12;
     const badgeHeight = 16;
-    const badgeX = screenRect.x;
-    const badgeY = Math.max(22, screenRect.y - badgeHeight - 4);
+    const badgePos = computeSelectionBadgePosition({
+        screenRect,
+        windowScreenRect,
+        nodeId,
+        rootId: "root",
+        zoom: camera.zoom,
+        hasDecorations,
+        hasRulers,
+        badgeHeight,
+    });
 
     ctx.fillStyle = "#2563eb";
     ctx.beginPath();
-    ctx.roundRect(badgeX, badgeY, badgeWidth, badgeHeight, 3);
+    ctx.roundRect(badgePos.x, badgePos.y, badgeWidth, badgeHeight, 3);
     ctx.fill();
 
     ctx.fillStyle = "#ffffff";
-    ctx.fillText(badgeText, badgeX + 6, badgeY + 11);
+    ctx.fillText(badgeText, badgePos.x + 6, badgePos.y + 11);
 
     ctx.restore();
 }
@@ -304,7 +384,10 @@ function drawRemoteSelectionBox(
     ctx: CanvasRenderingContext2D,
     rect: Rect,
     camera: Camera,
-    peer: PeerPresence
+    peer: PeerPresence,
+    windowScreenRect: Rect,
+    hasDecorations: boolean,
+    hasRulers: boolean
 ): void {
     const screenRect = rectToScreen(rect, camera);
 
@@ -324,8 +407,12 @@ function drawRemoteSelectionBox(
     const textMetrics = ctx.measureText(badgeText);
     const badgeWidth = textMetrics.width + 10;
     const badgeHeight = 15;
+    const minY = Math.max(
+        hasRulers ? RULER_THICKNESS + 4 : 4,
+        hasDecorations ? windowScreenRect.y + TITLE_BAR_HEIGHT * camera.zoom + 4 : windowScreenRect.y + 4
+    );
     const badgeX = screenRect.x + screenRect.width - badgeWidth;
-    const badgeY = Math.max(22, screenRect.y - badgeHeight - 3);
+    const badgeY = peer.selectedNodeId === "root" ? minY : Math.max(minY, screenRect.y - badgeHeight - 3);
 
     ctx.fillStyle = peer.userColor;
     ctx.beginPath();

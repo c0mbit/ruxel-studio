@@ -1,4 +1,4 @@
-import { FC, useState } from "react";
+import { FC, useEffect, useState } from "react";
 import { serializeRuxDocument, type TargetFramework } from "@ruxel/shared-types";
 import { useEditorStore } from "../state/editorStore";
 import { useExtensionIpc } from "../hooks/useExtensionIpc";
@@ -26,6 +26,32 @@ export const SharePreviewModal: FC = () => {
     );
     const [bundleOutputDir, setBundleOutputDir] = useState("wasm-bundle");
     const [copiedUrl, setCopiedUrl] = useState(false);
+    const [isExportingBundle, setIsExportingBundle] = useState(false);
+
+    useEffect(() => {
+        if (targetFramework === "egui" || targetFramework === "dioxus") {
+            setWasmTarget(targetFramework);
+        }
+    }, [targetFramework]);
+
+    useEffect(() => {
+        if (wasmBundleExportResult) {
+            setIsExportingBundle(false);
+        }
+    }, [wasmBundleExportResult]);
+
+    useEffect(() => {
+        if (!isSharePreviewOpen) {
+            return;
+        }
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === "Escape") {
+                setIsSharePreviewOpen(false);
+            }
+        };
+        window.addEventListener("keydown", onKeyDown);
+        return () => window.removeEventListener("keydown", onKeyDown);
+    }, [isSharePreviewOpen, setIsSharePreviewOpen]);
 
     if (!isSharePreviewOpen) {
         return null;
@@ -202,13 +228,14 @@ export const SharePreviewModal: FC = () => {
                             />
                             <button
                                 type="button"
-                                disabled={!document}
-                                onClick={() =>
-                                    sendExportWasmWebBundle(bundleOutputDir, wasmTarget)
-                                }
-                                className="h-7 px-3 rounded bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-200 text-[11px] font-medium"
+                                disabled={!document || isExportingBundle}
+                                onClick={() => {
+                                    setIsExportingBundle(true);
+                                    sendExportWasmWebBundle(bundleOutputDir, wasmTarget);
+                                }}
+                                className="h-7 px-3 rounded bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 border border-zinc-700 text-zinc-200 text-[11px] font-medium"
                             >
-                                Export Web Bundle
+                                {isExportingBundle ? "Exporting..." : "Export Web Bundle"}
                             </button>
                         </div>
 

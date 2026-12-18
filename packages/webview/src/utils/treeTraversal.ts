@@ -227,7 +227,7 @@ export function reorderChild(
     return root;
 }
 
-function cloneNodeWithNewIds(
+export function cloneNodeWithNewIds(
     node: WidgetNode,
     existingIds: Set<string>
 ): WidgetNode {
@@ -444,9 +444,12 @@ export function safeParseJson(text: string): {
     document: RuxDocument | null;
     error: string | null;
 } {
+    if (!text || text.trim().length === 0) {
+        return { document: null, error: null };
+    }
     try {
         const raw = JSON.parse(text);
-        if (!raw || typeof raw !== "object") {
+        if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
             return { document: null, error: "Document must be an object" };
         }
         return { document: normalizeRuxDocument(raw as Record<string, unknown>), error: null };

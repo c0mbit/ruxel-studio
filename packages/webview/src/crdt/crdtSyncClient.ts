@@ -28,7 +28,6 @@ export class CrdtSyncClient {
         this.bridge = bridge;
         this.ydoc = bridge.getYDoc();
         this.awareness = new awarenessProtocol.Awareness(this.ydoc);
-        // In Node.js environments (tests/CLI), unref the awareness check interval to prevent hanging event loops
         const checkInterval = (this.awareness as unknown as { _checkInterval?: { unref?: () => void } })._checkInterval;
         if (checkInterval && typeof checkInterval.unref === "function") {
             checkInterval.unref();
@@ -98,6 +97,9 @@ export class CrdtSyncClient {
             this.ws = ws;
 
             ws.onopen = () => {
+                if (this.ws !== ws) {
+                    return;
+                }
                 this.setStatus("connected");
                 const encoder = encoding.createEncoder();
                 encoding.writeVarUint(encoder, MESSAGE_SYNC);
@@ -114,15 +116,27 @@ export class CrdtSyncClient {
             };
 
             ws.onmessage = (event: MessageEvent) => {
+                if (this.ws !== ws) {
+                    return;
+                }
                 this.handleIncomingMessage(new Uint8Array(event.data));
             };
 
             ws.onerror = () => {
+                if (this.ws !== ws) {
+                    return;
+                }
                 this.setStatus("error");
             };
 
             ws.onclose = () => {
-                this.setStatus("disconnected");
+                if (this.ws !== ws) {
+                    return;
+                }
+                this.ws = null;
+                if (this.status !== "error") {
+                    this.setStatus("disconnected");
+                }
                 this.notifyPeersChanged();
             };
         } catch {
@@ -168,6 +182,15 @@ export class CrdtSyncClient {
         const current = this.awareness.getLocalState() as Record<string, unknown> | null;
         if (current) {
             this.awareness.setLocalStateField("selectedNodeId", selectedNodeId);
+            this.awareness.setLocalStateField("lastActive", Date.now());
+        }
+    }
+
+    public updateProfile(userName: string, userColor: string): void {
+        const current = this.awareness.getLocalState() as Record<string, unknown> | null;
+        if (current) {
+            this.awareness.setLocalStateField("userName", userName);
+            this.awareness.setLocalStateField("userColor", userColor);
             this.awareness.setLocalStateField("lastActive", Date.now());
         }
     }

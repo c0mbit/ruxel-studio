@@ -1,4 +1,4 @@
-import { FC } from "react";
+import { FC, useEffect } from "react";
 import { useCrdtStore } from "../state/crdtStore";
 
 const COLOR_SWATCHES = [
@@ -31,6 +31,19 @@ export const MultiplayerModal: FC = () => {
     const peers = useCrdtStore((state) => state.peers);
     const connect = useCrdtStore((state) => state.connect);
     const disconnect = useCrdtStore((state) => state.disconnect);
+
+    useEffect(() => {
+        if (!isMultiplayerModalOpen) {
+            return;
+        }
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key === "Escape") {
+                setIsMultiplayerModalOpen(false);
+            }
+        };
+        window.addEventListener("keydown", onKeyDown);
+        return () => window.removeEventListener("keydown", onKeyDown);
+    }, [isMultiplayerModalOpen, setIsMultiplayerModalOpen]);
 
     if (!isMultiplayerModalOpen) {
         return null;
@@ -133,7 +146,12 @@ export const MultiplayerModal: FC = () => {
                         </div>
                     </div>
 
-                    <div className="pt-2">
+                    <div className="pt-2 space-y-2">
+                        {connectionStatus === "error" && (
+                            <div className="p-2.5 rounded bg-rose-950/40 border border-rose-700/60 text-rose-200 text-[11px]">
+                                Failed to connect to collaboration server at <span className="font-mono">{serverUrl}</span>. Check that the server is reachable and retry.
+                            </div>
+                        )}
                         {connectionStatus === "connected" ? (
                             <button
                                 type="button"
@@ -142,16 +160,30 @@ export const MultiplayerModal: FC = () => {
                             >
                                 Disconnect from Room
                             </button>
+                        ) : connectionStatus === "connecting" ? (
+                            <div className="flex items-center gap-2">
+                                <button
+                                    type="button"
+                                    disabled
+                                    className="flex-1 h-9 rounded bg-blue-600 text-white font-medium opacity-60"
+                                >
+                                    Connecting...
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={disconnect}
+                                    className="px-3 h-9 rounded border border-zinc-700 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 font-medium transition-colors"
+                                >
+                                    Cancel
+                                </button>
+                            </div>
                         ) : (
                             <button
                                 type="button"
                                 onClick={() => connect()}
-                                disabled={connectionStatus === "connecting"}
-                                className="w-full h-9 rounded bg-blue-600 hover:bg-blue-500 text-white font-medium transition-colors disabled:opacity-50"
+                                className="w-full h-9 rounded bg-blue-600 hover:bg-blue-500 text-white font-medium transition-colors"
                             >
-                                {connectionStatus === "connecting"
-                                    ? "Connecting..."
-                                    : "Connect to Collaboration Room"}
+                                Connect to Collaboration Room
                             </button>
                         )}
                     </div>

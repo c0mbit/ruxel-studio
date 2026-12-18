@@ -13,81 +13,106 @@ export class RuxEditorProvider implements vscode.CustomTextEditorProvider {
     constructor(
         private readonly context: vscode.ExtensionContext,
         private readonly daemonClient: DaemonClient,
-        private readonly diagnosticCollection: vscode.DiagnosticCollection
+        private readonly diagnosticCollection: vscode.DiagnosticCollection,
+        private readonly outputChannel?: vscode.OutputChannel
     ) {}
+
+    private logIpc(message: string): void {
+        if (this.outputChannel) {
+            const timestamp = new Date().toISOString();
+            this.outputChannel.appendLine(`[${timestamp}] [ipc] ${message}`);
+        }
+    }
 
     public async resolveCustomTextEditor(
         document: vscode.TextDocument,
         webviewPanel: vscode.WebviewPanel,
         _token: vscode.CancellationToken
     ): Promise<void> {
-        const workspaceRoots = vscode.workspace.workspaceFolders
-            ? vscode.workspace.workspaceFolders.map((wf) => wf.uri)
-            : [];
-        const docDirUri = vscode.Uri.file(path.dirname(document.uri.fsPath));
+        try {
+            const workspaceRoots = vscode.workspace.workspaceFolders
+                ? vscode.workspace.workspaceFolders.map((wf) => wf.uri)
+                : [];
+            const docDirUri = vscode.Uri.file(path.dirname(document.uri.fsPath));
 
-        webviewPanel.webview.options = {
-            enableScripts: true,
-            localResourceRoots: [
-                this.context.extensionUri,
-                vscode.Uri.joinPath(this.context.extensionUri, "webview-dist"),
-                vscode.Uri.joinPath(this.context.extensionUri, "dist"),
-                vscode.Uri.joinPath(this.context.extensionUri, "dist", "webview"),
-                ...workspaceRoots,
-                docDirUri,
-            ],
-        };
+            webviewPanel.webview.options = {
+                enableScripts: true,
+                localResourceRoots: [
+                    this.context.extensionUri,
+                    vscode.Uri.joinPath(this.context.extensionUri, "webview-dist"),
+                    vscode.Uri.joinPath(this.context.extensionUri, "dist"),
+                    vscode.Uri.joinPath(this.context.extensionUri, "dist", "webview"),
+                    ...workspaceRoots,
+                    docDirUri,
+                ],
+            };
 
-        let previewPorts: number[] | undefined;
-        await this.waitForDaemonConnection(3000);
-        if (this.daemonClient.status === "connected") {
-            try {
-                const status = await this.daemonClient.getWasmPreviewStatus();
-                if (status && typeof status.port === "number" && status.port > 0) {
-                    previewPorts = [status.port];
+            let previewPorts: number[] | undefined;
+            void this.daemonClient.ensureStarted();
+            await this.waitForDaemonConnection(1500);
+            if (this.daemonClient.status === "connected") {
+                try {
+                    const status = await Promise.race([
+                        this.daemonClient.getWasmPreviewStatus(),
+                        new Promise<null>((resolve) => setTimeout(() => resolve(null), 500)),
+                    ]);
+                    if (status && typeof status.port === "number" && status.port > 0) {
+                        previewPorts = [status.port];
+                    }
+                } catch {
+                    previewPorts = undefined;
                 }
-            } catch {
-                previewPorts = undefined;
             }
+
+            const allowedPreviewPorts = new Set<number>(previewPorts ?? []);
+
+            const manager = new RuxDocumentManager(
+                document,
+                webviewPanel,
+                this.daemonClient,
+                this.diagnosticCollection,
+                {
+                    secrets: this.context.secrets,
+                    outputChannel: this.outputChannel,
+                    initialAllowedPreviewPorts: allowedPreviewPorts,
+                    refreshWebviewHtmlForPorts: (ports) => {
+                        webviewPanel.webview.html = this.getHtmlForWebview(
+                            webviewPanel.webview,
+                            ports
+                        );
+                    },
+                }
+            );
+
+            const documentKey = document.uri.toString();
+            this.tracker.register(documentKey, manager, webviewPanel.active);
+
+            const viewStateDisposable = webviewPanel.onDidChangeViewState((event) => {
+                this.tracker.setActiveState(manager, event.webviewPanel.active);
+            });
+
+            webviewPanel.onDidDispose(() => {
+                viewStateDisposable.dispose();
+                this.tracker.unregister(documentKey, manager);
+                manager.dispose();
+            });
+
+            webviewPanel.webview.html = this.getHtmlForWebview(webviewPanel.webview, previewPorts);
+            this.logIpc(
+                `Initialized custom editor for ${path.basename(document.uri.fsPath)} (daemonStatus=${this.daemonClient.status})`
+            );
+        } catch (error) {
+            const msg = error instanceof Error ? error.stack || error.message : String(error);
+            this.logIpc(`ERROR in resolveCustomTextEditor for ${path.basename(document.uri.fsPath)}: ${msg}`);
+            throw error;
         }
-
-        webviewPanel.webview.html = this.getHtmlForWebview(webviewPanel.webview, previewPorts);
-
-        const allowedPreviewPorts = new Set<number>(previewPorts ?? []);
-
-        const manager = new RuxDocumentManager(
-            document,
-            webviewPanel,
-            this.daemonClient,
-            this.diagnosticCollection,
-            {
-                secrets: this.context.secrets,
-                initialAllowedPreviewPorts: allowedPreviewPorts,
-                refreshWebviewHtmlForPorts: (ports) => {
-                    webviewPanel.webview.html = this.getHtmlForWebview(
-                        webviewPanel.webview,
-                        ports
-                    );
-                },
-            }
-        );
-
-        const documentKey = document.uri.toString();
-        this.tracker.register(documentKey, manager, webviewPanel.active);
-
-        const viewStateDisposable = webviewPanel.onDidChangeViewState((event) => {
-            this.tracker.setActiveState(manager, event.webviewPanel.active);
-        });
-
-        webviewPanel.onDidDispose(() => {
-            viewStateDisposable.dispose();
-            this.tracker.unregister(documentKey, manager);
-            manager.dispose();
-        });
     }
 
     private waitForDaemonConnection(timeoutMs: number): Promise<void> {
-        if (this.daemonClient.status === "connected") {
+        if (
+            this.daemonClient.status === "connected" ||
+            this.daemonClient.status === "error"
+        ) {
             return Promise.resolve();
         }
         return new Promise<void>((resolve) => {
@@ -96,7 +121,7 @@ export class RuxEditorProvider implements vscode.CustomTextEditorProvider {
                 resolve();
             }, timeoutMs);
             const subscription = this.daemonClient.onDidChangeStatus((status) => {
-                if (status === "connected") {
+                if (status === "connected" || status === "error") {
                     clearTimeout(timer);
                     subscription.dispose();
                     resolve();

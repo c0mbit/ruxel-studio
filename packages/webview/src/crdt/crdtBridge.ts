@@ -13,6 +13,7 @@ import {
     type AssetRegistry,
     type ThemeConfig,
     type RoomConnectionStatus,
+    type I18nConfig,
     createDefaultTheme,
 } from "@ruxel/shared-types";
 
@@ -414,7 +415,7 @@ export interface CrdtBridgeOptions {
 export class CrdtDocumentBridge {
     private readonly ydoc: Y.Doc;
     private readonly undoManager: Y.UndoManager;
-    private onRemoteUpdateCallback: ((doc: RuxDocument) => void) | null = null;
+    private onRemoteUpdateCallback: ((doc: RuxDocument, originType?: "undo" | "remote") => void) | null = null;
     private isApplyingLocal = false;
     private readonly localDeltaListeners = new Set<(delta: Uint8Array, stateVector: Uint8Array) => void>();
 
@@ -455,7 +456,8 @@ export class CrdtDocumentBridge {
             ) {
                 const updatedDoc = this.toRuxDocument();
                 if (updatedDoc && this.onRemoteUpdateCallback) {
-                    this.onRemoteUpdateCallback(updatedDoc);
+                    const originType = transaction.origin === this.undoManager ? "undo" : "remote";
+                    this.onRemoteUpdateCallback(updatedDoc, originType);
                 }
             }
         });
@@ -485,7 +487,7 @@ export class CrdtDocumentBridge {
         };
     }
 
-    public setOnRemoteUpdate(callback: (doc: RuxDocument) => void): void {
+    public setOnRemoteUpdate(callback: (doc: RuxDocument, originType?: "undo" | "remote") => void): void {
         this.onRemoteUpdateCallback = callback;
     }
 
@@ -497,6 +499,12 @@ export class CrdtDocumentBridge {
                 if (document.$schema && metaMap.get("$schema") !== document.$schema) {
                     metaMap.set("$schema", document.$schema);
                 }
+                if (document.schema_version && metaMap.get("schema_version") !== document.schema_version) {
+                    metaMap.set("schema_version", document.schema_version);
+                }
+                if (document.version && metaMap.get("version") !== document.version) {
+                    metaMap.set("version", document.version);
+                }
                 if (JSON.stringify(metaMap.get("metadata")) !== JSON.stringify(document.metadata)) {
                     metaMap.set("metadata", document.metadata);
                 }
@@ -505,6 +513,13 @@ export class CrdtDocumentBridge {
                 }
                 if (JSON.stringify(metaMap.get("assets")) !== JSON.stringify(document.assets)) {
                     metaMap.set("assets", document.assets);
+                }
+                if (document.i18n !== undefined) {
+                    if (JSON.stringify(metaMap.get("i18n")) !== JSON.stringify(document.i18n)) {
+                        metaMap.set("i18n", document.i18n);
+                    }
+                } else if (metaMap.has("i18n")) {
+                    metaMap.delete("i18n");
                 }
 
                 const themeMap = this.ydoc.getMap<unknown>("theme");
@@ -549,6 +564,9 @@ export class CrdtDocumentBridge {
         const root = yMapToWidgetNode(rootMap);
         const metaMap = this.ydoc.getMap<unknown>("meta");
         const $schema = metaMap.get("$schema") as string | undefined;
+        const schemaVersion = metaMap.get("schema_version") as string | undefined;
+        const docVersion = metaMap.get("version") as string | undefined;
+        const i18n = metaMap.get("i18n") as I18nConfig | undefined;
         const metadata = (metaMap.get("metadata") as ProjectMetadata) ?? {
             name: "RuxelProject",
             version: "0.1.0",
@@ -584,9 +602,12 @@ export class CrdtDocumentBridge {
 
         return {
             ...($schema ? { $schema } : {}),
+            ...(schemaVersion ? { schema_version: schemaVersion } : {}),
+            ...(docVersion ? { version: docVersion } : {}),
             metadata,
             window: windowProps,
             assets,
+            ...(i18n ? { i18n } : {}),
             theme,
             ...(components ? { components } : {}),
             root,

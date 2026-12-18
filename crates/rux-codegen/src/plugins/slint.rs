@@ -46,6 +46,41 @@ fn get_height(node: &WidgetNode) -> Option<f64> {
     None
 }
 
+fn resolve_slint_color(raw: &str, palette: &rux_ast::theme::ColorPalette) -> String {
+    let trimmed = raw.trim();
+    if let Some(token) = trimmed.strip_prefix("theme:") {
+        let key = token.trim();
+        let hex = match key {
+            "primary" => &palette.primary,
+            "on_primary" => &palette.on_primary,
+            "secondary" => &palette.secondary,
+            "on_secondary" => &palette.on_secondary,
+            "tertiary" => &palette.tertiary,
+            "on_tertiary" => &palette.on_tertiary,
+            "background" => &palette.background,
+            "on_background" | "text" => &palette.on_background,
+            "surface" => &palette.surface,
+            "on_surface" => &palette.on_surface,
+            "surface_variant" => &palette.surface_variant,
+            "on_surface_variant" | "text_muted" | "muted" => &palette.on_surface_variant,
+            "outline" | "border" => &palette.outline,
+            "error" => &palette.error,
+            "on_error" => &palette.on_error,
+            _ => &palette.on_background,
+        };
+        return hex.clone();
+    }
+    trimmed.to_string()
+}
+
+fn active_palette(doc: &RuxDocument) -> &rux_ast::theme::ColorPalette {
+    if matches!(doc.theme.active_scheme, rux_ast::theme::ColorScheme::Light) {
+        &doc.theme.color_palettes.light
+    } else {
+        &doc.theme.color_palettes.dark
+    }
+}
+
 pub struct SlintPlugin;
 
 impl SlintPlugin {
@@ -123,15 +158,11 @@ impl SlintPlugin {
         }
         out.push('\n');
 
-        self.generate_slint_node(&mut out, &doc.root, events, 1);
+        let palette = active_palette(doc);
+        self.generate_slint_node(&mut out, &doc.root, events, palette, 1);
 
         out.push_str("}\n\n");
 
-        let palette = if matches!(doc.theme.active_scheme, rux_ast::theme::ColorScheme::Light) {
-            &doc.theme.color_palettes.light
-        } else {
-            &doc.theme.color_palettes.dark
-        };
         out.push_str("export global ThemeTokens {\n");
         out.push_str(&format!("    out property <color> primary: {};\n", palette.primary));
         out.push_str(&format!("    out property <color> secondary: {};\n", palette.secondary));
@@ -151,6 +182,7 @@ impl SlintPlugin {
         out: &mut String,
         node: &WidgetNode,
         events: &[BoundEvent],
+        palette: &rux_ast::theme::ColorPalette,
         indent_level: usize,
     ) {
         let indent = "    ".repeat(indent_level);
@@ -161,7 +193,7 @@ impl SlintPlugin {
                 let gap = get_gap(node);
                 out.push_str(&format!("{}    spacing: {}px;\n", indent, gap));
                 for child in &node.children {
-                    self.generate_slint_node(out, child, events, indent_level + 1);
+                    self.generate_slint_node(out, child, events, palette, indent_level + 1);
                 }
                 out.push_str(&format!("{}}}\n", indent));
             }
@@ -170,7 +202,7 @@ impl SlintPlugin {
                 let gap = get_gap(node);
                 out.push_str(&format!("{}    spacing: {}px;\n", indent, gap));
                 for child in &node.children {
-                    self.generate_slint_node(out, child, events, indent_level + 1);
+                    self.generate_slint_node(out, child, events, palette, indent_level + 1);
                 }
                 out.push_str(&format!("{}}}\n", indent));
             }
@@ -178,7 +210,7 @@ impl SlintPlugin {
                 out.push_str(&format!("{}ScrollView {{\n", indent));
                 out.push_str(&format!("{}    VerticalBox {{\n", indent));
                 for child in &node.children {
-                    self.generate_slint_node(out, child, events, indent_level + 2);
+                    self.generate_slint_node(out, child, events, palette, indent_level + 2);
                 }
                 out.push_str(&format!("{}    }}\n", indent));
                 out.push_str(&format!("{}}}\n", indent));
@@ -219,6 +251,10 @@ impl SlintPlugin {
                         .as_deref()
                         .unwrap_or(node.id.as_str());
                     out.push_str(&format!("{}    text: \"{}\";\n", indent, txt));
+                }
+                if let Some(ref tc) = node.properties.text_color {
+                    let resolved = resolve_slint_color(tc, palette);
+                    out.push_str(&format!("{}    color: {};\n", indent, resolved));
                 }
                 for anim_block in crate::animations::generate_slint_animate_blocks(node) {
                     out.push_str(&format!("{}    {}\n", indent, anim_block));
@@ -332,10 +368,12 @@ impl SlintPlugin {
             WidgetType::Rectangle => {
                 out.push_str(&format!("{}Rectangle {{\n", indent));
                 if let Some(ref bg) = node.properties.background_color {
-                    out.push_str(&format!("{}    background: {};\n", indent, bg));
+                    let resolved = resolve_slint_color(bg, palette);
+                    out.push_str(&format!("{}    background: {};\n", indent, resolved));
                 }
                 if let Some(ref bc) = node.properties.border_color {
-                    out.push_str(&format!("{}    border-color: {};\n", indent, bc));
+                    let resolved = resolve_slint_color(bc, palette);
+                    out.push_str(&format!("{}    border-color: {};\n", indent, resolved));
                 }
                 if let Some(bw) = node.properties.border_width {
                     out.push_str(&format!("{}    border-width: {}px;\n", indent, bw));
@@ -353,7 +391,7 @@ impl SlintPlugin {
                     out.push_str(&format!("{}    {}\n", indent, anim_block));
                 }
                 for child in &node.children {
-                    self.generate_slint_node(out, child, events, indent_level + 1);
+                    self.generate_slint_node(out, child, events, palette, indent_level + 1);
                 }
                 out.push_str(&format!("{}}}\n", indent));
             }
@@ -361,7 +399,7 @@ impl SlintPlugin {
                 let comp_name = node.properties.custom_type.as_deref().unwrap_or("CustomComponent");
                 out.push_str(&format!("{}{} {{\n", indent, comp_name));
                 for child in &node.children {
-                    self.generate_slint_node(out, child, events, indent_level + 1);
+                    self.generate_slint_node(out, child, events, palette, indent_level + 1);
                 }
                 out.push_str(&format!("{}}}\n", indent));
             }
@@ -1172,5 +1210,64 @@ pub fn slint_element_to_widget_node(elem: &SlintElement, counter: &mut usize) ->
         bindings,
         animations: Vec::new(),
         children,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rux_ast::theme::ColorScheme;
+
+    #[test]
+    fn test_slint_resolves_theme_tokens_for_light_and_dark_schemes() {
+        let mut doc = RuxDocument::default();
+        doc.theme.active_scheme = ColorScheme::Dark;
+        let dark_bg = doc.theme.color_palettes.dark.background.clone();
+        let dark_text = doc.theme.color_palettes.dark.on_background.clone();
+        let light_bg = doc.theme.color_palettes.light.background.clone();
+        let light_text = doc.theme.color_palettes.light.on_background.clone();
+
+        doc.root = WidgetNode {
+            id: "root".to_string(),
+            widget_type: WidgetType::VBox,
+            slot: None,
+            properties: WidgetProperties {
+                background_color: Some("theme:background".to_string()),
+                ..WidgetProperties::default()
+            },
+            layout: None,
+            events: WidgetEvents::default(),
+            bindings: WidgetBindings::default(),
+            animations: Vec::new(),
+            children: vec![WidgetNode {
+                id: "welcome_title".to_string(),
+                widget_type: WidgetType::Label,
+                slot: None,
+                properties: WidgetProperties {
+                    text: Some(PropertyValue::Static("Hello Slint".to_string())),
+                    text_color: Some("theme:text".to_string()),
+                    ..WidgetProperties::default()
+                },
+                layout: None,
+                events: WidgetEvents::default(),
+                bindings: WidgetBindings::default(),
+                animations: Vec::new(),
+                children: Vec::new(),
+            }],
+        };
+
+        let plugin = SlintPlugin::new();
+        let dark_out = plugin.generate(&doc, &[], &[], None, &CodegenOptions::default()).unwrap();
+        let dark_slint = &dark_out.auxiliary_files[0].content;
+        assert!(dark_slint.contains(&dark_bg));
+        assert!(dark_slint.contains(&dark_text));
+        assert!(!dark_slint.contains("theme:background"));
+
+        doc.theme.active_scheme = ColorScheme::Light;
+        let light_out = plugin.generate(&doc, &[], &[], None, &CodegenOptions::default()).unwrap();
+        let light_slint = &light_out.auxiliary_files[0].content;
+        assert!(light_slint.contains(&light_bg));
+        assert!(light_slint.contains(&light_text));
+        assert!(!light_slint.contains("theme:text"));
     }
 }

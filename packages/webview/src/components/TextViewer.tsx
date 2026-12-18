@@ -1,5 +1,5 @@
 import { ChangeEvent, FC, UIEvent, useEffect, useMemo, useRef, useState } from "react";
-import type { TargetFramework } from "@ruxel/shared-types";
+import { type TargetFramework, parseRuxDocumentWithError } from "@ruxel/shared-types";
 import { formatJson } from "../utils/treeTraversal";
 import { useEditorStore } from "../state/editorStore";
 import { useExtensionIpc } from "../hooks/useExtensionIpc";
@@ -58,6 +58,7 @@ export const TextViewer: FC<TextViewerProps> = ({
 
     const textareaRef = useRef<HTMLTextAreaElement>(null);
     const lineNumbersRef = useRef<HTMLDivElement>(null);
+    const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     const currentFramework = useMemo(
         () => FRAMEWORKS.find((f) => f.id === targetFramework) ?? FRAMEWORKS[0],
@@ -65,8 +66,30 @@ export const TextViewer: FC<TextViewerProps> = ({
     );
 
     useEffect(() => {
-        setLocalText(rawText);
+        setActiveFileTab("ui_generated");
+    }, [targetFramework]);
+
+    useEffect(() => {
+        if (textareaRef.current !== document.activeElement) {
+            setLocalText(rawText);
+        }
     }, [rawText]);
+
+    useEffect(() => {
+        return () => {
+            if (debounceTimerRef.current) {
+                clearTimeout(debounceTimerRef.current);
+            }
+        };
+    }, []);
+
+    useEffect(() => {
+        if (validationResult.errors.length > 0) {
+            setShowErrorsDrawer(true);
+        }
+    }, [validationResult.errors]);
+
+    const localParse = useMemo(() => parseRuxDocumentWithError(localText), [localText]);
 
     useEffect(() => {
         if (!feedbackMessage) {
@@ -81,11 +104,26 @@ export const TextViewer: FC<TextViewerProps> = ({
     const lines = useMemo(() => localText.split(/\r?\n/), [localText]);
     const lineCount = Math.max(1, lines.length);
 
+    const flushPendingChange = (text: string, summary: string) => {
+        if (debounceTimerRef.current) {
+            clearTimeout(debounceTimerRef.current);
+            debounceTimerRef.current = null;
+        }
+        setRawText(text);
+        onDocumentChange(text, summary);
+    };
+
     const handleTextChange = (e: ChangeEvent<HTMLTextAreaElement>) => {
         const nextText = e.target.value;
         setLocalText(nextText);
-        setRawText(nextText);
-        onDocumentChange(nextText, "Edit Raw JSON");
+        if (debounceTimerRef.current) {
+            clearTimeout(debounceTimerRef.current);
+        }
+        debounceTimerRef.current = setTimeout(() => {
+            debounceTimerRef.current = null;
+            setRawText(nextText);
+            onDocumentChange(nextText, "Edit Raw JSON");
+        }, 250);
     };
 
     const handleScroll = (e: UIEvent<HTMLTextAreaElement>) => {
@@ -95,38 +133,48 @@ export const TextViewer: FC<TextViewerProps> = ({
     };
 
     const handleFormat = () => {
+        if (localParse.status === "syntax_error") {
+            setShowErrorsDrawer(true);
+            setFeedbackMessage("Fix JSON syntax errors before formatting");
+            return;
+        }
         const formatted = formatJson(localText);
         setLocalText(formatted);
-        setRawText(formatted);
-        onDocumentChange(formatted, "Format Document");
+        flushPendingChange(formatted, "Format Document");
         onValidateRequest(formatted);
         setFeedbackMessage("Formatted .rux JSON");
     };
 
     const handleValidate = () => {
+        flushPendingChange(localText, "Edit Raw JSON");
+        setShowErrorsDrawer(true);
         onValidateRequest(localText);
-        setFeedbackMessage("Validated .rux document");
+        setFeedbackMessage(
+            localParse.status === "syntax_error"
+                ? "Syntax error detected"
+                : "Validation requested"
+        );
     };
 
     const handleGenerate = () => {
         setShowCodeDrawer(true);
         sendGenerateCode(localText, undefined, currentFramework.language, targetFramework);
-        setFeedbackMessage(`Generated ${currentFramework.label} code`);
     };
 
     const handleExport = () => {
+        flushPendingChange(localText, "Export Code");
         sendExportCode(localText, undefined, currentFramework.language, targetFramework);
         setFeedbackMessage(`Exporting ${targetFramework} code to workspace`);
     };
 
     const handleSave = () => {
-        setRawText(localText);
-        onDocumentChange(localText, "Save Document");
+        flushPendingChange(localText, "Save Document");
         onRequestSave();
-        setFeedbackMessage("Saved document to disk");
+        setFeedbackMessage("Saved document");
     };
 
-    const errorCount = validationResult.errors.length;
+    const errorCount =
+        validationResult.errors.length + (localParse.status === "syntax_error" ? 1 : 0);
 
     const displayedCode = useMemo(() => {
         if (activeFileTab === "ui_generated") {
@@ -411,6 +459,11 @@ export const TextViewer: FC<TextViewerProps> = ({
                         </button>
                     </div>
                     <div className="flex-1 overflow-y-auto px-3 py-1 font-mono text-xs text-rose-300">
+                        {localParse.status === "syntax_error" && localParse.parseError && (
+                            <div className="leading-5 text-rose-200">
+                                • JSON Syntax Error: {localParse.parseError}
+                            </div>
+                        )}
                         {validationResult.errors.map((err, idx) => (
                             <div key={idx} className="leading-5">
                                 • {err.message}

@@ -61,10 +61,11 @@ export const InteractionNodeEditor: FC<InteractionNodeEditorProps> = ({
     const selectedNodeId = useEditorStore((state) => state.selectedNodeId);
     const setSelectedNodeId = useEditorStore((state) => state.setSelectedNodeId);
     const bindingCompletions = useEditorStore((state) => state.bindingCompletions);
+    const customHandlers = useEditorStore((state) => state.customHandlers);
+    const addCustomHandler = useEditorStore((state) => state.addCustomHandler);
     const { executeNodeMutation } = useDocumentMutation(onDocumentChange);
     const { requestBindingCompletions } = useExtensionIpc();
 
-    const [customHandlers, setCustomHandlers] = useState<string[]>([]);
     const [newHandlerInput, setNewHandlerInput] = useState("");
     const [searchQuery, setSearchQuery] = useState("");
     const [selectedEdgeId, setSelectedEdgeId] = useState<string | null>(null);
@@ -116,8 +117,8 @@ export const InteractionNodeEditor: FC<InteractionNodeEditorProps> = ({
         sourcePortRefs.current.forEach((el, key) => {
             const r = el.getBoundingClientRect();
             nextSource[key] = {
-                x: r.left - containerRect.left + r.width / 2,
-                y: r.top - containerRect.top + r.height / 2,
+                x: r.left - containerRect.left + container.scrollLeft + r.width / 2,
+                y: r.top - containerRect.top + container.scrollTop + r.height / 2,
             };
         });
 
@@ -125,8 +126,8 @@ export const InteractionNodeEditor: FC<InteractionNodeEditorProps> = ({
         handlerPortRefs.current.forEach((el, key) => {
             const r = el.getBoundingClientRect();
             nextHandler[key] = {
-                x: r.left - containerRect.left + r.width / 2,
-                y: r.top - containerRect.top + r.height / 2,
+                x: r.left - containerRect.left + container.scrollLeft + r.width / 2,
+                y: r.top - containerRect.top + container.scrollTop + r.height / 2,
             };
         });
 
@@ -197,16 +198,16 @@ export const InteractionNodeEditor: FC<InteractionNodeEditorProps> = ({
             const rect = container.getBoundingClientRect();
             const portKey = `${sourceNodeId}::${eventKey}`;
             const start = portCenters[portKey] ?? {
-                x: e.clientX - rect.left,
-                y: e.clientY - rect.top,
+                x: e.clientX - rect.left + container.scrollLeft,
+                y: e.clientY - rect.top + container.scrollTop,
             };
             setDragWire({
                 sourceNodeId,
                 eventKey,
                 start,
                 current: {
-                    x: e.clientX - rect.left,
-                    y: e.clientY - rect.top,
+                    x: e.clientX - rect.left + container.scrollLeft,
+                    y: e.clientY - rect.top + container.scrollTop,
                 },
             });
             setPendingPort({ nodeId: sourceNodeId, eventKey });
@@ -217,14 +218,15 @@ export const InteractionNodeEditor: FC<InteractionNodeEditorProps> = ({
     const handleCanvasPointerMove = useCallback(
         (e: React.PointerEvent) => {
             if (!dragWire || !canvasRef.current) return;
-            const rect = canvasRef.current.getBoundingClientRect();
+            const container = canvasRef.current;
+            const rect = container.getBoundingClientRect();
             setDragWire((prev) =>
                 prev
                     ? {
                           ...prev,
                           current: {
-                              x: e.clientX - rect.left,
-                              y: e.clientY - rect.top,
+                              x: e.clientX - rect.left + container.scrollLeft,
+                              y: e.clientY - rect.top + container.scrollTop,
                           },
                       }
                     : null
@@ -244,17 +246,28 @@ export const InteractionNodeEditor: FC<InteractionNodeEditorProps> = ({
         setDragWire(null);
     }, [dragWire, hoveredHandlerName, connectPortToHandler]);
 
+    useEffect(() => {
+        if (!dragWire) {
+            return;
+        }
+        const onWindowPointerUp = () => {
+            handleCanvasPointerUp();
+        };
+        window.addEventListener("pointerup", onWindowPointerUp);
+        return () => {
+            window.removeEventListener("pointerup", onWindowPointerUp);
+        };
+    }, [dragWire, handleCanvasPointerUp]);
+
     const handleAddCustomHandler = useCallback(() => {
         const sanitized = sanitizeRustHandlerName(newHandlerInput);
         if (!sanitized) return;
-        setCustomHandlers((prev) =>
-            prev.includes(sanitized) ? prev : [...prev, sanitized]
-        );
+        addCustomHandler(sanitized);
         if (pendingPort) {
             connectPortToHandler(pendingPort.nodeId, pendingPort.eventKey, sanitized);
         }
         setNewHandlerInput("");
-    }, [newHandlerInput, pendingPort, connectPortToHandler]);
+    }, [newHandlerInput, addCustomHandler, pendingPort, connectPortToHandler]);
 
     const selectedEdge = graph.edges.find((e) => e.id === selectedEdgeId) ?? null;
 

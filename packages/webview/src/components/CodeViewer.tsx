@@ -272,9 +272,16 @@ export const CodeViewer: FC<CodeViewerProps> = ({
     }, [code, language]);
 
     const handleCopy = () => {
-        void navigator.clipboard.writeText(code);
-        setCopied(true);
-        setTimeout(() => setCopied(false), 2000);
+        if (!navigator.clipboard) {
+            return;
+        }
+        navigator.clipboard
+            .writeText(code)
+            .then(() => {
+                setCopied(true);
+                setTimeout(() => setCopied(false), 2000);
+            })
+            .catch(() => {});
     };
 
     return (

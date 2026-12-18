@@ -143,42 +143,61 @@ impl WasmCompiler {
         let lib_rs = Self::generate_wasm_lib_rs(doc, fw);
         let _ = fs::write(src_dir.join("lib.rs"), lib_rs);
 
-        let cargo_status = Command::new("cargo")
-            .arg("build")
-            .arg("--target")
-            .arg("wasm32-unknown-unknown")
-            .arg("--release")
-            .current_dir(&project_dir)
-            .output();
+        let has_wasm_target = match Command::new("rustup")
+            .arg("target")
+            .arg("list")
+            .arg("--installed")
+            .output()
+        {
+            Ok(out) if out.status.success() => String::from_utf8_lossy(&out.stdout)
+                .lines()
+                .any(|line| line.trim() == "wasm32-unknown-unknown"),
+            _ => false,
+        };
 
         let mut output_log = String::new();
         let mut wasm_binary = Vec::new();
 
-        let success = match cargo_status {
-            Ok(output) => {
-                output_log.push_str(&String::from_utf8_lossy(&output.stdout));
-                output_log.push_str(&String::from_utf8_lossy(&output.stderr));
+        let success = if !has_wasm_target {
+            output_log.push_str(
+                "Missing Rust target wasm32-unknown-unknown (install with: rustup target add wasm32-unknown-unknown). ",
+            );
+            false
+        } else {
+            let cargo_status = Command::new("cargo")
+                .arg("build")
+                .arg("--target")
+                .arg("wasm32-unknown-unknown")
+                .arg("--release")
+                .current_dir(&project_dir)
+                .output();
 
-                let compiled_path = project_dir
-                    .join("target")
-                    .join("wasm32-unknown-unknown")
-                    .join("release")
-                    .join("rux_wasm_app.wasm");
+            match cargo_status {
+                Ok(output) => {
+                    output_log.push_str(&String::from_utf8_lossy(&output.stdout));
+                    output_log.push_str(&String::from_utf8_lossy(&output.stderr));
 
-                if compiled_path.exists() {
-                    if let Ok(bytes) = fs::read(&compiled_path) {
-                        wasm_binary = bytes;
-                        true
+                    let compiled_path = project_dir
+                        .join("target")
+                        .join("wasm32-unknown-unknown")
+                        .join("release")
+                        .join("rux_wasm_app.wasm");
+
+                    if compiled_path.exists() {
+                        if let Ok(bytes) = fs::read(&compiled_path) {
+                            wasm_binary = bytes;
+                            true
+                        } else {
+                            false
+                        }
                     } else {
                         false
                     }
-                } else {
+                }
+                Err(e) => {
+                    output_log.push_str(&format!("Cargo execution failed: {}", e));
                     false
                 }
-            }
-            Err(e) => {
-                output_log.push_str(&format!("Cargo execution failed: {}", e));
-                false
             }
         };
 
@@ -535,7 +554,7 @@ impl RuxWasmApp {{
     try {{
         const response = await fetch("/preview/app.wasm");
         const bytes = await response.arrayBuffer();
-        const wasmModule = await WebAssembly.instantiate(bytes, {{
+        await WebAssembly.instantiate(bytes, {{
             env: {{
                 memory: new WebAssembly.Memory({{ initial: 256, maximum: 512 }}),
                 abort: () => console.error("Wasm abort called")
@@ -545,11 +564,65 @@ impl RuxWasmApp {{
         console.info("Direct wasm initialization bypassed, using native canvas pipeline:", err);
     }}
 
+    const activeScheme = docData.theme?.active_scheme === "light" ? "light" : "dark";
+    const activePalette = docData.theme?.color_palettes?.[activeScheme] || (activeScheme === "light"
+        ? {{
+            primary: "#2563EB",
+            on_primary: "#FFFFFF",
+            secondary: "#475569",
+            on_secondary: "#FFFFFF",
+            tertiary: "#7C3AED",
+            on_tertiary: "#FFFFFF",
+            background: "#FDFCFF",
+            on_background: "#1A1C1E",
+            surface: "#F8FAFC",
+            on_surface: "#1A1C1E",
+            surface_variant: "#E2E8F0",
+            on_surface_variant: "#475569",
+            outline: "#CBD5E1",
+            error: "#DC2626",
+            on_error: "#FFFFFF"
+        }}
+        : {{
+            primary: "#60A5FA",
+            on_primary: "#0B1120",
+            secondary: "#94A3B8",
+            on_secondary: "#0F172A",
+            tertiary: "#C084FC",
+            on_tertiary: "#1E1033",
+            background: "#09090B",
+            on_background: "#F4F4F5",
+            surface: "#18181B",
+            on_surface: "#F4F4F5",
+            surface_variant: "#27272A",
+            on_surface_variant: "#A1A1AA",
+            outline: "#3F3F46",
+            error: "#F87171",
+            on_error: "#450A0A"
+        }});
+
+    function resolveThemeColor(raw) {{
+        if (!raw || typeof raw !== "string") return raw;
+        if (!raw.startsWith("theme:")) return raw;
+        const key = raw.slice(6).trim();
+        const aliasMap = {{
+            text: "on_background",
+            text_muted: "on_surface_variant",
+            muted: "on_surface_variant",
+            border: "outline",
+            surface: "surface",
+            background: "background"
+        }};
+        const resolvedKey = aliasMap[key] || key;
+        return activePalette[resolvedKey] || activePalette.on_background;
+    }}
+
     function renderNode(node, x, y, w, h) {{
         if (!node) return;
         const props = node.properties || {{}};
-        const bg = props.background_color || (node.widget_type === "button" ? "#2563eb" : "transparent");
-        
+        const rawBg = resolveThemeColor(props.background_color);
+        const bg = rawBg || (node.widget_type === "button" ? activePalette.primary : "transparent");
+
         if (bg !== "transparent") {{
             ctx.fillStyle = bg;
             const radius = props.corner_radius || (node.widget_type === "button" ? 6 : 0);
@@ -562,15 +635,17 @@ impl RuxWasmApp {{
             }}
         }}
 
-        if (props.border_color && props.border_width) {{
-            ctx.strokeStyle = props.border_color;
+        const rawBorder = resolveThemeColor(props.border_color);
+        if (rawBorder && props.border_width) {{
+            ctx.strokeStyle = rawBorder;
             ctx.lineWidth = props.border_width;
             ctx.strokeRect(x, y, w, h);
         }}
 
         const textVal = props.text || (node.widget_type === "button" ? node.id : "");
         if (textVal) {{
-            ctx.fillStyle = props.text_color || (node.widget_type === "button" ? "#ffffff" : "#f4f4f5");
+            const rawText = resolveThemeColor(props.text_color);
+            ctx.fillStyle = rawText || (node.widget_type === "button" ? activePalette.on_primary : activePalette.on_background);
             const fontSize = props.font_size || (node.widget_type === "button" ? 14 : 15);
             ctx.font = `${{fontSize}}px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif`;
             ctx.textBaseline = "middle";
@@ -599,7 +674,7 @@ impl RuxWasmApp {{
     }}
 
     function draw() {{
-        ctx.fillStyle = docData.theme?.color_palettes?.dark?.background || "#18181b";
+        ctx.fillStyle = activePalette.background || "#18181b";
         ctx.fillRect(0, 0, canvas.width, canvas.height);
 
         if (docData.root) {{
@@ -662,5 +737,21 @@ mod tests {
         assert!(bundle.js.contains("UpdatedPortApp"));
         let decoded = BASE64_STANDARD.decode(&bundle.wasm_base64).expect("Valid base64 wasm");
         assert!(decoded.starts_with(&[0x00, 0x61, 0x73, 0x6d]));
+    }
+
+    #[test]
+    fn test_enhanced_js_resolves_light_and_dark_theme_tokens() {
+        let mut doc = RuxDocument::default();
+        doc.theme.active_scheme = rux_ast::theme::ColorScheme::Light;
+        doc.root.properties.background_color = Some("theme:background".to_string());
+
+        let light_js = WasmCompiler::generate_enhanced_js(&doc);
+        assert!(light_js.contains(&doc.theme.color_palettes.light.background));
+        assert!(light_js.contains("resolveThemeColor"));
+
+        doc.theme.active_scheme = rux_ast::theme::ColorScheme::Dark;
+        let dark_js = WasmCompiler::generate_enhanced_js(&doc);
+        assert!(dark_js.contains(&doc.theme.color_palettes.dark.background));
+        assert_ne!(light_js, dark_js);
     }
 }

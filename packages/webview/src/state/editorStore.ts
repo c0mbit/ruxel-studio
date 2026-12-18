@@ -8,6 +8,7 @@ import {
     type DaemonFrameworkSyncStatusResult,
     type DaemonStatus,
     type DaemonValidationResult,
+    type DocumentLoadStatus,
     type GeneratedFile,
     type HotReloadStatePayload,
     type RuxDocument,
@@ -15,7 +16,6 @@ import {
     type TargetLanguage,
     type ViewMode,
     type WidgetNode,
-    createDefaultStarterDocument,
     serializeRuxDocument,
 } from "@ruxel/shared-types";
 import { findNodePath, safeParseJson } from "../utils/treeTraversal.ts";
@@ -34,6 +34,16 @@ function extractNodeText(node: { id: string; properties?: { text?: unknown } }):
 export interface EditorState {
     readonly document: RuxDocument | null;
     readonly rawText: string;
+    readonly documentStatus: DocumentLoadStatus;
+    readonly parseError: string | null;
+    readonly ipcConnectionTimedOut: boolean;
+    readonly collaborationEnabled: boolean;
+    readonly defaultFramework: TargetFramework;
+    readonly figmaImportError: string | null;
+    readonly assetImportError: string | null;
+    readonly customHandlers: readonly string[];
+    readonly uiNotice: { readonly type: "info" | "success" | "error"; readonly message: string } | null;
+    readonly clipboardNode: WidgetNode | null;
     readonly viewMode: ViewMode;
     readonly selectedNodeId: string | null;
     readonly breadcrumbs: readonly BreadcrumbItem[];
@@ -111,12 +121,34 @@ export interface EditorState {
         rawText: string,
         document: RuxDocument | null,
         isDirty: boolean,
-        isReadOnly: boolean
+        isReadOnly: boolean,
+        options?: {
+            readonly documentStatus?: DocumentLoadStatus;
+            readonly parseError?: string;
+            readonly collaborationEnabled?: boolean;
+            readonly defaultFramework?: TargetFramework;
+        }
     ) => void;
     readonly updateDocumentFromExternal: (
         rawText: string,
-        document: RuxDocument | null
+        document: RuxDocument | null,
+        options?: {
+            readonly documentStatus?: DocumentLoadStatus;
+            readonly parseError?: string;
+        }
     ) => void;
+    readonly initializeNewDocument: (doc: RuxDocument) => string;
+    readonly setConfigFlags: (config: {
+        readonly collaborationEnabled: boolean;
+        readonly defaultFramework?: TargetFramework;
+    }) => void;
+    readonly setFigmaImportError: (error: string | null) => void;
+    readonly setAssetImportError: (error: string | null) => void;
+    readonly addCustomHandler: (name: string) => void;
+    readonly setUiNotice: (
+        notice: { readonly type: "info" | "success" | "error"; readonly message: string } | null
+    ) => void;
+    readonly setClipboardNode: (node: WidgetNode | null) => void;
     readonly reconcileAstFromCode: (
         document: RuxDocument,
         rawText: string
@@ -180,6 +212,7 @@ export interface EditorState {
     readonly setIsValidationDrawerOpen: (isOpen: boolean) => void;
     readonly setBindingCompletions: (items: readonly BindingCompletionItem[]) => void;
     readonly setHotReloadState: (state: HotReloadStatePayload) => void;
+    readonly setIpcConnectionTimedOut: (timedOut: boolean) => void;
     readonly markClean: () => void;
 }
 
@@ -191,6 +224,16 @@ const initialValidationResult: DaemonValidationResult = {
 export const useEditorStore = create<EditorState>((set, get) => ({
     document: null,
     rawText: "",
+    documentStatus: "loading",
+    parseError: null,
+    ipcConnectionTimedOut: false,
+    collaborationEnabled: false,
+    defaultFramework: "iced",
+    figmaImportError: null,
+    assetImportError: null,
+    customHandlers: [],
+    uiNotice: null,
+    clipboardNode: null,
     viewMode: "scene_builder",
     selectedNodeId: null,
     breadcrumbs: [],
@@ -245,56 +288,34 @@ export const useEditorStore = create<EditorState>((set, get) => ({
         timestamp: 0,
     },
 
-    setInitialDocument: (rawText, doc, isDirty, isReadOnly) => {
-        let parsed = doc ?? safeParseJson(rawText).document;
-        let textToUse = rawText;
-        if (!parsed && rawText.trim().length === 0) {
-            parsed = createDefaultStarterDocument();
-            textToUse = serializeRuxDocument(parsed);
-        }
-        const selectedId = get().selectedNodeId;
-        const breadcrumbs =
-            parsed && selectedId
-                ? findNodePath(parsed.root, selectedId) ?? []
-                : parsed
-                ? [
-                      {
-                          id: parsed.root.id,
-                          widgetType: parsed.root.widget_type,
-                          name: extractNodeText(parsed.root),
-                      },
-                  ]
-                : [];
-
-        if (parsed) {
-            sharedCrdtBridge.syncFromLocalDocument(parsed, CRDT_ORIGIN_INIT);
-            useHistoryStore.getState().clear();
-        }
-
-        set({
-            document: parsed,
-            rawText: textToUse,
-            isDirty,
-            isReadOnly,
-            selectedNodeId: selectedId ?? (parsed ? parsed.root.id : null),
-            breadcrumbs,
-        });
-    },
-
-    updateDocumentFromExternal: (rawText, doc) => {
+    setInitialDocument: (rawText, doc, isDirty, isReadOnly, options) => {
         const parsed = doc ?? safeParseJson(rawText).document;
-        const selectedId = get().selectedNodeId;
-        const breadcrumbs =
-            parsed && selectedId
-                ? findNodePath(parsed.root, selectedId) ?? []
+        const inferredStatus: DocumentLoadStatus =
+            options?.documentStatus ??
+            (parsed
+                ? "loaded"
+                : rawText.trim().length === 0
+                ? "empty"
+                : "syntax_error");
+        const docFramework = parsed?.metadata?.target_frameworks?.[0];
+        const nextFramework = docFramework ?? options?.defaultFramework ?? get().targetFramework;
+        const nextLang: TargetLanguage =
+            nextFramework === "fyne"
+                ? "go"
+                : nextFramework === "flet"
+                ? "python"
+                : "rust";
+
+        const currentSelected = get().selectedNodeId;
+        const nextSelected =
+            parsed && currentSelected && findNodePath(parsed.root, currentSelected)
+                ? currentSelected
                 : parsed
-                ? [
-                      {
-                          id: parsed.root.id,
-                          widgetType: parsed.root.widget_type,
-                          name: extractNodeText(parsed.root),
-                      },
-                  ]
+                ? parsed.root.id
+                : null;
+        const breadcrumbs =
+            parsed && nextSelected
+                ? findNodePath(parsed.root, nextSelected) ?? []
                 : [];
 
         if (parsed) {
@@ -305,10 +326,109 @@ export const useEditorStore = create<EditorState>((set, get) => ({
         set({
             document: parsed,
             rawText,
-            isDirty: false,
+            documentStatus: inferredStatus,
+            parseError: options?.parseError ?? null,
+            ipcConnectionTimedOut: false,
+            collaborationEnabled: options?.collaborationEnabled ?? get().collaborationEnabled,
+            defaultFramework: options?.defaultFramework ?? get().defaultFramework,
+            targetFramework: nextFramework,
+            targetLanguage: nextLang,
+            isDirty,
+            isReadOnly,
+            selectedNodeId: nextSelected,
             breadcrumbs,
         });
     },
+
+    updateDocumentFromExternal: (rawText, doc, options) => {
+        const parsed = doc ?? safeParseJson(rawText).document;
+        const inferredStatus: DocumentLoadStatus =
+            options?.documentStatus ??
+            (parsed
+                ? "loaded"
+                : rawText.trim().length === 0
+                ? "empty"
+                : "syntax_error");
+        const currentSelected = get().selectedNodeId;
+        const nextSelected =
+            parsed && currentSelected && findNodePath(parsed.root, currentSelected)
+                ? currentSelected
+                : parsed
+                ? parsed.root.id
+                : null;
+        const breadcrumbs =
+            parsed && nextSelected
+                ? findNodePath(parsed.root, nextSelected) ?? []
+                : [];
+
+        if (parsed) {
+            sharedCrdtBridge.syncFromLocalDocument(parsed, CRDT_ORIGIN_INIT);
+            useHistoryStore.getState().clear();
+        }
+
+        set({
+            document: parsed,
+            rawText,
+            documentStatus: inferredStatus,
+            parseError: options?.parseError ?? null,
+            ipcConnectionTimedOut: false,
+            isDirty: false,
+            selectedNodeId: nextSelected,
+            breadcrumbs,
+        });
+    },
+
+    initializeNewDocument: (doc) => {
+        const serialized = serializeRuxDocument(doc);
+        const primaryFramework = doc.metadata?.target_frameworks?.[0] ?? get().targetFramework;
+        const nextLang: TargetLanguage =
+            primaryFramework === "fyne"
+                ? "go"
+                : primaryFramework === "flet"
+                ? "python"
+                : "rust";
+
+        sharedCrdtBridge.syncFromLocalDocument(doc, CRDT_ORIGIN_INIT);
+        useHistoryStore.getState().clear();
+
+        set({
+            document: doc,
+            rawText: serialized,
+            documentStatus: "loaded",
+            parseError: null,
+            ipcConnectionTimedOut: false,
+            targetFramework: primaryFramework,
+            targetLanguage: nextLang,
+            selectedNodeId: doc.root.id,
+            breadcrumbs: [
+                {
+                    id: doc.root.id,
+                    widgetType: doc.root.widget_type,
+                    name: extractNodeText(doc.root),
+                },
+            ],
+            isDirty: true,
+        });
+        return serialized;
+    },
+
+    setConfigFlags: (config) => {
+        set({
+            collaborationEnabled: config.collaborationEnabled,
+            ...(config.defaultFramework ? { defaultFramework: config.defaultFramework } : {}),
+        });
+    },
+
+    setFigmaImportError: (figmaImportError) => set({ figmaImportError }),
+    setAssetImportError: (assetImportError) => set({ assetImportError }),
+    addCustomHandler: (name) =>
+        set((state) => ({
+            customHandlers: state.customHandlers.includes(name)
+                ? state.customHandlers
+                : [...state.customHandlers, name],
+        })),
+    setUiNotice: (uiNotice) => set({ uiNotice }),
+    setClipboardNode: (clipboardNode) => set({ clipboardNode }),
 
     reconcileAstFromCode: (doc, rawText) => {
         const currentSelectedId = get().selectedNodeId;
@@ -340,20 +460,30 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     },
 
     setRawText: (rawText) => {
-        const { document } = safeParseJson(rawText);
+        const parsedResult = safeParseJson(rawText);
+        const parsedDoc = parsedResult.document;
         const selectedId = get().selectedNodeId;
         const breadcrumbs =
-            document && selectedId
-                ? findNodePath(document.root, selectedId) ?? get().breadcrumbs
+            parsedDoc && selectedId
+                ? findNodePath(parsedDoc.root, selectedId) ?? get().breadcrumbs
                 : get().breadcrumbs;
 
-        if (document) {
-            sharedCrdtBridge.syncFromLocalDocument(document);
+        if (parsedDoc) {
+            sharedCrdtBridge.syncFromLocalDocument(parsedDoc);
         }
+
+        const nextStatus: DocumentLoadStatus =
+            parsedDoc
+                ? "loaded"
+                : rawText.trim().length === 0
+                ? "empty"
+                : "syntax_error";
 
         set({
             rawText,
-            document: document ?? get().document,
+            document: parsedDoc ?? (nextStatus === "empty" ? null : get().document),
+            documentStatus: parsedDoc ? "loaded" : nextStatus,
+            parseError: parsedResult.error ?? null,
             isDirty: true,
             breadcrumbs,
         });
@@ -459,16 +589,6 @@ export const useEditorStore = create<EditorState>((set, get) => ({
         set({
             animationIsPlaying: false,
             animationCurrentTimeMs: 0,
-    isAiPromptOpen: false,
-    aiGenerationState: {
-        isLoading: false,
-        requestId: null,
-        error: null,
-        lastResult: null,
-    },
-    isSharePreviewOpen: false,
-    wasmBuildMeta: null,
-    wasmBundleExportResult: null,
             animationPreviewActive: false,
         });
     },
@@ -560,6 +680,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     setIsValidationDrawerOpen: (isOpen) => set({ isValidationDrawerOpen: isOpen }),
     setBindingCompletions: (bindingCompletions) => set({ bindingCompletions }),
     setHotReloadState: (hotReloadState) => set({ hotReloadState }),
+    setIpcConnectionTimedOut: (ipcConnectionTimedOut) => set({ ipcConnectionTimedOut }),
     setResolvedAssets: (assets) =>
         set((state) => ({
             resolvedAssets: {
@@ -581,31 +702,39 @@ export function setRemoteDocumentSyncHandler(
     remoteDocumentSyncHandler = handler;
 }
 
-sharedCrdtBridge.setOnRemoteUpdate((remoteDoc) => {
+sharedCrdtBridge.setOnRemoteUpdate((remoteDoc, originType = "remote") => {
     const rawText = serializeRuxDocument(remoteDoc);
-    const selectedId = useEditorStore.getState().selectedNodeId;
+    const currentState = useEditorStore.getState();
+    const selectedId = currentState.selectedNodeId;
+    const validSelectedId =
+        selectedId && findNodePath(remoteDoc.root, selectedId)
+            ? selectedId
+            : remoteDoc.root.id;
     const breadcrumbs =
-        selectedId
-            ? findNodePath(remoteDoc.root, selectedId) ?? []
-            : [
-                  {
-                      id: remoteDoc.root.id,
-                      widgetType: remoteDoc.root.widget_type,
-                      name: extractNodeText(remoteDoc.root),
-                  },
-              ];
+        findNodePath(remoteDoc.root, validSelectedId) ?? [
+            {
+                id: remoteDoc.root.id,
+                widgetType: remoteDoc.root.widget_type,
+                name: extractNodeText(remoteDoc.root),
+            },
+        ];
     useEditorStore.setState({
         document: remoteDoc,
         rawText,
+        documentStatus: "loaded",
+        parseError: null,
+        selectedNodeId: validSelectedId,
         breadcrumbs,
+        isDirty: originType === "undo" ? true : currentState.isDirty,
     });
+    const summary = originType === "undo" ? "History Rollback" : "Remote CRDT Update";
     if (remoteDocumentSyncHandler) {
-        remoteDocumentSyncHandler(rawText, "Remote CRDT Update");
+        remoteDocumentSyncHandler(rawText, summary);
     } else if (typeof window !== "undefined") {
         vscodeApi.postMessage({
             type: "DOCUMENT_CHANGE",
             rawText,
-            summary: "Remote CRDT Update",
+            summary,
         });
     }
 });

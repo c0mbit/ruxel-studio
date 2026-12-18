@@ -1,12 +1,13 @@
 import React, { FC, useState, useRef, useCallback } from "react";
 import type { WidgetNode } from "@ruxel/shared-types";
+import { updateNodeProperty } from "../utils/treeTraversal";
 
 export interface WidgetLayoutHandlesProps {
     readonly node: WidgetNode;
     readonly cameraZoom: number;
     readonly onLayoutChange: (
         description: string,
-        updater: (node: WidgetNode) => WidgetNode
+        updater: (root: WidgetNode) => WidgetNode
     ) => void;
 }
 
@@ -59,6 +60,12 @@ export const WidgetLayoutHandles: FC<WidgetLayoutHandlesProps> = ({
     const currentSpacing: number =
         node.layout?.container?.type === "flex" && typeof node.layout.container.gap === "number"
             ? node.layout.container.gap
+            : node.layout?.container?.type === "grid"
+            ? (typeof node.layout.container.row_gap === "number"
+                  ? node.layout.container.row_gap
+                  : typeof node.layout.container.column_gap === "number"
+                  ? node.layout.container.column_gap
+                  : 8)
             : 8;
 
     const handlePointerDown = useCallback(
@@ -128,9 +135,7 @@ export const WidgetLayoutHandles: FC<WidgetLayoutHandlesProps> = ({
 
             try {
                 (e.target as HTMLElement).releasePointerCapture(e.pointerId);
-            } catch {
-                // Ignore if pointer capture release throws
-            }
+            } catch {}
 
             const deltaScreenX = e.clientX - startPosRef.current.x;
             const deltaScreenY = e.clientY - startPosRef.current.y;
@@ -140,78 +145,90 @@ export const WidgetLayoutHandles: FC<WidgetLayoutHandlesProps> = ({
             switch (dragMode) {
                 case "width": {
                     const newW = Math.max(10, Math.round(initialDimsRef.current.width + deltaWorldX));
-                    onLayoutChange(`Resize width to ${newW}px on ${node.id}`, (n) => ({
-                        ...n,
-                        layout: {
-                            ...n.layout,
-                            dimensions: {
-                                ...n.layout?.dimensions,
-                                width: { type: "fixed", value: newW },
+                    onLayoutChange(`Resize width to ${newW}px on ${node.id}`, (root) =>
+                        updateNodeProperty(root, node.id, (n) => ({
+                            ...n,
+                            layout: {
+                                ...n.layout,
+                                dimensions: {
+                                    ...n.layout?.dimensions,
+                                    width: { type: "fixed", value: newW },
+                                },
                             },
-                        },
-                    }));
+                        }))
+                    );
                     break;
                 }
                 case "height": {
                     const newH = Math.max(10, Math.round(initialDimsRef.current.height + deltaWorldY));
-                    onLayoutChange(`Resize height to ${newH}px on ${node.id}`, (n) => ({
-                        ...n,
-                        layout: {
-                            ...n.layout,
-                            dimensions: {
-                                ...n.layout?.dimensions,
-                                height: { type: "fixed", value: newH },
+                    onLayoutChange(`Resize height to ${newH}px on ${node.id}`, (root) =>
+                        updateNodeProperty(root, node.id, (n) => ({
+                            ...n,
+                            layout: {
+                                ...n.layout,
+                                dimensions: {
+                                    ...n.layout?.dimensions,
+                                    height: { type: "fixed", value: newH },
+                                },
                             },
-                        },
-                    }));
+                        }))
+                    );
                     break;
                 }
                 case "corner": {
                     const newW = Math.max(10, Math.round(initialDimsRef.current.width + deltaWorldX));
                     const newH = Math.max(10, Math.round(initialDimsRef.current.height + deltaWorldY));
-                    onLayoutChange(`Resize dimensions to ${newW}x${newH} on ${node.id}`, (n) => ({
-                        ...n,
-                        layout: {
-                            ...n.layout,
-                            dimensions: {
-                                ...n.layout?.dimensions,
-                                width: { type: "fixed", value: newW },
-                                height: { type: "fixed", value: newH },
+                    onLayoutChange(`Resize dimensions to ${newW}x${newH} on ${node.id}`, (root) =>
+                        updateNodeProperty(root, node.id, (n) => ({
+                            ...n,
+                            layout: {
+                                ...n.layout,
+                                dimensions: {
+                                    ...n.layout?.dimensions,
+                                    width: { type: "fixed", value: newW },
+                                    height: { type: "fixed", value: newH },
+                                },
                             },
-                        },
-                    }));
+                        }))
+                    );
                     break;
                 }
                 case "padding": {
                     const newP = Math.max(0, Math.round(initialDimsRef.current.padding + deltaWorldX));
-                    onLayoutChange(`Set padding ${newP}px on ${node.id}`, (n) => ({
-                        ...n,
-                        layout: {
-                            ...n.layout,
-                            spacing: {
-                                ...n.layout?.spacing,
-                                padding: { top: newP, right: newP, bottom: newP, left: newP },
+                    onLayoutChange(`Set padding ${newP}px on ${node.id}`, (root) =>
+                        updateNodeProperty(root, node.id, (n) => ({
+                            ...n,
+                            layout: {
+                                ...n.layout,
+                                spacing: {
+                                    ...n.layout?.spacing,
+                                    padding: { top: newP, right: newP, bottom: newP, left: newP },
+                                },
                             },
-                        },
-                    }));
+                        }))
+                    );
                     break;
                 }
                 case "spacing": {
                     const newS = Math.max(0, Math.round(initialDimsRef.current.spacing + deltaWorldY));
-                    onLayoutChange(`Set spacing ${newS}px on ${node.id}`, (n) => ({
-                        ...n,
-                        layout: {
-                            ...n.layout,
-                            container:
-                                n.layout?.container?.type === "flex"
-                                    ? { ...n.layout.container, gap: newS }
-                                    : {
-                                          type: "flex",
-                                          direction: n.widget_type === "h_box" ? "row" : "column",
-                                          gap: newS,
-                                      },
-                        },
-                    }));
+                    onLayoutChange(`Set spacing ${newS}px on ${node.id}`, (root) =>
+                        updateNodeProperty(root, node.id, (n) => ({
+                            ...n,
+                            layout: {
+                                ...n.layout,
+                                container:
+                                    n.layout?.container?.type === "grid"
+                                        ? { ...n.layout.container, row_gap: newS, column_gap: newS }
+                                        : n.layout?.container?.type === "flex"
+                                        ? { ...n.layout.container, gap: newS }
+                                        : {
+                                              type: "flex",
+                                              direction: n.widget_type === "h_box" ? "row" : "column",
+                                              gap: newS,
+                                          },
+                            },
+                        }))
+                    );
                     break;
                 }
             }
@@ -224,14 +241,12 @@ export const WidgetLayoutHandles: FC<WidgetLayoutHandlesProps> = ({
 
     return (
         <div className="absolute inset-0 pointer-events-none z-30 select-none">
-            {/* Live Size/Padding Tooltip Pill */}
             {liveValue && (
                 <div className="absolute -top-7 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded bg-blue-600 text-white font-mono text-[10px] font-semibold shadow-lg whitespace-nowrap z-50 pointer-events-none animate-pulse">
                     {liveValue}
                 </div>
             )}
 
-            {/* East / Right Edge Handle (Width) */}
             <div
                 title="Drag to resize Width"
                 onPointerDown={(e) => handlePointerDown("width", e)}
@@ -240,7 +255,6 @@ export const WidgetLayoutHandles: FC<WidgetLayoutHandlesProps> = ({
                 className="absolute top-1/2 -right-1.5 -translate-y-1/2 w-3 h-8 bg-blue-500/90 hover:bg-blue-400 border border-white/80 rounded-full cursor-ew-resize pointer-events-auto shadow-md transition-transform hover:scale-125 z-40"
             />
 
-            {/* South / Bottom Edge Handle (Height) */}
             <div
                 title="Drag to resize Height"
                 onPointerDown={(e) => handlePointerDown("height", e)}
@@ -249,7 +263,6 @@ export const WidgetLayoutHandles: FC<WidgetLayoutHandlesProps> = ({
                 className="absolute -bottom-1.5 left-1/2 -translate-x-1/2 h-3 w-8 bg-blue-500/90 hover:bg-blue-400 border border-white/80 rounded-full cursor-ns-resize pointer-events-auto shadow-md transition-transform hover:scale-125 z-40"
             />
 
-            {/* Corner Handle (Width & Height) */}
             <div
                 title="Drag to resize Width & Height"
                 onPointerDown={(e) => handlePointerDown("corner", e)}
@@ -258,7 +271,6 @@ export const WidgetLayoutHandles: FC<WidgetLayoutHandlesProps> = ({
                 className="absolute -bottom-1.5 -right-1.5 w-3.5 h-3.5 bg-white border-2 border-blue-600 rounded cursor-nwse-resize pointer-events-auto shadow-md transition-transform hover:scale-125 z-40"
             />
 
-            {/* Padding Handle (Top-Right Badge Grip) */}
             <div
                 title="Drag horizontally to adjust Padding"
                 onPointerDown={(e) => handlePointerDown("padding", e)}
@@ -270,7 +282,6 @@ export const WidgetLayoutHandles: FC<WidgetLayoutHandlesProps> = ({
                 <span>Pad</span>
             </div>
 
-            {/* Spacing / Gap Handle (for Container widgets) */}
             {isContainer && (
                 <div
                     title="Drag vertically to adjust Container Spacing/Gap"

@@ -13,8 +13,8 @@ import {
     type TargetLanguage,
     type TeamPreset,
     type WebviewToExtensionMessage,
-    createDefaultStarterDocument,
     parseRuxDocument,
+    parseRuxDocumentWithError,
     serializeRuxDocument,
 } from "@ruxel/shared-types";
 import type { DaemonClient } from "../daemon/DaemonClient";
@@ -46,6 +46,7 @@ import {
 
 export interface RuxDocumentManagerOptions {
     readonly secrets?: vscode.SecretStorage;
+    readonly outputChannel?: vscode.OutputChannel;
     readonly initialAllowedPreviewPorts?: ReadonlySet<number>;
     readonly refreshWebviewHtmlForPorts?: (ports: readonly number[]) => void;
 }
@@ -53,6 +54,7 @@ export interface RuxDocumentManagerOptions {
 export class RuxDocumentManager implements vscode.Disposable {
     private isDisposed: boolean = false;
     private lastSentText: string = "";
+    private readonly recentWriteHashes = new Set<string>();
     private revision: number = 0;
     private validationDebounceTimer: NodeJS.Timeout | null = null;
     private readonly documentDebouncer = new SmartDebounceController<string>(300);
@@ -60,6 +62,7 @@ export class RuxDocumentManager implements vscode.Disposable {
     private readonly hotReloadService: HotReloadService;
     private readonly aiGeneratorService: AiUiGeneratorService;
     private readonly allowedPreviewPorts: Set<number>;
+    private readonly outputChannel?: vscode.OutputChannel;
     private readonly refreshWebviewHtmlForPorts?: (ports: readonly number[]) => void;
     private pendingWasmPreviewResult: Extract<
         ExtensionToWebviewMessage,
@@ -75,6 +78,7 @@ export class RuxDocumentManager implements vscode.Disposable {
         options?: RuxDocumentManagerOptions
     ) {
         this.allowedPreviewPorts = new Set(options?.initialAllowedPreviewPorts ?? []);
+        this.outputChannel = options?.outputChannel;
         this.refreshWebviewHtmlForPorts = options?.refreshWebviewHtmlForPorts;
         this.hotReloadService = new HotReloadService((payload) => {
             this.postMessage({
@@ -113,11 +117,23 @@ export class RuxDocumentManager implements vscode.Disposable {
         return this.editQueue.enqueue(task);
     }
 
+    private logIpc(message: string): void {
+        if (this.outputChannel) {
+            const timestamp = new Date().toISOString();
+            this.outputChannel.appendLine(`[${timestamp}] [ipc] ${message}`);
+        }
+    }
+
     private setupListeners(): void {
         this.disposables.push(
             this.webviewPanel.webview.onDidReceiveMessage(
                 (message: WebviewToExtensionMessage) => {
-                    this.handleWebviewMessage(message);
+                    try {
+                        this.handleWebviewMessage(message);
+                    } catch (error) {
+                        const msg = error instanceof Error ? error.stack || error.message : String(error);
+                        this.logIpc(`ERROR handling message ${String((message as { type?: unknown })?.type)}: ${msg}`);
+                    }
                 }
             )
         );
@@ -156,11 +172,53 @@ export class RuxDocumentManager implements vscode.Disposable {
                 void vscode.window.showErrorMessage("Ruxel Studio: Syntax error detected. Visual sync paused until fixed.");
             })
         );
+
+        this.disposables.push(
+            vscode.workspace.onDidChangeConfiguration((event) => {
+                if (this.isDisposed) {
+                    return;
+                }
+                if (
+                    event.affectsConfiguration("ruxel.collaboration.enabled") ||
+                    event.affectsConfiguration("ruxel.defaultFramework")
+                ) {
+                    const cfg = this.getEditorConfig();
+                    this.postMessage({
+                        type: "CONFIG_UPDATE",
+                        collaborationEnabled: cfg.collaborationEnabled,
+                        defaultFramework: cfg.defaultFramework,
+                    });
+                }
+            })
+        );
+    }
+
+    private getEditorConfig(): {
+        collaborationEnabled: boolean;
+        defaultFramework: TargetFramework;
+    } {
+        const cfg = vscode.workspace.getConfiguration("ruxel");
+        const collaborationEnabled = cfg.get<boolean>("collaboration.enabled", false);
+        const defaultFramework = cfg.get<TargetFramework>("defaultFramework", "iced");
+        return {
+            collaborationEnabled,
+            defaultFramework,
+        };
+    }
+
+    private recordWrittenText(text: string): void {
+        const normalized = text.replace(/\r\n/g, "\n");
+        this.lastSentText = text;
+        this.recentWriteHashes.add(normalized);
+        setTimeout(() => {
+            this.recentWriteHashes.delete(normalized);
+        }, 1000);
     }
 
     private handleWebviewMessage(message: WebviewToExtensionMessage): void {
         switch (message.type) {
             case "READY":
+                this.logIpc(`READY received for ${path.basename(this.document.uri.fsPath)}`);
                 this.sendInitialState();
                 break;
             case "DOCUMENT_CHANGE":
@@ -277,6 +335,15 @@ export class RuxDocumentManager implements vscode.Disposable {
             case "OPEN_AI_KEY_SETTINGS":
                 void vscode.commands.executeCommand("ruxel.setAiApiKey");
                 break;
+            case "OPEN_AI_EXTENSION_SETTINGS":
+                void vscode.commands.executeCommand("workbench.action.openSettings", "ruxel.ai");
+                break;
+            case "RESTART_DAEMON":
+                void this.handleRestartDaemon();
+                break;
+            case "SHOW_DAEMON_LOGS":
+                this.daemonClient.showLogs();
+                break;
             case "OPEN_WASM_PREVIEW_EXTERNAL":
                 void this.openWasmPreviewExternal(message.previewUrl, message.mode);
                 break;
@@ -286,6 +353,19 @@ export class RuxDocumentManager implements vscode.Disposable {
                     message.targetFramework
                 );
                 break;
+        }
+    }
+
+    private async handleRestartDaemon(): Promise<void> {
+        if (this.isDisposed) {
+            return;
+        }
+        await this.daemonClient.restart();
+        if (!this.isDisposed) {
+            this.postMessage({
+                type: "DAEMON_STATUS",
+                status: this.daemonClient.status,
+            });
         }
     }
 
@@ -637,7 +717,7 @@ export class RuxDocumentManager implements vscode.Disposable {
     }
 
     private async handleRequestSave(rawText?: string): Promise<void> {
-        if (rawText) {
+        if (typeof rawText === "string" && rawText.trim().length > 0) {
             let textToSave = rawText;
             try {
                 const parsed = JSON.parse(rawText);
@@ -655,70 +735,82 @@ export class RuxDocumentManager implements vscode.Disposable {
     }
 
     private sendInitialState(): void {
-        let rawText = this.document.getText();
-        let parsedDoc: RuxDocument | null = null;
-
-        if (rawText.trim().length === 0) {
-            parsedDoc = createDefaultStarterDocument(this.document.fileName);
-            rawText = serializeRuxDocument(parsedDoc);
+        try {
+            const rawText = this.document.getText();
             this.lastSentText = rawText;
+            const parsed = parseRuxDocumentWithError(rawText);
+            const { collaborationEnabled, defaultFramework } = this.getEditorConfig();
 
-            const starterText = rawText;
-            void this.enqueueDocumentEdit(async () => {
+            this.postMessage({
+                type: "DOCUMENT_INIT",
+                uri: this.document.uri.toString(),
+                document: parsed.document,
+                rawText,
+                isDirty: this.document.isDirty,
+                isReadOnly: false,
+                documentStatus: parsed.status,
+                parseError: parsed.parseError,
+                collaborationEnabled,
+                defaultFramework,
+            });
+
+            this.postMessage({
+                type: "DAEMON_STATUS",
+                status: this.daemonClient.status,
+            });
+
+            this.postMessage({
+                type: "CONFIG_UPDATE",
+                collaborationEnabled,
+                defaultFramework,
+            });
+
+            this.logIpc(
+                `Sent DOCUMENT_INIT (status=${parsed.status}) & DAEMON_STATUS (status=${this.daemonClient.status}) for ${path.basename(this.document.uri.fsPath)}`
+            );
+
+            const docDir = path.dirname(this.document.uri.fsPath);
+            void this.daemonClient.ensureStarted().then(() => {
                 if (this.isDisposed) {
                     return;
                 }
-                const currentText = this.document.getText();
-                if (currentText.trim().length > 0) {
-                    return;
-                }
-                const entireRange = new vscode.Range(
-                    this.document.positionAt(0),
-                    this.document.positionAt(currentText.length)
-                );
-                const edit = new vscode.WorkspaceEdit();
-                edit.replace(this.document.uri, entireRange, starterText);
-                const applied = await vscode.workspace.applyEdit(edit);
-                if (applied) {
-                    await this.document.save();
+                this.postMessage({
+                    type: "DAEMON_STATUS",
+                    status: this.daemonClient.status,
+                });
+                if (this.daemonClient.status === "connected") {
+                    void this.daemonClient.watchTarget({
+                        watch_dir: docDir,
+                        rux_path: this.document.uri.fsPath,
+                    });
+                    if (parsed.status === "loaded") {
+                        void this.daemonClient.crdtSync({
+                            rux_path: this.document.uri.fsPath,
+                        });
+                        void this.runValidation(rawText);
+                    }
                 }
             });
-        } else {
-            this.lastSentText = rawText;
-            parsedDoc = parseRuxDocument(rawText);
-        }
 
-        this.postMessage({
-            type: "DOCUMENT_INIT",
-            uri: this.document.uri.toString(),
-            document: parsedDoc,
-            rawText,
-            isDirty: this.document.isDirty,
-            isReadOnly: false,
-        });
+            if (parsed.status === "empty") {
+                this.diagnosticCollection.delete(this.document.uri);
+                this.postMessage({
+                    type: "VALIDATION_RESULT",
+                    result: { valid: true, errors: [] },
+                });
+            } else if (parsed.status === "loaded") {
+                void this.runValidation(rawText);
+                void this.resolveAndSendAssets(parsed.document);
+            }
 
-        this.postMessage({
-            type: "DAEMON_STATUS",
-            status: this.daemonClient.status,
-        });
-
-        const docDir = path.dirname(this.document.uri.fsPath);
-        void this.daemonClient.watchTarget({
-            watch_dir: docDir,
-            rux_path: this.document.uri.fsPath,
-        });
-
-        void this.daemonClient.crdtSync({
-            rux_path: this.document.uri.fsPath,
-        });
-
-        void this.runValidation(rawText);
-        void this.resolveAndSendAssets(parsedDoc);
-
-        if (this.pendingWasmPreviewResult) {
-            const pending = this.pendingWasmPreviewResult;
-            this.pendingWasmPreviewResult = null;
-            this.postMessage(pending);
+            if (this.pendingWasmPreviewResult) {
+                const pending = this.pendingWasmPreviewResult;
+                this.pendingWasmPreviewResult = null;
+                this.postMessage(pending);
+            }
+        } catch (error) {
+            const msg = error instanceof Error ? error.stack || error.message : String(error);
+            this.logIpc(`ERROR in sendInitialState for ${path.basename(this.document.uri.fsPath)}: ${msg}`);
         }
     }
 
@@ -726,7 +818,7 @@ export class RuxDocumentManager implements vscode.Disposable {
         const currentText = this.document.getText();
         const normalizedCurrent = currentText.replace(/\r\n/g, "\n");
         const normalizedLast = this.lastSentText.replace(/\r\n/g, "\n");
-        if (normalizedCurrent === normalizedLast) {
+        if (normalizedCurrent === normalizedLast || this.recentWriteHashes.has(normalizedCurrent)) {
             return;
         }
 
@@ -746,29 +838,37 @@ export class RuxDocumentManager implements vscode.Disposable {
                 if (normalizedFresh !== normalizedDebounced) {
                     return;
                 }
-                if (normalizedFresh === this.lastSentText.replace(/\r\n/g, "\n")) {
+                if (
+                    normalizedFresh === this.lastSentText.replace(/\r\n/g, "\n") ||
+                    this.recentWriteHashes.has(normalizedFresh)
+                ) {
                     return;
                 }
 
                 this.lastSentText = freshText;
                 this.revision++;
 
-                let parsedDoc: RuxDocument | null = null;
-                try {
-                    parsedDoc = JSON.parse(freshText) as RuxDocument;
-                } catch {
-                    parsedDoc = null;
-                }
+                const parsed = parseRuxDocumentWithError(freshText);
 
                 this.postMessage({
                     type: "DOCUMENT_UPDATE",
                     rawText: freshText,
-                    document: parsedDoc,
+                    document: parsed.document,
                     revision: this.revision,
+                    documentStatus: parsed.status,
+                    parseError: parsed.parseError,
                 });
 
-                this.scheduleValidation(freshText);
-                void this.resolveAndSendAssets(parsedDoc);
+                if (parsed.status === "empty") {
+                    this.diagnosticCollection.delete(this.document.uri);
+                    this.postMessage({
+                        type: "VALIDATION_RESULT",
+                        result: { valid: true, errors: [] },
+                    });
+                } else {
+                    this.scheduleValidation(freshText);
+                    void this.resolveAndSendAssets(parsed.document);
+                }
             },
             300
         );
@@ -801,7 +901,7 @@ export class RuxDocumentManager implements vscode.Disposable {
             if (newRawText === currentText) {
                 return false;
             }
-            this.lastSentText = newRawText;
+            this.recordWrittenText(newRawText);
             const entireRange = new vscode.Range(
                 this.document.positionAt(0),
                 this.document.positionAt(currentText.length)
@@ -843,7 +943,7 @@ export class RuxDocumentManager implements vscode.Disposable {
                 return;
             }
 
-            this.lastSentText = newText;
+            this.recordWrittenText(newText);
             const entireRange = new vscode.Range(
                 this.document.positionAt(0),
                 this.document.positionAt(currentText.length)
@@ -892,7 +992,7 @@ export class RuxDocumentManager implements vscode.Disposable {
                     ) {
                         return;
                     }
-                    this.lastSentText = serialized;
+                    this.recordWrittenText(serialized);
                     const entireRange = new vscode.Range(
                         this.document.positionAt(0),
                         this.document.positionAt(currentText.length)
@@ -1259,6 +1359,9 @@ export class RuxDocumentManager implements vscode.Disposable {
                 this.allowedPreviewPorts
             );
             if (cspCheck.needsRefresh && cspCheck.port !== null && this.refreshWebviewHtmlForPorts) {
+                if (rawText && rawText.replace(/\r\n/g, "\n") !== this.document.getText().replace(/\r\n/g, "\n")) {
+                    await this.applyWebviewDocumentChange(rawText, "WASM Preview Sync");
+                }
                 this.allowedPreviewPorts.add(cspCheck.port);
                 this.pendingWasmPreviewResult = {
                     ...payload,
@@ -1509,7 +1612,18 @@ export class RuxDocumentManager implements vscode.Disposable {
         if (this.isDisposed) {
             return;
         }
-        void this.webviewPanel.webview.postMessage(message);
+        Promise.resolve(this.webviewPanel.webview.postMessage(message))
+            .then((delivered) => {
+                if (!delivered && !this.isDisposed) {
+                    this.logIpc(`WARNING postMessage(${message.type}) returned false`);
+                }
+            })
+            .catch((error: unknown) => {
+                if (!this.isDisposed) {
+                    const msg = error instanceof Error ? error.message : String(error);
+                    this.logIpc(`ERROR postMessage(${message.type}) rejected: ${msg}`);
+                }
+            });
     }
 
     public dispose(): void {

@@ -85,9 +85,12 @@ export const AnimationTimeline: FC<AnimationTimelineProps> = ({
     const [draggingKf, setDraggingKf] = useState<{
         readonly animId: string;
         readonly keyframeId: string;
+        readonly previewTimeMs: number;
     } | null>(null);
 
     const rulerRef = useRef<HTMLDivElement>(null);
+    const draggingKfRef = useRef(draggingKf);
+    draggingKfRef.current = draggingKf;
 
     const selectedNode: WidgetNode | null = useMemo(() => {
         if (!document || !selectedNodeId) {
@@ -216,32 +219,58 @@ export const AnimationTimeline: FC<AnimationTimelineProps> = ({
     );
 
     const handleContainerPointerMove = useCallback(
-        (e: React.PointerEvent) => {
+        (clientX: number) => {
             if (draggingScrubber) {
-                setAnimationCurrentTimeMs(clientXToTimeMs(e.clientX));
-            } else if (draggingKf && selectedNode) {
-                const targetAnim = animations.find((a) => a.id === draggingKf.animId);
+                setAnimationCurrentTimeMs(clientXToTimeMs(clientX));
+            } else if (draggingKfRef.current && selectedNode) {
+                const activeKf = draggingKfRef.current;
+                const targetAnim = animations.find((a) => a.id === activeKf.animId);
                 if (!targetAnim) return;
                 const delay = targetAnim.delay_ms ?? 0;
-                const localMs = Math.max(0, clientXToTimeMs(e.clientX) - delay);
-                handleUpdateAnimation(moveKeyframeInAnimation(targetAnim, draggingKf.keyframeId, localMs));
+                const localMs = Math.max(0, clientXToTimeMs(clientX) - delay);
+                setDraggingKf((prev) =>
+                    prev ? { ...prev, previewTimeMs: localMs } : null
+                );
             }
         },
-        [
-            draggingScrubber,
-            draggingKf,
-            selectedNode,
-            animations,
-            clientXToTimeMs,
-            setAnimationCurrentTimeMs,
-            handleUpdateAnimation,
-        ]
+        [draggingScrubber, selectedNode, animations, clientXToTimeMs, setAnimationCurrentTimeMs]
     );
 
     const handleContainerPointerUp = useCallback(() => {
+        const finalKf = draggingKfRef.current;
+        if (finalKf && selectedNode) {
+            const targetAnim = animations.find((a) => a.id === finalKf.animId);
+            if (targetAnim) {
+                handleUpdateAnimation(
+                    moveKeyframeInAnimation(
+                        targetAnim,
+                        finalKf.keyframeId,
+                        finalKf.previewTimeMs
+                    )
+                );
+            }
+        }
         setDraggingScrubber(false);
         setDraggingKf(null);
-    }, []);
+    }, [selectedNode, animations, handleUpdateAnimation]);
+
+    useEffect(() => {
+        if (!draggingScrubber && !draggingKf) {
+            return;
+        }
+        const onWindowMove = (e: PointerEvent) => {
+            handleContainerPointerMove(e.clientX);
+        };
+        const onWindowUp = () => {
+            handleContainerPointerUp();
+        };
+        window.addEventListener("pointermove", onWindowMove);
+        window.addEventListener("pointerup", onWindowUp);
+        return () => {
+            window.removeEventListener("pointermove", onWindowMove);
+            window.removeEventListener("pointerup", onWindowUp);
+        };
+    }, [draggingScrubber, draggingKf, handleContainerPointerMove, handleContainerPointerUp]);
 
     if (!isAnimationTimelineOpen) {
         return null;
@@ -251,8 +280,6 @@ export const AnimationTimeline: FC<AnimationTimelineProps> = ({
 
     return (
         <div
-            onPointerMove={handleContainerPointerMove}
-            onPointerUp={handleContainerPointerUp}
             className="h-72 border-t border-zinc-800 bg-zinc-950 flex flex-col shrink-0 overflow-hidden font-sans text-xs select-none shadow-2xl z-20"
         >
             <header className="h-9 px-3 bg-zinc-900/95 border-b border-zinc-800 flex items-center justify-between shrink-0">
@@ -393,7 +420,7 @@ export const AnimationTimeline: FC<AnimationTimelineProps> = ({
                     </div>
                 </div>
 
-                <div className="flex-1 flex flex-col overflow-hidden border-r border-zinc-800">
+                <div className="flex-1 flex flex-col overflow-hidden border-r border-zinc-800 px-2">
                     <div
                         ref={rulerRef}
                         onPointerDown={handleRulerPointerDown}
@@ -421,7 +448,7 @@ export const AnimationTimeline: FC<AnimationTimelineProps> = ({
                         </div>
                     </div>
 
-                    <div className="flex-1 relative overflow-y-auto p-2 space-y-2 bg-zinc-950">
+                    <div className="flex-1 relative overflow-y-auto py-2 space-y-2 bg-zinc-950">
                         <div
                             style={{
                                 left: `${Math.min(100, Math.max(0, (animationCurrentTimeMs / timelineMaxMs) * 100))}%`,
@@ -444,9 +471,14 @@ export const AnimationTimeline: FC<AnimationTimelineProps> = ({
                                     key={anim.id}
                                     onClick={() => setSelectedAnimId(anim.id)}
                                     onDoubleClick={(e) => {
+                                        const beforeIds = new Set(getNormalizedKeyframes(anim).map((k) => k.id));
                                         const clickMs = Math.max(0, clientXToTimeMs(e.clientX) - delay);
                                         const nextAnim = addKeyframeToAnimation(anim, clickMs);
                                         handleUpdateAnimation(nextAnim);
+                                        const added = getNormalizedKeyframes(nextAnim).find((k) => !beforeIds.has(k.id));
+                                        if (added) {
+                                            setSelectedKeyframeId(added.id);
+                                        }
                                     }}
                                     className={`h-8 rounded bg-zinc-900/70 border relative flex items-center ${
                                         isActiveTrack ? "border-blue-500/50" : "border-zinc-800/80"
@@ -464,9 +496,15 @@ export const AnimationTimeline: FC<AnimationTimelineProps> = ({
                                         className="absolute h-3 rounded-full bg-blue-600/30 border border-blue-500/60"
                                     />
                                     {kfs.map((kf) => {
+                                        const isDraggingThis =
+                                            draggingKf?.animId === anim.id &&
+                                            draggingKf.keyframeId === kf.id;
+                                        const effectiveTimeMs = isDraggingThis
+                                            ? draggingKf.previewTimeMs
+                                            : kf.time_ms;
                                         const kfLeftPct = Math.min(
                                             99,
-                                            Math.max(0, ((delay + kf.time_ms) / timelineMaxMs) * 100)
+                                            Math.max(0, ((delay + effectiveTimeMs) / timelineMaxMs) * 100)
                                         );
                                         const isKfSelected = isActiveTrack && selectedKeyframeId === kf.id;
                                         return (
@@ -477,7 +515,11 @@ export const AnimationTimeline: FC<AnimationTimelineProps> = ({
                                                     e.stopPropagation();
                                                     setSelectedAnimId(anim.id);
                                                     setSelectedKeyframeId(kf.id);
-                                                    setDraggingKf({ animId: anim.id, keyframeId: kf.id });
+                                                    setDraggingKf({
+                                                        animId: anim.id,
+                                                        keyframeId: kf.id,
+                                                        previewTimeMs: kf.time_ms,
+                                                    });
                                                 }}
                                                 style={{ left: `${kfLeftPct}%` }}
                                                 className={`absolute -translate-x-1/2 w-3.5 h-3.5 rotate-45 border transition-transform z-20 cursor-ew-resize ${
@@ -485,7 +527,7 @@ export const AnimationTimeline: FC<AnimationTimelineProps> = ({
                                                         ? "bg-amber-400 border-white scale-110"
                                                         : "bg-blue-400 border-zinc-950 hover:scale-110"
                                                 }`}
-                                                title={`${kf.time_ms}ms: ${String(kf.value)}`}
+                                                title={`${effectiveTimeMs}ms: ${String(kf.value)}`}
                                             />
                                         );
                                     })}
@@ -641,13 +683,17 @@ export const AnimationTimeline: FC<AnimationTimelineProps> = ({
                                         <button
                                             type="button"
                                             onClick={() => {
+                                                const beforeIds = new Set(activeKeyframes.map((k) => k.id));
                                                 const localMs = Math.max(
                                                     0,
                                                     animationCurrentTimeMs - (activeAnimation.delay_ms ?? 0)
                                                 );
-                                                handleUpdateAnimation(
-                                                    addKeyframeToAnimation(activeAnimation, localMs)
-                                                );
+                                                const nextAnim = addKeyframeToAnimation(activeAnimation, localMs);
+                                                handleUpdateAnimation(nextAnim);
+                                                const added = getNormalizedKeyframes(nextAnim).find((k) => !beforeIds.has(k.id));
+                                                if (added) {
+                                                    setSelectedKeyframeId(added.id);
+                                                }
                                             }}
                                             className="px-1.5 py-0.5 rounded bg-blue-600/30 hover:bg-blue-600/50 text-blue-200 text-[10px]"
                                         >

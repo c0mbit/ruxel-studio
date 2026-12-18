@@ -287,13 +287,7 @@ export const PropertiesTab: FC<PropertiesTabProps> = ({
         selectedNode.widget_type === "menu" ||
         selectedNode.widget_type === "menu_item";
 
-    const hasControlStates =
-        selectedNode.widget_type === "checkbox" ||
-        selectedNode.widget_type === "radio_button" ||
-        selectedNode.widget_type === "button" ||
-        selectedNode.widget_type === "slider" ||
-        selectedNode.widget_type === "progress_bar" ||
-        selectedNode.widget_type === "table_view";
+    const hasControlStates = true;
 
     const fontAliases = document?.assets?.fonts?.map((f) => f.alias) ?? [];
     const shadowTokenNames =
@@ -1610,9 +1604,9 @@ const CustomPropertiesEditor: FC<CustomPropertiesEditorProps> = ({
                     + Add
                 </button>
             </div>
-            {entries.map(([key, val]) => (
+            {entries.map(([key, val], idx) => (
                 <div
-                    key={key}
+                    key={idx}
                     className="flex items-center gap-1 mb-1"
                 >
                     <input

@@ -1,9 +1,11 @@
-import { FC, useState, useCallback, useRef } from "react";
+import { FC, useState, useCallback, useRef, useEffect } from "react";
 import {
+    type TargetFramework,
+    createBlankCanvasDocument,
     createDefaultStarterDocument,
-    serializeRuxDocument,
 } from "@ruxel/shared-types";
 import { useEditorStore } from "../state/editorStore";
+import { useExtensionIpc } from "../hooks/useExtensionIpc";
 import { ViewportContainer } from "../viewport/ViewportContainer";
 import { ComponentPalette } from "../panels/ComponentPalette";
 import { HierarchyTree } from "../panels/HierarchyTree";
@@ -28,16 +30,33 @@ const MIN_LEFT_SPLIT_RATIO = 0.2;
 const MAX_LEFT_SPLIT_RATIO = 0.8;
 const DEFAULT_LEFT_SPLIT_RATIO = 0.5;
 
+const ONBOARDING_FRAMEWORKS: readonly { readonly id: TargetFramework; readonly label: string }[] = [
+    { id: "iced", label: "Iced" },
+    { id: "egui", label: "egui" },
+    { id: "slint", label: "Slint" },
+    { id: "dioxus", label: "Dioxus" },
+];
+
 export const SceneBuilderView: FC<SceneBuilderViewProps> = ({
     onDocumentChange,
 }) => {
     const document = useEditorStore((state) => state.document);
+    const documentStatus = useEditorStore((state) => state.documentStatus);
+    const parseError = useEditorStore((state) => state.parseError);
+    const ipcConnectionTimedOut = useEditorStore((state) => state.ipcConnectionTimedOut);
+    const defaultFramework = useEditorStore((state) => state.defaultFramework);
+    const initializeNewDocument = useEditorStore((state) => state.initializeNewDocument);
     const setViewMode = useEditorStore((state) => state.setViewMode);
-    const setRawText = useEditorStore((state) => state.setRawText);
-    const setSelectedNodeId = useEditorStore((state) => state.setSelectedNodeId);
     const workspaceTab = useEditorStore((state) => state.workspaceTab);
     const setWorkspaceTab = useEditorStore((state) => state.setWorkspaceTab);
     const setIsAiPromptOpen = useEditorStore((state) => state.setIsAiPromptOpen);
+    const { sendSwitchViewMode, sendRetryConnection, sendShowDaemonLogs } = useExtensionIpc();
+
+    const [starterFramework, setStarterFramework] = useState<TargetFramework>(defaultFramework);
+
+    useEffect(() => {
+        setStarterFramework(defaultFramework);
+    }, [defaultFramework]);
 
     const [leftWidth, setLeftWidth] = useState(DEFAULT_LEFT_WIDTH);
     const [rightWidth, setRightWidth] = useState(DEFAULT_RIGHT_WIDTH);
@@ -128,15 +147,137 @@ export const SceneBuilderView: FC<SceneBuilderViewProps> = ({
         }
     }, []);
 
+    const handleStartWithTemplate = useCallback(() => {
+        const starter = createDefaultStarterDocument(undefined, starterFramework);
+        const serialized = initializeNewDocument(starter);
+        onDocumentChange?.(serialized, "Created from Welcome Template");
+    }, [starterFramework, initializeNewDocument, onDocumentChange]);
+
+    const handleStartWithBlankCanvas = useCallback(() => {
+        const blank = createBlankCanvasDocument(undefined, starterFramework);
+        const serialized = initializeNewDocument(blank);
+        onDocumentChange?.(serialized, "Created Blank Canvas");
+    }, [starterFramework, initializeNewDocument, onDocumentChange]);
+
     const handleResetToDefault = useCallback(() => {
-        const starter = createDefaultStarterDocument();
-        const json = serializeRuxDocument(starter);
-        setRawText(json);
-        onDocumentChange?.(json, "Reset to Default Template");
-        setSelectedNodeId("root");
-    }, [setRawText, onDocumentChange, setSelectedNodeId]);
+        const starter = createDefaultStarterDocument(undefined, starterFramework);
+        const serialized = initializeNewDocument(starter);
+        onDocumentChange?.(serialized, "Reset to Default Template");
+    }, [starterFramework, initializeNewDocument, onDocumentChange]);
+
+    const handleOpenCodeTab = useCallback(() => {
+        setViewMode("text");
+        sendSwitchViewMode("text");
+    }, [setViewMode, sendSwitchViewMode]);
 
     if (!document) {
+        if (documentStatus === "loading") {
+            if (ipcConnectionTimedOut) {
+                return (
+                    <div className="flex-1 flex flex-col items-center justify-center bg-zinc-950 text-zinc-200 font-sans p-6 select-none">
+                        <div className="max-w-md w-full bg-zinc-900 border border-amber-800/60 rounded-xl p-6 shadow-2xl text-center space-y-4">
+                            <div className="w-10 h-10 rounded-full bg-amber-500/20 border border-amber-500/40 text-amber-400 flex items-center justify-center mx-auto text-lg font-bold">
+                                !
+                            </div>
+                            <div>
+                                <h2 className="text-base font-semibold text-zinc-100">
+                                    Extension Host Connection Timed Out
+                                </h2>
+                                <p className="text-xs text-zinc-400 mt-1">
+                                    The editor webview did not receive the initial document payload from VS Code.
+                                </p>
+                            </div>
+                            <div className="flex items-center justify-center gap-2.5 pt-1">
+                                <button
+                                    type="button"
+                                    onClick={sendRetryConnection}
+                                    className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium transition-colors"
+                                >
+                                    Retry Connection
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={sendShowDaemonLogs}
+                                    className="px-4 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium border border-zinc-700 transition-colors"
+                                >
+                                    Show Logs
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                );
+            }
+            return (
+                <div className="flex-1 flex flex-col items-center justify-center bg-zinc-950 text-zinc-400 font-sans p-6 select-none">
+                    <div className="flex items-center gap-3 text-xs">
+                        <span className="w-4 h-4 rounded-full border-2 border-zinc-700 border-t-blue-500 animate-spin" />
+                        <span>Loading .rux document...</span>
+                    </div>
+                </div>
+            );
+        }
+
+        if (documentStatus === "empty") {
+            return (
+                <div className="flex-1 flex flex-col items-center justify-center bg-zinc-950 text-zinc-200 font-sans p-6 select-none">
+                    <div className="max-w-md w-full bg-zinc-900 border border-zinc-800 rounded-xl p-6 shadow-2xl space-y-5">
+                        <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 rounded-lg bg-blue-500/15 border border-blue-500/30 text-blue-400 flex items-center justify-center font-bold text-lg">
+                                +
+                            </div>
+                            <div>
+                                <h2 className="text-base font-semibold text-zinc-100">
+                                    New Ruxel Layout
+                                </h2>
+                                <p className="text-xs text-zinc-400">
+                                    Choose a target framework and starting layout for this empty .rux file.
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="space-y-2">
+                            <label className="block text-[11px] font-medium uppercase tracking-wider text-zinc-400">
+                                Target Framework
+                            </label>
+                            <div className="grid grid-cols-4 gap-2">
+                                {ONBOARDING_FRAMEWORKS.map((fw) => (
+                                    <button
+                                        key={fw.id}
+                                        type="button"
+                                        onClick={() => setStarterFramework(fw.id)}
+                                        className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
+                                            starterFramework === fw.id
+                                                ? "bg-blue-600/20 border-blue-500 text-blue-300"
+                                                : "bg-zinc-950 border-zinc-800 text-zinc-400 hover:text-zinc-200 hover:border-zinc-700"
+                                        }`}
+                                    >
+                                        {fw.label}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+
+                        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5 pt-1">
+                            <button
+                                type="button"
+                                onClick={handleStartWithTemplate}
+                                className="flex-1 px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium transition-colors shadow-sm"
+                            >
+                                Start with Welcome Template
+                            </button>
+                            <button
+                                type="button"
+                                onClick={handleStartWithBlankCanvas}
+                                className="flex-1 px-4 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium border border-zinc-700 transition-colors"
+                            >
+                                Start with Blank Canvas
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            );
+        }
+
         return (
             <div className="flex-1 flex flex-col items-center justify-center bg-zinc-950 text-zinc-300 font-sans p-6 select-none">
                 <div className="max-w-md w-full bg-zinc-900 border border-zinc-800 rounded-xl p-6 shadow-2xl text-center space-y-4">
@@ -144,25 +285,30 @@ export const SceneBuilderView: FC<SceneBuilderViewProps> = ({
                         ⚠️
                     </div>
                     <div>
-                        <h2 className="text-base font-semibold text-zinc-100">No .rux Document Loaded</h2>
+                        <h2 className="text-base font-semibold text-zinc-100">Invalid .rux JSON Syntax</h2>
                         <p className="text-xs text-zinc-400 mt-1">
-                            The document buffer is either empty or contains invalid syntax.
+                            The document contains invalid JSON syntax and could not be parsed.
                         </p>
+                        {parseError && (
+                            <p className="mt-2 px-3 py-2 rounded bg-zinc-950 border border-rose-900/50 text-rose-300 font-mono text-[11px] text-left break-words">
+                                {parseError}
+                            </p>
+                        )}
                     </div>
                     <div className="flex items-center justify-center gap-3 pt-2">
                         <button
                             type="button"
-                            onClick={handleResetToDefault}
+                            onClick={handleOpenCodeTab}
                             className="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium transition-colors shadow-sm"
                         >
-                            Reset to Default Template
+                            Open in Code Tab to Fix
                         </button>
                         <button
                             type="button"
-                            onClick={() => setViewMode("text")}
+                            onClick={handleResetToDefault}
                             className="px-4 py-2 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs font-medium border border-zinc-700 transition-colors"
                         >
-                            Open in Code Tab to Fix
+                            Reset to Default Template
                         </button>
                     </div>
                 </div>
@@ -209,6 +355,7 @@ export const SceneBuilderView: FC<SceneBuilderViewProps> = ({
             >
                 <button
                     type="button"
+                    onPointerDown={(e) => e.stopPropagation()}
                     onClick={() => setIsLeftCollapsed(!isLeftCollapsed)}
                     className="absolute -left-2 w-4 h-6 bg-zinc-800 hover:bg-zinc-700 text-zinc-400 hover:text-zinc-200 border border-zinc-700 rounded-sm flex items-center justify-center z-20 text-[9px]"
                     title={isLeftCollapsed ? "Show Left Panel" : "Hide Left Panel"}
@@ -279,6 +426,7 @@ export const SceneBuilderView: FC<SceneBuilderViewProps> = ({
             >
                 <button
                     type="button"
+                    onPointerDown={(e) => e.stopPropagation()}
                     onClick={() => setIsRightCollapsed(!isRightCollapsed)}
                     className="absolute -right-2 w-4 h-6 bg-zinc-800 hover:bg-zinc-700 text-zinc-400 hover:text-zinc-200 border border-zinc-700 rounded-sm flex items-center justify-center z-20 text-[9px]"
                     title={isRightCollapsed ? "Show Inspector" : "Hide Inspector"}
