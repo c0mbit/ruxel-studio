@@ -43,6 +43,9 @@ jobs:
       - name: Run Workspace Unit Tests
         run: npm test
 
+      - name: Verify README Badges
+        run: npm run verify:badges
+
   build-binaries:
     name: Build Native Matrix (${{ matrix.arch_key }})
     needs: test-suite
@@ -130,6 +133,9 @@ jobs:
 
       - name: Stage Target Extension Bundle
         run: node scripts/stage-release.mjs --target ${{ matrix.target }}
+
+      - name: Verify README Badges
+        run: npm run verify:badges
 
       - name: Package Platform-Specific VSIX Archive
         working-directory: ./packages/extension

@@ -2,7 +2,7 @@
   "name": "ruxel-studio",
   "displayName": "Ruxel Studio",
   "description": "Visual drag-and-drop UI builder for Rust desktop apps (Iced, egui, Slint, Dioxus) with lossless two-way code sync, AI generation, animations, and WASM preview.",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "publisher": "c0mbit",
   "author": {
     "name": "Oleksandr Holovanov",

@@ -1,9 +1,14 @@
 ---
 title: Changelog
-description: Release history for Ruxel Studio including the v0.7.0 release, v0.6.1 stabilization, and v0.6.0 feature milestones.
+description: Release history for Ruxel Studio including v0.7.1, the v0.7.0 release, v0.6.1 stabilization, and v0.6.0 feature milestones.
 ---
 
 Track Ruxel Studio releases and download VSIX artifacts from [GitHub Releases](https://github.com/c0mbit/ruxel-studio/releases).
+
+## v0.7.1 (2026-12-19)
+
+- **Marketplace README Badge Fix**: Removed retired Shields.io Visual Studio Marketplace badges from `packages/extension/README.md` (keeping only permanent badges) and migrated the root `README.md` Marketplace badges to `vsmarketplacebadges.dev`.
+- **Automated Live SVG Badge Verification**: Added `scripts/verify-badges.mjs` (`npm run verify:badges`) to verify HTTP 200 status, image content type, absence of broken/retired SVG text, and no third-party Marketplace scraper URLs in `packages/extension/README.md`, wired as a pre-package gate in `.github/workflows/release.yml`.
 
 ## v0.7.0 (2026-12-19)
 

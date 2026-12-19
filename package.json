@@ -24,9 +24,10 @@
     "package": "node scripts/stage-release.mjs && cd packages/extension && npx vsce package --no-dependencies",
     "stage:local": "node scripts/stage-release.mjs --local",
     "stage:release": "node scripts/stage-release.mjs",
-    "test": "npm --workspace=ruxel-studio test && npm --workspace=@ruxel/webview test"
+    "test": "npm --workspace=ruxel-studio test && npm --workspace=@ruxel/webview test",
+    "verify:badges": "node scripts/verify-badges.mjs"
   },
-  "version": "0.7.0",
+  "version": "0.7.1",
   "workspaces": [
     "packages/shared-types",
     "packages/extension",
