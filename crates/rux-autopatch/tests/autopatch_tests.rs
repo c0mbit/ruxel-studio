@@ -192,7 +192,7 @@ fn test_self_healing_compiler_loop_broken_attempt1_healed_attempt2() {
     let llm_engine = Arc::new(LlmPatchEngine::new(
         LlmProvider::Gemini,
         "AIzaTestKeyMock".to_string(),
-        Some("gemini-2.5-flash".to_string()),
+        Some("gemini-3.5-flash-lite".to_string()),
         transport,
     ));
 
@@ -273,18 +273,18 @@ fn test_version_config_persistence_and_reporting() {
 
 #[test]
 fn test_gemini_default_model_and_endpoint_resolution() {
-    assert_eq!(LlmProvider::Gemini.default_model(), "gemini-2.5-flash");
+    assert_eq!(LlmProvider::Gemini.default_model(), "gemini-3.5-flash-lite");
     assert_eq!(
         normalize_model(LlmProvider::Gemini, None),
-        "gemini-2.5-flash"
+        "gemini-3.5-flash-lite"
     );
     assert_eq!(
         normalize_model(LlmProvider::Gemini, Some("   ".to_string())),
-        "gemini-2.5-flash"
+        "gemini-3.5-flash-lite"
     );
     assert_eq!(
-        normalize_model(LlmProvider::Gemini, Some("models/gemini-2.5-pro".to_string())),
-        "gemini-2.5-pro"
+        normalize_model(LlmProvider::Gemini, Some("models/gemini-3.5-pro".to_string())),
+        "gemini-3.5-pro"
     );
 
     let transport = Arc::new(MockHttpTransport::new());
@@ -300,10 +300,10 @@ fn test_gemini_default_model_and_endpoint_resolution() {
     )
     .unwrap();
     assert_eq!(engine.provider(), LlmProvider::Gemini);
-    assert_eq!(engine.model(), "gemini-2.5-flash");
+    assert_eq!(engine.model(), "gemini-3.5-flash-lite");
     assert_eq!(
         engine.gemini_endpoint_url(),
-        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent"
     );
 
     let gemini_override = LlmPatchEngine::resolve_from_values(
@@ -313,14 +313,14 @@ fn test_gemini_default_model_and_endpoint_resolution() {
         None,
         None,
         None,
-        Some("models/gemini-2.5-pro".to_string()),
+        Some("models/gemini-3.5-pro".to_string()),
         transport.clone(),
     )
     .unwrap();
-    assert_eq!(gemini_override.model(), "gemini-2.5-pro");
+    assert_eq!(gemini_override.model(), "gemini-3.5-pro");
     assert_eq!(
         gemini_override.gemini_endpoint_url(),
-        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent"
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-pro:generateContent"
     );
 
     let llm_model_wins = LlmPatchEngine::resolve_from_values(
@@ -329,12 +329,12 @@ fn test_gemini_default_model_and_endpoint_resolution() {
         None,
         None,
         None,
-        Some("gemini-2.0-flash".to_string()),
-        Some("gemini-2.5-pro".to_string()),
+        Some("gemini-3.5-flash".to_string()),
+        Some("gemini-3.5-pro".to_string()),
         transport,
     )
     .unwrap();
-    assert_eq!(llm_model_wins.model(), "gemini-2.0-flash");
+    assert_eq!(llm_model_wins.model(), "gemini-3.5-flash");
 }
 
 #[test]
@@ -355,7 +355,7 @@ fn test_llm_http_error_body_formatting() {
 
     let transport = Arc::new(MockHttpTransport::new());
     transport.set_response(
-        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent",
         HttpResponse::new(404, "{\"error\":{\"message\":\"model unavailable\"}}"),
     );
 

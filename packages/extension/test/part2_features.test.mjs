@@ -74,7 +74,7 @@ test("Phase 4: AiUiGeneratorService enforces SecretStorage, redacts secrets, and
     let activeConfig = {
         provider: "gemini",
         endpoint: "",
-        model: "gemini-2.5-flash",
+        model: "gemini-3.5-flash-lite",
     };
 
     const service = new AiUiGeneratorService({

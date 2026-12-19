@@ -26,7 +26,7 @@ impl LlmProvider {
 
     pub fn default_model(&self) -> &'static str {
         match self {
-            Self::Gemini => "gemini-2.5-flash",
+            Self::Gemini => "gemini-3.5-flash-lite",
             Self::OpenAi => "gpt-4o",
             Self::Anthropic => "claude-3-5-sonnet-20241022",
         }
