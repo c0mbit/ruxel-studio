@@ -1,7 +1,8 @@
 :root {
   color-scheme: dark;
   --bg-deep: #0f0f10;
-  --bg: #141415;
+  --bg: #0f0f10;
+  --bg-nav: #141415;
   --surface: #19191b;
   --surface-raised: #232325;
   --hairline: rgba(237, 237, 237, 0.08);
@@ -9,9 +10,10 @@
   --text: #ededed;
   --text-secondary: #a1a1a6;
   --text-muted: #85858b;
-  --accent: #e06c3a;
-  --accent-ink: #141415;
-  --accent-soft: rgba(224, 108, 58, 0.14);
+  --accent: #3b82f6;
+  --accent-text: #60a5fa;
+  --accent-ink: #0f0f10;
+  --accent-soft: rgba(59, 130, 246, 0.12);
   --positive: #4cc38a;
   --radius-key: 4px;
   --radius-control: 8px;
@@ -182,11 +184,22 @@ button {
   stroke-linejoin: round;
 }
 
+.inline-link {
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  transition: color 140ms var(--ease);
+}
+
+.inline-link:hover {
+  color: var(--text);
+}
+
 .top-nav {
   position: sticky;
   top: 0;
   z-index: 40;
-  background: rgba(20, 20, 21, 0.9);
+  background: rgba(20, 20, 21, 0.92);
   backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--hairline);
 }
@@ -289,7 +302,7 @@ button {
 
 .mobile-nav-panel {
   border-top: 1px solid var(--hairline);
-  background: var(--bg-deep);
+  background: var(--bg-nav);
   padding: 12px 24px 20px;
 }
 
@@ -702,14 +715,14 @@ button {
   justify-content: center;
   border: 1px solid var(--hairline);
   color-scheme: only dark;
-  --pv-bg: #141415;
+  --pv-bg: #0f0f10;
   --pv-surface: #19191b;
   --pv-input: #232325;
   --pv-text: #ededed;
   --pv-muted: #a1a1a6;
   --pv-border: #2f2f33;
-  --pv-primary: #e06c3a;
-  --pv-on-primary: #141415;
+  --pv-primary: #3b82f6;
+  --pv-on-primary: #0f0f10;
   background: var(--pv-bg);
   color: var(--pv-text);
   transition: background-color 180ms var(--ease), color 180ms var(--ease), border-color 180ms var(--ease);
@@ -717,13 +730,13 @@ button {
 
 .preview-stage[data-preview-theme="light"] {
   color-scheme: only light;
-  --pv-bg: #f4f4f5;
+  --pv-bg: #fafafa;
   --pv-surface: #ffffff;
-  --pv-input: #fafafa;
+  --pv-input: #f4f4f5;
   --pv-text: #171717;
   --pv-muted: #525252;
   --pv-border: #d4d4d8;
-  --pv-primary: #c25525;
+  --pv-primary: #2563eb;
   --pv-on-primary: #ffffff;
 }
 
@@ -943,7 +956,7 @@ button {
 .code-panel-inner {
   border-radius: var(--radius-control);
   border: 1px solid var(--hairline);
-  background: #0d1117;
+  background: var(--bg-deep);
   overflow: hidden;
   min-width: 0;
 }
@@ -957,6 +970,10 @@ button {
   font-size: 13px;
   line-height: 1.55;
   tab-size: 4;
+}
+
+.code-panel-inner pre.astro-code {
+  background-color: var(--bg-deep) !important;
 }
 
 .code-panel-footer {
@@ -976,7 +993,7 @@ button {
 }
 
 .code-panel-footer a:hover {
-  color: var(--text);
+  color: var(--accent-text);
 }
 
 .playground-grid {
@@ -1051,12 +1068,12 @@ button {
   display: flex;
   flex-direction: column;
   gap: 16px;
-  --pg-bg: #141415;
+  --pg-bg: #0f0f10;
   --pg-surface: #19191b;
   --pg-text: #ededed;
   --pg-muted: #a1a1a6;
   --pg-border: #2f2f33;
-  --pg-accent: #e06c3a;
+  --pg-accent: #3b82f6;
   --pg-radius: 8px;
   --pg-spacing: 16px;
   background: var(--pg-bg);
@@ -1066,7 +1083,7 @@ button {
 
 .playground-stage[data-pg-theme="light"] {
   color-scheme: only light;
-  --pg-bg: #f4f4f5;
+  --pg-bg: #fafafa;
   --pg-surface: #ffffff;
   --pg-text: #171717;
   --pg-muted: #525252;
@@ -1111,7 +1128,7 @@ button {
   border: 0;
   border-radius: max(4px, calc(var(--pg-radius) - 2px));
   background: var(--pg-accent);
-  color: #141415;
+  color: #0f0f10;
   font-size: 13px;
   font-weight: 500;
 }
@@ -1119,7 +1136,7 @@ button {
 .diff-panel {
   border-radius: var(--radius-control);
   border: 1px solid var(--hairline);
-  background: #0d1117;
+  background: var(--bg-deep);
   padding: 16px;
   margin: 0;
   overflow-x: auto;
@@ -1223,7 +1240,7 @@ button {
 
 .feature-link:hover {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .feature-media {
@@ -1355,7 +1372,7 @@ button {
 .site-footer {
   border-top: 1px solid var(--hairline);
   padding-block: 64px 40px;
-  background: var(--bg-deep);
+  background: var(--bg-nav);
 }
 
 .footer-grid {

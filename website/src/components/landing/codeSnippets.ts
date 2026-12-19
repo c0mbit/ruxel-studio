@@ -171,7 +171,7 @@ pub struct SpacingTokens {
 pub const THEME: AppTheme = AppTheme {
     active_scheme: "dark",
     light: ColorPalette {
-        primary: "#e06c3a",
+        primary: "#2563eb",
         on_primary: "#ffffff",
         surface: "#ffffff",
         on_surface: "#171717",
@@ -181,12 +181,12 @@ pub const THEME: AppTheme = AppTheme {
         error: "#dc2626",
     },
     dark: ColorPalette {
-        primary: "#e06c3a",
-        on_primary: "#141415",
+        primary: "#3b82f6",
+        on_primary: "#0f0f10",
         surface: "#19191b",
         on_surface: "#ededed",
         outline: "#2f2f33",
-        background: "#141415",
+        background: "#0f0f10",
         on_background: "#ededed",
         error: "#e5484d",
     },
@@ -379,8 +379,8 @@ export component MainWindow inherits Window {
 }
 
 export global ThemeTokens {
-    out property <color> primary: #e06c3a;
-    out property <color> background: #141415;
+    out property <color> primary: #3b82f6;
+    out property <color> background: #0f0f10;
     out property <color> surface: #19191b;
     out property <color> on-background: #ededed;
     out property <color> outline: #2f2f33;
