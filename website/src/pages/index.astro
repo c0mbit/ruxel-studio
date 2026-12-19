@@ -1,7 +1,16 @@
 ---
+import "../styles/landing.css";
+import TopNav from "../components/landing/TopNav.astro";
+import HeroSection from "../components/landing/HeroSection.astro";
+import CodeSwitcher from "../components/landing/CodeSwitcher.astro";
+import TokenPlayground from "../components/landing/TokenPlayground.astro";
+import FeatureShowcase from "../components/landing/FeatureShowcase.astro";
+import TrustArchitecture from "../components/landing/TrustArchitecture.astro";
+import DocsFooter from "../components/landing/DocsFooter.astro";
+
 const title = "Ruxel Studio — Visual UI Builder for Rust";
 const description =
-  "Multi-framework Rust visual UI builder for VS Code supporting Iced, egui, Slint, and Dioxus with lossless two-way code sync.";
+  "Visual drag-and-drop Rust UI builder inside VS Code with lossless two-way AST sync for Iced 0.14.0, egui 0.38.1, Slint 1.19.1, and Dioxus 0.7.10.";
 const base = "/ruxel-studio";
 ---
 
@@ -13,286 +22,514 @@ const base = "/ruxel-studio";
     <title>{title}</title>
     <meta name="description" content={description} />
     <link rel="icon" type="image/svg+xml" href={`${base}/favicon.svg`} />
-    <style>
-      :root {
-        color-scheme: dark;
-        --bg: #09090b;
-        --surface: #0f172a;
-        --surface-elevated: #1e293b;
-        --border: rgba(148, 163, 184, 0.2);
-        --text: #f8fafc;
-        --muted: #94a3b8;
-        --accent: #6366f1;
-        --accent-bright: #a5b4fc;
-        --sky: #38bdf8;
-      }
-
-      * {
-        box-sizing: border-box;
-      }
-
-      body {
-        margin: 0;
-        min-height: 100dvh;
-        font-family:
-          ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
-          Roboto, sans-serif;
-        background:
-          radial-gradient(circle at 18% 12%, rgba(99, 102, 241, 0.18), transparent 42%),
-          radial-gradient(circle at 82% 18%, rgba(56, 189, 248, 0.14), transparent 38%),
-          var(--bg);
-        color: var(--text);
-        line-height: 1.5;
-      }
-
-      .wrap {
-        max-width: 58rem;
-        min-height: 100dvh;
-        display: flex;
-        flex-direction: column;
-        margin: 0 auto;
-        padding: clamp(1rem, 2.2dvh, 1.75rem) 1.5rem clamp(1rem, 2.2dvh, 1.5rem);
-      }
-
-      header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 1rem;
-        padding-bottom: clamp(0.75rem, 1.5dvh, 1.125rem);
-        border-bottom: 1px solid var(--border);
-      }
-
-      .brand {
-        display: inline-flex;
-        align-items: center;
-        gap: 0.625rem;
-        text-decoration: none;
-        color: var(--text);
-        font-weight: 700;
-        font-size: 0.95rem;
-      }
-
-      .brand img {
-        width: 1.75rem;
-        height: 1.75rem;
-        aspect-ratio: 1;
-        border-radius: 0.4375rem;
-      }
-
-      nav {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.875rem;
-      }
-
-      nav a {
-        color: var(--muted);
-        text-decoration: none;
-        font-size: 0.875rem;
-      }
-
-      nav a:hover {
-        color: var(--text);
-      }
-
-      main {
-        flex: 1;
-        display: flex;
-        flex-direction: column;
-        justify-content: center;
-        padding: clamp(1.25rem, 3.2dvh, 2.5rem) 0 clamp(1rem, 2.5dvh, 1.75rem);
-      }
-
-      .badge {
-        align-self: flex-start;
-        display: inline-block;
-        padding: 0.2rem 0.65rem;
-        border-radius: 999px;
-        border: 1px solid rgba(165, 180, 252, 0.35);
-        background: rgba(99, 102, 241, 0.14);
-        color: var(--accent-bright);
-        font-size: 0.78rem;
-        font-weight: 600;
-        margin-bottom: clamp(0.625rem, 1.4dvh, 1rem);
-      }
-
-      h1 {
-        margin: 0 0 clamp(0.5rem, 1.2dvh, 0.875rem);
-        font-size: clamp(1.7rem, 1rem + 2.2vw, 2.65rem);
-        line-height: 1.12;
-        letter-spacing: -0.03em;
-        text-wrap: balance;
-      }
-
-      .lead {
-        max-width: 40rem;
-        color: var(--muted);
-        font-size: clamp(0.95rem, 0.88rem + 0.35vw, 1.05rem);
-        line-height: 1.5;
-        text-wrap: pretty;
-        margin: 0 0 clamp(1rem, 2.2dvh, 1.5rem);
-      }
-
-      .actions {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.625rem;
-        margin-bottom: clamp(1.25rem, 3dvh, 2.125rem);
-      }
-
-      .btn {
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        padding: 0.55rem 1rem;
-        border-radius: 0.5rem;
-        text-decoration: none;
-        font-weight: 600;
-        font-size: 0.875rem;
-        border: 1px solid var(--border);
-        color: var(--text);
-        background: var(--surface);
-      }
-
-      .btn.primary {
-        background: linear-gradient(135deg, #4f46e5, #6366f1);
-        border-color: rgba(165, 180, 252, 0.45);
-      }
-
-      .btn:hover {
-        border-color: var(--sky);
-      }
-
-      .grid {
-        display: grid;
-        grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 0.875rem;
-      }
-
-      .card {
-        display: block;
-        padding: 0.95rem 1rem;
-        border-radius: 0.75rem;
-        background: rgba(15, 23, 42, 0.75);
-        border: 1px solid var(--border);
-        text-decoration: none;
-        color: inherit;
-      }
-
-      .card:hover {
-        border-color: var(--accent-bright);
-        background: rgba(30, 41, 59, 0.7);
-      }
-
-      .card h2 {
-        margin: 0 0 0.25rem;
-        font-size: 0.95rem;
-      }
-
-      .card p {
-        margin: 0;
-        font-size: 0.84rem;
-        line-height: 1.45;
-        color: var(--muted);
-      }
-
-      footer {
-        margin-top: auto;
-        padding-top: clamp(0.75rem, 1.6dvh, 1.125rem);
-        border-top: 1px solid var(--border);
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: space-between;
-        gap: 0.75rem;
-        color: var(--muted);
-        font-size: 0.825rem;
-      }
-
-      footer a {
-        color: var(--accent-bright);
-        text-decoration: none;
-      }
-
-      @media (max-width: 56rem) {
-        .grid {
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-        }
-      }
-
-      @media (max-width: 34rem) {
-        .grid {
-          grid-template-columns: 1fr;
-        }
-
-        .wrap {
-          padding-inline: 1rem;
-        }
-      }
-    </style>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
+    />
   </head>
   <body>
-    <div class="wrap">
-      <header>
-        <a class="brand" href={`${base}/`}>
-          <img src={`${base}/icon.png`} alt="Ruxel Studio" width="28" height="28" />
-          <span>Ruxel Studio</span>
-        </a>
-        <nav aria-label="Primary">
-          <a href={`${base}/docs/getting-started/quickstart/`}>Quickstart</a>
-          <a href={`${base}/docs/reference/widgets/`}>Widgets</a>
-          <a href={`${base}/docs/troubleshooting/`}>Troubleshooting</a>
-          <a href="https://github.com/c0mbit/ruxel-studio">GitHub</a>
-        </nav>
-      </header>
+    <a class="skip-link" href="#main-content">Skip to content</a>
+    <TopNav />
+    <main id="main-content">
+      <HeroSection />
+      <CodeSwitcher />
+      <TokenPlayground />
+      <FeatureShowcase />
+      <TrustArchitecture />
+    </main>
+    <DocsFooter />
 
-      <main>
-        <span class="badge">Documentation Scaffold · v0.7.0 Roadmap</span>
-        <h1>Build Rust desktop UIs visually in VS Code.</h1>
-        <p class="lead">{description}</p>
+    <script>
+      const navToggle = document.querySelector<HTMLButtonElement>("[data-nav-toggle]");
+      const mobileNav = document.querySelector<HTMLElement>("[data-mobile-nav]");
 
-        <div class="actions">
-          <a class="btn primary" href={`${base}/docs/getting-started/quickstart/`}>
-            Read Quickstart
-          </a>
-          <a class="btn" href={`${base}/docs/reference/widgets/`}>
-            Widget Reference
-          </a>
-          <a
-            class="btn"
-            href="https://marketplace.visualstudio.com/items?itemName=c0mbit.ruxel-studio"
-          >
-            VS Code Marketplace
-          </a>
-          <a class="btn" href="https://github.com/c0mbit/ruxel-studio">
-            View on GitHub
-          </a>
-        </div>
+      if (navToggle && mobileNav) {
+        const setNavOpen = (open: boolean) => {
+          navToggle.setAttribute("aria-expanded", String(open));
+          mobileNav.hidden = !open;
+        };
 
-        <section class="grid" aria-label="Documentation sections">
-          <a class="card" href={`${base}/docs/getting-started/install/`}>
-            <h2>Install</h2>
-            <p>Install the extension, bundled daemon, and optional Cargo tools.</p>
-          </a>
-          <a class="card" href={`${base}/docs/frameworks/iced/`}>
-            <h2>Frameworks</h2>
-            <p>Guides for Iced, egui, Slint, and Dioxus code generation.</p>
-          </a>
-          <a class="card" href={`${base}/docs/workflows/canvas-and-layout/`}>
-            <h2>Workflows</h2>
-            <p>Canvas editing, design tokens, timeline animation, WASM preview, and multiplayer.</p>
-          </a>
-          <a class="card" href={`${base}/docs/reference/rux-format/`}>
-            <h2>Reference</h2>
-            <p>UI atlas, widgets, shortcuts, settings, commands, and .rux schema.</p>
-          </a>
-        </section>
-      </main>
+        navToggle.addEventListener("click", () => {
+          const isOpen = navToggle.getAttribute("aria-expanded") === "true";
+          setNavOpen(!isOpen);
+        });
 
-      <footer>
-        <span>Ruxel Studio · Dual-licensed under MIT OR Apache-2.0</span>
-        <a href={`${base}/docs/changelog/`}>Changelog</a>
-      </footer>
-    </div>
+        mobileNav.addEventListener("click", (event) => {
+          const target = event.target;
+          if (target instanceof HTMLElement && target.closest("a")) {
+            setNavOpen(false);
+          }
+        });
+
+        document.addEventListener("keydown", (event) => {
+          if (event.key === "Escape" && navToggle.getAttribute("aria-expanded") === "true") {
+            setNavOpen(false);
+            navToggle.focus();
+          }
+        });
+      }
+
+      const writeClipboard = async (text: string): Promise<boolean> => {
+        if (navigator.clipboard && window.isSecureContext) {
+          try {
+            await navigator.clipboard.writeText(text);
+            return true;
+          } catch {
+          }
+        }
+        const area = document.createElement("textarea");
+        area.value = text;
+        area.setAttribute("readonly", "");
+        area.style.position = "fixed";
+        area.style.left = "-9999px";
+        document.body.appendChild(area);
+        area.select();
+        let ok = false;
+        try {
+          const execCopy = Reflect.get(document, "execCommand");
+          if (typeof execCopy === "function") {
+            ok = Boolean(execCopy.call(document, "copy"));
+          }
+        } catch {
+          ok = false;
+        }
+        document.body.removeChild(area);
+        return ok;
+      };
+
+      const flashCopied = (btn: HTMLButtonElement) => {
+        const target = btn.querySelector<HTMLElement>("[data-copy-text-target]");
+        const restoreLabel = btn.dataset.copyLabel ?? (target?.textContent ?? "");
+        const prevTimer = Number(btn.dataset.copyTimer ?? "0");
+        if (prevTimer) {
+          window.clearTimeout(prevTimer);
+        }
+        btn.dataset.copied = "true";
+        if (target) {
+          target.textContent = "Copied!";
+        }
+        const timer = window.setTimeout(() => {
+          delete btn.dataset.copied;
+          if (target) {
+            target.textContent = restoreLabel;
+          }
+        }, 1800);
+        btn.dataset.copyTimer = String(timer);
+      };
+
+      document.querySelectorAll<HTMLButtonElement>("[data-copy-text]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const text = btn.dataset.copyText ?? "";
+          if (!text) return;
+          await writeClipboard(text);
+          flashCopied(btn);
+        });
+      });
+
+      const videoShell = document.querySelector<HTMLElement>("[data-video-shell]");
+      const videoTrigger = videoShell?.querySelector<HTMLButtonElement>("[data-video-trigger]");
+      const posterImg = videoTrigger?.querySelector<HTMLImageElement>("img");
+
+      if (posterImg) {
+        posterImg.addEventListener("error", () => {
+          const stage = posterImg.dataset.fallbackStage ?? "0";
+          if (stage === "0" && posterImg.dataset.fallbackSrc) {
+            posterImg.dataset.fallbackStage = "1";
+            posterImg.src = posterImg.dataset.fallbackSrc;
+          } else if (stage === "1" && posterImg.dataset.localFallback) {
+            posterImg.dataset.fallbackStage = "2";
+            posterImg.src = posterImg.dataset.localFallback;
+          }
+        });
+      }
+
+      if (videoShell && videoTrigger) {
+        videoTrigger.addEventListener("click", () => {
+          const videoId = videoShell.dataset.videoId ?? "";
+          if (!videoId) return;
+          const iframe = document.createElement("iframe");
+          iframe.src = `https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&rel=0`;
+          iframe.title = "Ruxel Studio live demo in VS Code";
+          iframe.allow =
+            "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";
+          iframe.allowFullscreen = true;
+          videoShell.replaceChildren(iframe);
+        });
+      }
+
+      const switcher = document.querySelector<HTMLElement>("[data-code-switcher]");
+      if (switcher) {
+        const fwTabs = Array.from(switcher.querySelectorAll<HTMLButtonElement>("[data-fw-tab]"));
+        const fileTabs = Array.from(switcher.querySelectorAll<HTMLButtonElement>("[data-file-tab]"));
+        const panels = Array.from(switcher.querySelectorAll<HTMLElement>("[data-code-panel]"));
+        const viewLabel = switcher.querySelector<HTMLElement>('[data-file-tab-label="view"]');
+        const activeMeta = switcher.querySelector<HTMLElement>("[data-active-meta]");
+        const activeLink = switcher.querySelector<HTMLAnchorElement>("[data-active-fw-link]");
+        const copyCodeBtn = switcher.querySelector<HTMLButtonElement>("[data-copy-active-code]");
+
+        const fwFullNames: Record<string, string> = {
+          iced: "Iced 0.14.0",
+          egui: "egui 0.38.1",
+          slint: "Slint 1.19.1",
+          dioxus: "Dioxus 0.7.10",
+        };
+        const fwGuideLabels: Record<string, string> = {
+          iced: "Open Iced guide",
+          egui: "Open egui guide",
+          slint: "Open Slint guide",
+          dioxus: "Open Dioxus guide",
+        };
+
+        let activeFw = "iced";
+        let activeFile = "view";
+
+        const updatePanels = () => {
+          const currentFwTab = fwTabs.find((tab) => tab.dataset.fwTab === activeFw);
+          const viewFilename = currentFwTab?.dataset.viewFilename ?? "ui_generated.rs";
+          if (viewLabel) {
+            viewLabel.textContent = viewFilename;
+          }
+
+          for (const tab of fwTabs) {
+            const selected = tab.dataset.fwTab === activeFw;
+            tab.setAttribute("aria-selected", String(selected));
+            tab.tabIndex = selected ? 0 : -1;
+          }
+          for (const tab of fileTabs) {
+            const selected = tab.dataset.fileTab === activeFile;
+            tab.setAttribute("aria-selected", String(selected));
+            tab.tabIndex = selected ? 0 : -1;
+          }
+          for (const panel of panels) {
+            const show = panel.dataset.fw === activeFw && panel.dataset.file === activeFile;
+            panel.hidden = !show;
+          }
+
+          const filename =
+            activeFile === "view"
+              ? viewFilename
+              : activeFile === "theme"
+                ? "theme.rs"
+                : "animations.rs";
+          if (activeMeta) {
+            activeMeta.textContent = `${fwFullNames[activeFw] ?? activeFw} · ${filename}`;
+          }
+          if (activeLink && currentFwTab?.dataset.docsHref) {
+            activeLink.href = currentFwTab.dataset.docsHref;
+            activeLink.textContent = fwGuideLabels[activeFw] ?? "Open framework guide";
+          }
+        };
+
+        const bindTabKeyboard = (
+          tabs: HTMLButtonElement[],
+          onSelect: (tab: HTMLButtonElement) => void,
+        ) => {
+          tabs.forEach((tab, index) => {
+            tab.addEventListener("click", () => {
+              onSelect(tab);
+              tab.scrollIntoView({ block: "nearest", inline: "nearest" });
+            });
+            tab.addEventListener("keydown", (event) => {
+              let nextIdx = -1;
+              if (event.key === "ArrowRight") nextIdx = (index + 1) % tabs.length;
+              else if (event.key === "ArrowLeft") nextIdx = (index - 1 + tabs.length) % tabs.length;
+              else if (event.key === "Home") nextIdx = 0;
+              else if (event.key === "End") nextIdx = tabs.length - 1;
+              if (nextIdx >= 0) {
+                event.preventDefault();
+                const next = tabs[nextIdx];
+                next.focus();
+                onSelect(next);
+                next.scrollIntoView({ block: "nearest", inline: "nearest" });
+              }
+            });
+          });
+        };
+
+        bindTabKeyboard(fwTabs, (tab) => {
+          activeFw = tab.dataset.fwTab ?? "iced";
+          updatePanels();
+        });
+        bindTabKeyboard(fileTabs, (tab) => {
+          activeFile = tab.dataset.fileTab ?? "view";
+          updatePanels();
+        });
+
+        copyCodeBtn?.addEventListener("click", async () => {
+          const activePanel = panels.find(
+            (panel) => panel.dataset.fw === activeFw && panel.dataset.file === activeFile,
+          );
+          const codeEl = activePanel?.querySelector("code");
+          const codeText = codeEl?.textContent ?? "";
+          if (!codeText) return;
+          await writeClipboard(codeText);
+          flashCopied(copyCodeBtn);
+        });
+
+        const previewStage = switcher.querySelector<HTMLElement>("[data-preview-stage]");
+        const previewBtns = Array.from(
+          switcher.querySelectorAll<HTMLButtonElement>("[data-preview-theme-btn]"),
+        );
+        const previewStatus = switcher.querySelector<HTMLElement>("[data-preview-status]");
+        const previewForm = switcher.querySelector<HTMLFormElement>("[data-preview-form]");
+
+        const tokenMap: Record<string, Record<string, string>> = {
+          dark: {
+            background: "#141415",
+            surface: "#19191b",
+            primary: "#e06c3a",
+            outline: "#2f2f33",
+          },
+          light: {
+            background: "#f4f4f5",
+            surface: "#ffffff",
+            primary: "#c25525",
+            outline: "#d4d4d8",
+          },
+        };
+
+        previewBtns.forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const theme = btn.dataset.previewThemeBtn === "light" ? "light" : "dark";
+            if (previewStage) previewStage.dataset.previewTheme = theme;
+            previewBtns.forEach((other) => {
+              other.setAttribute("aria-pressed", String(other === btn));
+            });
+            const tokens = tokenMap[theme];
+            for (const [key, hex] of Object.entries(tokens)) {
+              const hexEl = switcher.querySelector<HTMLElement>(`[data-token-hex="${key}"]`);
+              const swEl = switcher.querySelector<HTMLElement>(`[data-token-swatch="${key}"]`);
+              if (hexEl) hexEl.textContent = hex;
+              if (swEl) swEl.style.background = hex;
+            }
+            if (previewStatus) {
+              previewStatus.textContent = `Ready — theme:${theme}`;
+            }
+          });
+        });
+
+        previewForm?.addEventListener("submit", (event) => {
+          event.preventDefault();
+          const input = previewForm.querySelector<HTMLInputElement>("#pv-workspace-name");
+          const check = previewForm.querySelector<HTMLInputElement>("#pv-auto-sync");
+          if (previewStatus) {
+            previewStatus.textContent = `Dispatched OnApplyClick (${input?.value || "untitled"}, sync=${Boolean(check?.checked)})`;
+          }
+        });
+      }
+
+      const pg = document.querySelector<HTMLElement>("[data-token-playground]");
+      if (pg) {
+        const stage = pg.querySelector<HTMLElement>("[data-pg-stage]");
+        const card = pg.querySelector<HTMLElement>("[data-pg-card]");
+        const themeBtns = Array.from(pg.querySelectorAll<HTMLButtonElement>("[data-pg-theme-btn]"));
+        const radiusInput = pg.querySelector<HTMLInputElement>("[data-pg-radius]");
+        const spacingInput = pg.querySelector<HTMLInputElement>("[data-pg-spacing]");
+        const radiusVal = pg.querySelector<HTMLElement>("[data-pg-radius-val]");
+        const spacingVal = pg.querySelector<HTMLElement>("[data-pg-spacing-val]");
+        const accentBtns = Array.from(pg.querySelectorAll<HTMLButtonElement>("[data-pg-accent]"));
+        const accentVal = pg.querySelector<HTMLElement>("[data-pg-accent-val]");
+        const curveBtns = Array.from(pg.querySelectorAll<HTMLButtonElement>("[data-pg-curve-btn]"));
+        const replayBtn = pg.querySelector<HTMLButtonElement>("[data-pg-replay]");
+        const cardReplayBtn = pg.querySelector<HTMLButtonElement>("[data-pg-card-replay]");
+        const timeReadout = pg.querySelector<HTMLElement>("[data-pg-time]");
+        const diffEl = pg.querySelector<HTMLElement>("[data-pg-diff]");
+
+        const defaults = {
+          theme: "dark",
+          radius: 8,
+          spacing: 16,
+          accent: "#e06c3a",
+          curve: "EaseOut",
+        };
+        const state = { ...defaults };
+
+        const renderDiff = () => {
+          if (!diffEl) return;
+          const lines: { text: string; changed: boolean }[] = [
+            { text: "{", changed: false },
+            { text: '  "theme": {', changed: false },
+            {
+              text: `    "active_scheme": "${state.theme}",`,
+              changed: state.theme !== defaults.theme,
+            },
+            {
+              text: `    "border_radii": { "md": ${state.radius.toFixed(1)} },`,
+              changed: state.radius !== defaults.radius,
+            },
+            {
+              text: `    "spacing": { "md": ${state.spacing.toFixed(1)} },`,
+              changed: state.spacing !== defaults.spacing,
+            },
+            { text: '    "color_palettes": {', changed: false },
+            {
+              text: `      "${state.theme}": { "primary": "${state.accent}" }`,
+              changed: state.accent !== defaults.accent || state.theme !== defaults.theme,
+            },
+            { text: "    }", changed: false },
+            { text: "  },", changed: false },
+            { text: '  "animations": [', changed: false },
+            { text: "    {", changed: false },
+            { text: '      "id": "card_enter",', changed: false },
+            { text: '      "duration_ms": 320.0,', changed: false },
+            {
+              text: `      "curve": "${state.curve}"`,
+              changed: state.curve !== defaults.curve,
+            },
+            { text: "    }", changed: false },
+            { text: "  ]", changed: false },
+            { text: "}", changed: false },
+          ];
+          diffEl.replaceChildren();
+          for (const line of lines) {
+            const span = document.createElement("span");
+            span.className = line.changed ? "diff-line diff-line-changed" : "diff-line";
+            span.textContent = `${line.changed ? "+" : " "} ${line.text}`;
+            diffEl.appendChild(span);
+          }
+        };
+
+        const applyStage = () => {
+          if (stage) {
+            stage.dataset.pgTheme = state.theme;
+            stage.style.setProperty("--pg-radius", `${state.radius}px`);
+            stage.style.setProperty("--pg-spacing", `${state.spacing}px`);
+            stage.style.setProperty("--pg-accent", state.accent);
+          }
+          if (radiusVal) radiusVal.textContent = `${state.radius}px`;
+          if (spacingVal) spacingVal.textContent = `${state.spacing}px`;
+          if (accentVal) accentVal.textContent = state.accent;
+          renderDiff();
+        };
+
+        const evaluateEasing = (curve: string, rawT: number): number => {
+          const t = Math.min(1, Math.max(0, rawT));
+          if (curve === "Spring") {
+            const omega = Math.sqrt(180);
+            const zeta = Math.min(2, Math.max(0.15, 12 / (2 * omega)));
+            const raw = 1 - Math.exp(-zeta * omega * t * 0.45) * Math.cos(omega * t * 0.45);
+            const endRaw = 1 - Math.exp(-zeta * omega * 0.45) * Math.cos(omega * 0.45);
+            return Math.abs(endRaw) > 1e-6 ? raw / endRaw : t;
+          }
+          if (curve === "Bounce") {
+            const n1 = 7.5625;
+            const d1 = 2.75;
+            if (t < 1 / d1) return n1 * t * t;
+            if (t < 2 / d1) {
+              const u = t - 1.5 / d1;
+              return n1 * u * u + 0.75;
+            }
+            if (t < 2.5 / d1) {
+              const u = t - 2.25 / d1;
+              return n1 * u * u + 0.9375;
+            }
+            const u = t - 2.625 / d1;
+            return n1 * u * u + 0.984375;
+          }
+          const inv = 1 - t;
+          return 1 - inv * inv * inv;
+        };
+
+        let rafId = 0;
+        const playAnimation = () => {
+          if (!card) return;
+          if (rafId) {
+            window.cancelAnimationFrame(rafId);
+            rafId = 0;
+          }
+          const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+          if (reduceMotion) {
+            card.style.opacity = "1";
+            card.style.transform = "translateY(0px)";
+            if (timeReadout) timeReadout.textContent = "320ms / 320ms";
+            return;
+          }
+          const duration = 320;
+          const start = performance.now();
+          const tick = (now: number) => {
+            const elapsed = Math.min(duration, now - start);
+            const eased = evaluateEasing(state.curve, elapsed / duration);
+            const y = (1 - eased) * 18;
+            const opacity = Math.min(1, Math.max(0.25, eased));
+            card.style.transform = `translateY(${y.toFixed(2)}px)`;
+            card.style.opacity = opacity.toFixed(3);
+            if (timeReadout) {
+              timeReadout.textContent = `${Math.round(elapsed)}ms / ${duration}ms`;
+            }
+            if (elapsed < duration) {
+              rafId = window.requestAnimationFrame(tick);
+            } else {
+              card.style.transform = "translateY(0px)";
+              card.style.opacity = "1";
+              rafId = 0;
+            }
+          };
+          rafId = window.requestAnimationFrame(tick);
+        };
+
+        themeBtns.forEach((btn) => {
+          btn.addEventListener("click", () => {
+            state.theme = btn.dataset.pgThemeBtn === "light" ? "light" : "dark";
+            themeBtns.forEach((other) => other.setAttribute("aria-pressed", String(other === btn)));
+            applyStage();
+          });
+        });
+
+        radiusInput?.addEventListener("input", () => {
+          state.radius = Number(radiusInput.value);
+          applyStage();
+        });
+
+        spacingInput?.addEventListener("input", () => {
+          state.spacing = Number(spacingInput.value);
+          applyStage();
+        });
+
+        accentBtns.forEach((btn) => {
+          btn.addEventListener("click", () => {
+            state.accent = btn.dataset.pgAccent ?? defaults.accent;
+            accentBtns.forEach((other) => other.setAttribute("aria-pressed", String(other === btn)));
+            applyStage();
+          });
+        });
+
+        curveBtns.forEach((btn) => {
+          btn.addEventListener("click", () => {
+            state.curve = btn.dataset.pgCurveBtn ?? "EaseOut";
+            curveBtns.forEach((other) => other.setAttribute("aria-pressed", String(other === btn)));
+            renderDiff();
+            playAnimation();
+          });
+        });
+
+        replayBtn?.addEventListener("click", playAnimation);
+        cardReplayBtn?.addEventListener("click", playAnimation);
+        applyStage();
+      }
+
+      const shotToggle = document.querySelector<HTMLElement>("[data-canvas-shot-toggle]");
+      if (shotToggle) {
+        const shotBtns = Array.from(shotToggle.querySelectorAll<HTMLButtonElement>("[data-shot-btn]"));
+        const darkShot = document.querySelector<HTMLImageElement>('[data-canvas-shot="dark"]');
+        const lightShot = document.querySelector<HTMLImageElement>('[data-canvas-shot="light"]');
+        const shotCaption = document.querySelector<HTMLElement>("[data-canvas-shot-caption]");
+
+        shotBtns.forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const isLight = btn.dataset.shotBtn === "light";
+            shotBtns.forEach((other) => other.setAttribute("aria-pressed", String(other === btn)));
+            if (darkShot) darkShot.hidden = isLight;
+            if (lightShot) lightShot.hidden = !isLight;
+            if (shotCaption) {
+              shotCaption.textContent = isLight
+                ? "main.rux canvas in Light mode with semantic design tokens applied"
+                : "main.rux canvas in Dark mode with hierarchy tree and property inspector";
+            }
+          });
+        });
+      }
+    </script>
   </body>
 </html>

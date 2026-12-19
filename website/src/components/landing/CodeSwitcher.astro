@@ -1,0 +1,183 @@
+---
+import { Code } from "astro:components";
+import slintGrammar from "../../grammars/slint.tmLanguage.json";
+import {
+  CODE_SNIPPETS,
+  FRAMEWORK_META,
+  FRAMEWORK_ORDER,
+  type FileTabId,
+} from "./codeSnippets";
+
+type CodeLang = NonNullable<Parameters<typeof Code>[0]["lang"]>;
+const slintLang = slintGrammar as unknown as CodeLang;
+
+const fileTabs: { id: FileTabId; label: string }[] = [
+  { id: "view", label: "UI View" },
+  { id: "theme", label: "theme.rs" },
+  { id: "animations", label: "animations.rs" },
+];
+---
+
+<section id="frameworks" class="section" aria-labelledby="switcher-heading">
+  <div class="container">
+    <div class="section-header">
+      <p class="section-eyebrow">Two-way AST sync</p>
+      <h2 id="switcher-heading" class="section-title">One .rux model, four idiomatic targets</h2>
+      <p class="section-lead">
+        Toggle Dark and Light semantic tokens on the left, then switch between Iced 0.14.0, egui 0.38.1, Slint 1.19.1, and Dioxus 0.7.10 outputs matching Ruxel Studio's real codegen plugins.
+      </p>
+    </div>
+
+    <div class="switcher-grid" data-code-switcher>
+      <div class="panel-box">
+        <div class="panel-head">
+          <span class="panel-label">main.rux · 420 × 280</span>
+          <div class="segmented" role="group" aria-label="Preview color scheme">
+            <button type="button" aria-pressed="true" data-preview-theme-btn="dark">Dark</button>
+            <button type="button" aria-pressed="false" data-preview-theme-btn="light">Light</button>
+          </div>
+        </div>
+
+        <div class="preview-stage" data-preview-stage data-preview-theme="dark">
+          <form class="preview-card" data-preview-form>
+            <h3 class="preview-card-title">Workspace settings</h3>
+            <div class="preview-field">
+              <label for="pv-workspace-name">Workspace name</label>
+              <input
+                id="pv-workspace-name"
+                class="preview-input"
+                type="text"
+                value="desktop-client"
+                autocomplete="off"
+              />
+            </div>
+            <label class="preview-check">
+              <input id="pv-auto-sync" type="checkbox" checked />
+              <span>Auto-sync on save</span>
+            </label>
+            <button type="submit" class="preview-apply">Apply changes</button>
+            <p class="preview-status" role="status" aria-live="polite" data-preview-status>
+              Ready — theme:dark
+            </p>
+          </form>
+        </div>
+
+        <div class="token-strip" aria-label="Active semantic tokens">
+          <div class="token-chip">
+            <span>background</span>
+            <span class="mono" data-token-hex="background">#141415</span>
+            <span class="token-swatch" data-token-swatch="background" style="background:#141415"></span>
+          </div>
+          <div class="token-chip">
+            <span>surface</span>
+            <span class="mono" data-token-hex="surface">#19191b</span>
+            <span class="token-swatch" data-token-swatch="surface" style="background:#19191b"></span>
+          </div>
+          <div class="token-chip">
+            <span>primary</span>
+            <span class="mono" data-token-hex="primary">#e06c3a</span>
+            <span class="token-swatch" data-token-swatch="primary" style="background:#e06c3a"></span>
+          </div>
+          <div class="token-chip">
+            <span>outline</span>
+            <span class="mono" data-token-hex="outline">#2f2f33</span>
+            <span class="token-swatch" data-token-swatch="outline" style="background:#2f2f33"></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel-box">
+        <div class="tablist-bar">
+          <div class="tablist" role="tablist" aria-label="Target framework" data-fw-tablist>
+            {FRAMEWORK_ORDER.map((fwId, idx) => {
+              const meta = FRAMEWORK_META[fwId];
+              return (
+                <button
+                  type="button"
+                  role="tab"
+                  class="tab-btn"
+                  id={`fw-tab-${fwId}`}
+                  aria-selected={idx === 0 ? "true" : "false"}
+                  tabindex={idx === 0 ? 0 : -1}
+                  data-fw-tab={fwId}
+                  data-docs-href={meta.docsHref}
+                  data-view-filename={meta.viewFilename}
+                >
+                  <span>{meta.label}</span>
+                  <span class="tab-version">{meta.version}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div class="file-bar">
+          <div class="tablist" role="tablist" aria-label="Generated file" data-file-tablist>
+            {fileTabs.map((ft, idx) => (
+              <button
+                type="button"
+                role="tab"
+                class="tab-btn"
+                id={`file-tab-${ft.id}`}
+                aria-selected={idx === 0 ? "true" : "false"}
+                tabindex={idx === 0 ? 0 : -1}
+                data-file-tab={ft.id}
+              >
+                <span data-file-tab-label={ft.id}>
+                  {ft.id === "view" ? "ui_generated.rs" : ft.label}
+                </span>
+              </button>
+            ))}
+          </div>
+
+          <button
+            type="button"
+            class="copy-code-btn"
+            data-copy-active-code
+            data-copy-label="Copy code"
+          >
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="9" y="9" width="13" height="13" rx="2" />
+              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+            </svg>
+            <span data-copy-text-target>Copy code</span>
+          </button>
+        </div>
+
+        <div class="code-panel-host">
+          {FRAMEWORK_ORDER.map((fwId) => {
+            const meta = FRAMEWORK_META[fwId];
+            return fileTabs.map((ft) => {
+              const isInitial = fwId === "iced" && ft.id === "view";
+              const lang: CodeLang =
+                ft.id === "view" && meta.viewLang === "slint" ? slintLang : "rust";
+              const code = CODE_SNIPPETS[fwId][ft.id];
+              return (
+                <div
+                  role="tabpanel"
+                  aria-labelledby={`fw-tab-${fwId} file-tab-${ft.id}`}
+                  hidden={!isInitial}
+                  data-code-panel
+                  data-fw={fwId}
+                  data-file={ft.id}
+                  data-filename={ft.id === "view" ? meta.viewFilename : ft.label}
+                >
+                  <div class="code-panel-inner">
+                    <Code code={code} lang={lang} theme="github-dark" />
+                  </div>
+                </div>
+              );
+            });
+          })}
+        </div>
+
+        <div class="code-panel-footer">
+          <span class="mono" data-active-meta>Iced 0.14.0 · ui_generated.rs</span>
+          <a href={FRAMEWORK_META.iced.docsHref} data-active-fw-link>
+            Open Iced guide
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>

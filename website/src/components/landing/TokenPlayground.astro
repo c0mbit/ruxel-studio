@@ -1,0 +1,127 @@
+---
+const base = "/ruxel-studio";
+---
+
+<section id="playground" class="section" aria-labelledby="playground-heading">
+  <div class="container">
+    <div class="section-header">
+      <p class="section-eyebrow">Interactive .rux preview</p>
+      <h2 id="playground-heading" class="section-title">Live .rux token and animation playground</h2>
+      <p class="section-lead">
+        A browser-native preview of Ruxel Studio's .rux schema and keyframe evaluator (not a compiled WebAssembly binary). Inside VS Code, use the native daemon compiler documented in the <a href={`${base}/docs/workflows/wasm-preview/`} style="text-decoration:underline;text-underline-offset:0.2em;color:var(--text);">WASM Preview guide</a>.
+      </p>
+    </div>
+
+    <div class="playground-grid" data-token-playground>
+      <div class="panel-box">
+        <div class="panel-head">
+          <span class="panel-label">Design tokens &amp; keyframe controls</span>
+          <div class="segmented" role="group" aria-label="Playground scheme">
+            <button type="button" aria-pressed="true" data-pg-theme-btn="dark">Dark</button>
+            <button type="button" aria-pressed="false" data-pg-theme-btn="light">Light</button>
+          </div>
+        </div>
+
+        <div class="control-grid">
+          <div class="control-row">
+            <div class="control-row-head">
+              <label for="pg-radius">border_radii.md</label>
+              <span class="mono" data-pg-radius-val>8px</span>
+            </div>
+            <input
+              id="pg-radius"
+              class="range-input"
+              type="range"
+              min="0"
+              max="16"
+              step="2"
+              value="8"
+              data-pg-radius
+            />
+          </div>
+
+          <div class="control-row">
+            <div class="control-row-head">
+              <label for="pg-spacing">spacing.md</label>
+              <span class="mono" data-pg-spacing-val>16px</span>
+            </div>
+            <input
+              id="pg-spacing"
+              class="range-input"
+              type="range"
+              min="8"
+              max="24"
+              step="4"
+              value="16"
+              data-pg-spacing
+            />
+          </div>
+
+          <div class="control-row">
+            <div class="control-row-head">
+              <span>color_palettes.primary</span>
+              <span class="mono" data-pg-accent-val>#e06c3a</span>
+            </div>
+            <div class="accent-options" role="group" aria-label="Primary accent token">
+              <button type="button" class="accent-chip" aria-pressed="true" data-pg-accent="#e06c3a">
+                <span class="accent-dot" style="background:#e06c3a"></span>
+                <span>Copper</span>
+              </button>
+              <button type="button" class="accent-chip" aria-pressed="false" data-pg-accent="#3b82f6">
+                <span class="accent-dot" style="background:#3b82f6"></span>
+                <span>Cobalt</span>
+              </button>
+              <button type="button" class="accent-chip" aria-pressed="false" data-pg-accent="#4cc38a">
+                <span class="accent-dot" style="background:#4cc38a"></span>
+                <span>Sage</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="control-row">
+            <div class="control-row-head">
+              <label for="pg-curve">animations[0].curve</label>
+              <span class="timeline-readout" data-pg-time>0ms / 320ms</span>
+            </div>
+            <div class="timeline-controls">
+              <div class="segmented" role="group" aria-label="Easing curve">
+                <button type="button" aria-pressed="true" data-pg-curve-btn="EaseOut">EaseOut</button>
+                <button type="button" aria-pressed="false" data-pg-curve-btn="Spring">Spring</button>
+                <button type="button" aria-pressed="false" data-pg-curve-btn="Bounce">Bounce</button>
+              </div>
+              <button type="button" class="btn" style="min-height:34px;padding:0 14px;" data-pg-replay>
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M5 3l14 9-14 9V3z" />
+                </svg>
+                <span>Replay keyframe</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div class="playground-stage" data-pg-stage data-pg-theme="dark">
+          <div class="pg-demo-card" data-pg-card>
+            <div class="pg-demo-bar" aria-hidden="true"></div>
+            <h3 class="pg-demo-title">Export ready</h3>
+            <p class="pg-demo-desc">Tokens propagate directly to theme.rs and Slint ThemeTokens</p>
+            <button type="button" class="pg-demo-btn" data-pg-card-replay>Preview motion</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel-box">
+        <div class="panel-head">
+          <span class="panel-label">Live .rux JSON diff</span>
+          <a class="text-link" style="font-size:12px;" href={`${base}/docs/reference/rux-format/`}>
+            .rux schema reference
+          </a>
+        </div>
+        <pre class="diff-panel" aria-label="Live .rux JSON diff" data-pg-diff></pre>
+        <div class="code-panel-footer">
+          <span class="mono">animations.rs · evaluate_easing()</span>
+          <a href={`${base}/docs/workflows/wasm-preview/`}>Native WASM Preview guide</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>

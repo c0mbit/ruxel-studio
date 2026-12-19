@@ -1,0 +1,130 @@
+---
+const base = "/ruxel-studio";
+---
+
+<section id="features" class="section" aria-labelledby="features-heading">
+  <div class="container">
+    <div class="section-header">
+      <p class="section-eyebrow">Inside VS Code</p>
+      <h2 id="features-heading" class="section-title">Actual screenshots from the editor</h2>
+      <p class="section-lead">
+        No mockups or stock illustrations. Every workflow runs natively inside a VS Code custom editor backed by the bundled Rust daemon.
+      </p>
+    </div>
+
+    <div class="feature-rows">
+      <article class="feature-row">
+        <div class="feature-copy">
+          <h3>Two-way AST sync, 40+ widgets, and Dark/Light design tokens</h3>
+          <p>
+            Edit layouts visually with containers, forms, DataGrid, Chart, TreeView, and 3D viewports. Bind semantic tokens like <code class="mono">theme:background</code> directly inside the inspector and preview Dark and Light schemes without leaving the canvas.
+          </p>
+          <div class="segmented" role="group" aria-label="Editor screenshot theme" data-canvas-shot-toggle>
+            <button type="button" aria-pressed="true" data-shot-btn="dark">Dark mode</button>
+            <button type="button" aria-pressed="false" data-shot-btn="light">Light mode</button>
+          </div>
+          <div class="feature-links">
+            <a class="feature-link" href={`${base}/docs/reference/widgets/`}>Widget catalog</a>
+            <a class="feature-link" href={`${base}/docs/workflows/design-system/`}>Design system</a>
+          </div>
+        </div>
+        <figure class="feature-media" style="margin:0;">
+          <div class="shot-frame">
+            <img
+              src={`${base}/media/canvas-dark.png`}
+              alt="Ruxel Studio visual editor canvas in dark mode with widget palette, hierarchy tree, and theme token inspector"
+              width="1842"
+              height="892"
+              loading="lazy"
+              data-canvas-shot="dark"
+            />
+            <img
+              src={`${base}/media/canvas-light.png`}
+              alt="Ruxel Studio visual editor canvas switched to light mode semantic tokens"
+              width="1850"
+              height="902"
+              loading="lazy"
+              hidden
+              data-canvas-shot="light"
+            />
+          </div>
+          <figcaption class="figure-caption" data-canvas-shot-caption>
+            main.rux canvas in Dark mode with hierarchy tree and property inspector
+          </figcaption>
+        </figure>
+      </article>
+
+      <article class="feature-row feature-row-reverse">
+        <div class="feature-copy">
+          <h3>Visual interactions node editor wired to Rust AST handlers</h3>
+          <p>
+            Connect widget events like <code class="mono">on_press</code>, <code class="mono">on_hover</code>, and <code class="mono">on_focus</code> to typed handler functions in <code class="mono">controller.rs</code> without overwriting your custom business logic.
+          </p>
+          <div class="feature-links">
+            <a class="feature-link" href={`${base}/docs/workflows/interactions/`}>Interactions guide</a>
+            <a class="feature-link" href={`${base}/docs/workflows/hot-reload/`}>Hot-reload</a>
+          </div>
+        </div>
+        <figure class="feature-media" style="margin:0;">
+          <div class="shot-frame">
+            <img
+              src={`${base}/media/code-sync.png`}
+              alt="Ruxel Studio Interactions node editor wiring action_button on_press to on_get_started_click Rust AST handler"
+              width="1850"
+              height="900"
+              loading="lazy"
+            />
+          </div>
+          <figcaption class="figure-caption">
+            Visual Event Wiring linking #action_button directly to on_get_started_click
+          </figcaption>
+        </figure>
+      </article>
+
+      <article class="feature-row">
+        <div class="feature-copy">
+          <h3>1-click local CRDT multiplayer and hot-reload</h3>
+          <p>
+            Launch the bundled <code class="mono">rux-sync-server</code> locally on <code class="mono">ws://127.0.0.1:4040/ws</code> without opening a terminal, share a room ID with live presence colors, and edit layouts concurrently with conflict-free CRDT sync.
+          </p>
+          <div class="feature-links">
+            <a class="feature-link" href={`${base}/docs/workflows/multiplayer/`}>Multiplayer guide</a>
+            <a class="feature-link" href={`${base}/docs/troubleshooting/#multiplayer-port-4040`}>Port 4040 troubleshooting</a>
+          </div>
+        </div>
+        <figure class="feature-media" style="margin:0;">
+          <div class="shot-frame">
+            <img
+              src={`${base}/media/mediamultiplayer.png`}
+              alt="Ruxel Studio Multiplayer Collaboration CRDT modal with Start Local Sync Server button on ws://127.0.0.1:4040/ws"
+              width="1851"
+              height="895"
+              loading="lazy"
+            />
+          </div>
+          <figcaption class="figure-caption">
+            Multiplayer Collaboration (CRDT) dialog with bundled rux-sync-server launcher
+          </figcaption>
+        </figure>
+      </article>
+    </div>
+
+    <div class="secondary-strip" aria-label="Additional workflows">
+      <a class="strip-item" href={`${base}/docs/workflows/ai-prompt-to-canvas/`}>
+        <h3>AI prompt-to-canvas</h3>
+        <p>Generate or extend bounded .rux trees using local Ollama / llama.cpp or cloud providers via SecretStorage.</p>
+        <span class="mono">Read workflow →</span>
+      </a>
+      <a class="strip-item" href={`${base}/docs/workflows/animation-timeline/`}>
+        <h3>Animation timeline</h3>
+        <p>Author keyframes with Linear, EaseIn, EaseOut, EaseInOut, Spring, and Bounce curves exported to animations.rs.</p>
+        <span class="mono">Read workflow →</span>
+      </a>
+      <a class="strip-item" href={`${base}/docs/workflows/figma-import/`}>
+        <h3>Figma import</h3>
+        <p>Convert Figma frames and style tokens into editable .rux hierarchies ready for Cargo code generation.</p>
+        <span class="mono">Read workflow →</span>
+      </a>
+    </div>
+  </div>
+</section>

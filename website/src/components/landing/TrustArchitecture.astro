@@ -1,0 +1,70 @@
+---
+const base = "/ruxel-studio";
+---
+
+<section class="section" aria-labelledby="trust-heading">
+  <div class="container">
+    <div class="section-header">
+      <p class="section-eyebrow">Architecture</p>
+      <h2 id="trust-heading" class="section-title">Local-first and zero vendor lock-in</h2>
+      <p class="section-lead">
+        Built so your Rust repository remains plain, auditable source code whether or not Ruxel Studio is installed.
+      </p>
+    </div>
+
+    <div class="trust-grid">
+      <div class="trust-col">
+        <div class="trust-icon-row">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M16 18l6-6-6-6" />
+            <path d="M8 6l-6 6 6 6" />
+          </svg>
+          <span class="mono" style="font-size:12px;">0 runtime crates</span>
+        </div>
+        <h3>Zero runtime dependency</h3>
+        <p>
+          Ruxel emits standard framework source files you check into git. Uninstall the extension anytime and <code class="mono">cargo build</code> continues to compile untouched.
+        </p>
+        <p class="trust-code">ui_generated.rs · controller.rs · theme.rs · animations.rs</p>
+      </div>
+
+      <div class="trust-col">
+        <div class="trust-icon-row">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="3" y="4" width="18" height="16" rx="2" />
+            <path d="M3 10h18" />
+          </svg>
+          <span class="mono" style="font-size:12px;">Workspace Trust</span>
+        </div>
+        <h3>Local-first bundled binaries</h3>
+        <p>
+          <code class="mono">rux-daemon</code> and <code class="mono">rux-sync-server</code> ship inside the extension and run strictly on localhost, respecting VS Code Workspace Trust before executing Cargo or builds.
+        </p>
+        <p class="trust-code">
+          <a href={`${base}/docs/troubleshooting/#workspace-trust`} style="text-decoration:underline;text-underline-offset:0.2em;">
+            Workspace Trust behavior
+          </a>
+        </p>
+      </div>
+
+      <div class="trust-col">
+        <div class="trust-icon-row">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+            <rect x="4" y="11" width="16" height="10" rx="2" />
+            <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+          </svg>
+          <span class="mono" style="font-size:12px;">SecretStorage</span>
+        </div>
+        <h3>Private AI by design</h3>
+        <p>
+          Run 100% offline with Ollama or <code class="mono">llama.cpp</code>, or connect OpenAI, Anthropic, or Gemini (<code class="mono">gemini-3.5-flash-lite</code>) with keys stored exclusively in VS Code <code class="mono">SecretStorage</code>.
+        </p>
+        <p class="trust-code">
+          <a href={`${base}/docs/workflows/ai-prompt-to-canvas/`} style="text-decoration:underline;text-underline-offset:0.2em;">
+            AI provider setup
+          </a>
+        </p>
+      </div>
+    </div>
+  </div>
+</section>
