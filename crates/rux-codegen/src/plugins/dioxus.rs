@@ -4,7 +4,6 @@ use rux_ast::document::RuxDocument;
 use rux_ast::layout::ContainerLayout;
 use rux_ast::widget::{WidgetNode, WidgetType};
 use syn::File;
-
 use crate::controller_merge::{generate_initial_controller, merge_controller};
 use crate::error::CodegenError;
 use crate::events::{generate_ui_message_tokens, BoundEvent};
@@ -16,7 +15,6 @@ use crate::plugin::{
 use crate::sanitizer::{make_ident, to_snake_case};
 use crate::state::{generate_app_state_tokens, InferredField};
 use crate::view::generate_widget_ids_tokens;
-
 fn get_gap(node: &WidgetNode) -> f64 {
     if let Some(ref layout) = node.layout {
         if let Some(ContainerLayout::Flex(ref flex)) = layout.container {
@@ -25,21 +23,17 @@ fn get_gap(node: &WidgetNode) -> f64 {
     }
     8.0
 }
-
 pub struct DioxusPlugin;
-
 impl DioxusPlugin {
     pub fn new() -> Self {
         Self
     }
-
     fn generate_widget_rsx(&self, node: &WidgetNode, events: &[BoundEvent]) -> TokenStream {
         let child_rsx: Vec<TokenStream> = node
             .children
             .iter()
             .map(|child| self.generate_widget_rsx(child, events))
             .collect();
-
         match node.widget_type {
             WidgetType::VBox | WidgetType::AnchorPane | WidgetType::BorderPane | WidgetType::Grid | WidgetType::TabPane | WidgetType::SplitPane | WidgetType::Accordion => {
                 let gap = get_gap(node);
@@ -75,7 +69,6 @@ impl DioxusPlugin {
                     .text
                     .as_deref()
                     .unwrap_or(node.id.as_str());
-
                 let on_click_handler = events
                     .iter()
                     .find(|ev| ev.widget_id == node.id && (ev.event_kind == "on_click" || ev.event_kind == "on_press"));
@@ -85,7 +78,6 @@ impl DioxusPlugin {
                 let on_focus_handler = events
                     .iter()
                     .find(|ev| ev.widget_id == node.id && ev.event_kind == "on_focus");
-
                 let click_attr = if let Some(ev) = on_click_handler {
                     let msg_variant = make_ident(&ev.message_variant);
                     quote! {
@@ -100,7 +92,6 @@ impl DioxusPlugin {
                 } else {
                     quote! {}
                 };
-
                 let hover_attr = if let Some(ev) = on_hover_handler {
                     let msg_variant = make_ident(&ev.message_variant);
                     quote! {
@@ -115,7 +106,6 @@ impl DioxusPlugin {
                 } else {
                     quote! {}
                 };
-
                 let focus_attr = if let Some(ev) = on_focus_handler {
                     let msg_variant = make_ident(&ev.message_variant);
                     quote! {
@@ -130,7 +120,6 @@ impl DioxusPlugin {
                 } else {
                     quote! {}
                 };
-
                 let anim_style_attr = if node.animations.is_empty() {
                     quote! {}
                 } else {
@@ -148,7 +137,6 @@ impl DioxusPlugin {
                     let style_str = format!("animation: {};", css_anim);
                     quote! { style: #style_str, }
                 };
-
                 quote! {
                     button {
                         #anim_style_attr
@@ -186,7 +174,6 @@ impl DioxusPlugin {
                 } else {
                     make_ident(&to_snake_case(&node.id))
                 };
-
                 let on_input_handler = events.iter().find(|ev| {
                     ev.widget_id == node.id && (ev.event_kind == "on_change" || ev.event_kind == "on_input")
                 });
@@ -196,7 +183,6 @@ impl DioxusPlugin {
                 let on_focus_handler = events.iter().find(|ev| {
                     ev.widget_id == node.id && ev.event_kind == "on_focus"
                 });
-
                 let oninput_attr = if let Some(ev) = on_input_handler {
                     let msg_variant = make_ident(&ev.message_variant);
                     quote! {
@@ -211,7 +197,6 @@ impl DioxusPlugin {
                 } else {
                     quote! {}
                 };
-
                 let onkeydown_attr = if let Some(ev) = on_submit_handler {
                     let msg_variant = make_ident(&ev.message_variant);
                     quote! {
@@ -228,7 +213,6 @@ impl DioxusPlugin {
                 } else {
                     quote! {}
                 };
-
                 let onfocus_attr = if let Some(ev) = on_focus_handler {
                     let msg_variant = make_ident(&ev.message_variant);
                     quote! {
@@ -243,7 +227,6 @@ impl DioxusPlugin {
                 } else {
                     quote! {}
                 };
-
                 quote! {
                     input {
                         r#type: "text",
@@ -260,17 +243,14 @@ impl DioxusPlugin {
                     .text
                     .as_deref()
                     .unwrap_or(node.id.as_str());
-
                 let field_ident = if let Some(binding) = &node.bindings.value {
                     make_ident(&to_snake_case(binding))
                 } else {
                     make_ident(&to_snake_case(&node.id))
                 };
-
                 let on_toggle_handler = events.iter().find(|ev| {
                     ev.widget_id == node.id && (ev.event_kind == "on_change" || ev.event_kind == "on_click")
                 });
-
                 if let Some(ev) = on_toggle_handler {
                     let msg_variant = make_ident(&ev.message_variant);
                     quote! {
@@ -308,13 +288,11 @@ impl DioxusPlugin {
                     .text
                     .as_deref()
                     .unwrap_or(node.id.as_str());
-
                 let field_ident = if let Some(binding) = &node.bindings.value {
                     make_ident(&to_snake_case(binding))
                 } else {
                     make_ident(&to_snake_case(&node.id))
                 };
-
                 quote! {
                     label {
                         input {
@@ -329,17 +307,14 @@ impl DioxusPlugin {
             WidgetType::Slider => {
                 let min_str = format!("{}", node.properties.min_value.unwrap_or(0.0));
                 let max_str = format!("{}", node.properties.max_value.unwrap_or(100.0));
-
                 let field_ident = if let Some(binding) = &node.bindings.value {
                     make_ident(&to_snake_case(binding))
                 } else {
                     make_ident(&to_snake_case(&node.id))
                 };
-
                 let on_change_handler = events
                     .iter()
                     .find(|ev| ev.widget_id == node.id && ev.event_kind == "on_change");
-
                 if let Some(ev) = on_change_handler {
                     let msg_variant = make_ident(&ev.message_variant);
                     quote! {
@@ -388,6 +363,44 @@ impl DioxusPlugin {
                     select {}
                 }
             }
+            WidgetType::DataGrid => {
+                let field_ident = if let Some(binding) = &node.bindings.value {
+                    make_ident(&to_snake_case(binding))
+                } else {
+                    make_ident(&to_snake_case(&node.id))
+                };
+                quote! {
+                    table {
+                        style: "width: 100%; border-collapse: collapse;",
+                        tbody {
+                            #(#child_rsx)*
+                        }
+                    }
+                }
+            }
+            WidgetType::Chart => {
+                quote! {
+                    div {
+                        style: "width: 100%; height: 300px; display: flex; align-items: center; justify-content: center; background: #f4f4f4;",
+                        "Chart Widget"
+                    }
+                }
+            }
+            WidgetType::TreeView => {
+                quote! {
+                    ul {
+                        style: "list-style-type: none; padding-left: 16px;",
+                        #(#child_rsx)*
+                    }
+                }
+            }
+            WidgetType::Viewport3D => {
+                quote! {
+                    canvas {
+                        style: "width: 100%; height: 100%; display: block;"
+                    }
+                }
+            }
             WidgetType::CustomComponent => {
                 let comp_name = node.properties.custom_type.as_deref().unwrap_or("CustomComponent");
                 let comp_ident: TokenStream = syn::parse_str(comp_name).unwrap_or_else(|_| quote!(#comp_name));
@@ -415,18 +428,15 @@ impl DioxusPlugin {
         }
     }
 }
-
 impl Default for DioxusPlugin {
     fn default() -> Self {
         Self::new()
     }
 }
-
 impl CodeGenerator for DioxusPlugin {
     fn target_framework(&self) -> TargetFramework {
         TargetFramework::Dioxus
     }
-
     fn profile(&self) -> FrameworkProfile {
         FrameworkProfile {
             target_framework: TargetFramework::Dioxus,
@@ -438,7 +448,6 @@ impl CodeGenerator for DioxusPlugin {
             controller_filename: "controller.rs".to_string(),
         }
     }
-
     fn generate(
         &self,
         doc: &RuxDocument,
@@ -451,9 +460,7 @@ impl CodeGenerator for DioxusPlugin {
         let ui_message_tokens = generate_ui_message_tokens(events);
         let ui_handler_tokens = generate_ui_handler_tokens(events);
         let widget_ids_tokens = generate_widget_ids_tokens(doc);
-
         let rsx_tree = self.generate_widget_rsx(&doc.root, events);
-
         let component_tokens = quote! {
             #[component]
             pub fn AppUi<H: UiHandler + Clone + PartialEq + 'static>(
@@ -465,18 +472,15 @@ impl CodeGenerator for DioxusPlugin {
                 }
             }
         };
-
         let file_tokens = quote! {
             use dioxus::prelude::*;
             use serde::{Deserialize, Serialize};
-
             #app_state_tokens
             #ui_message_tokens
             #ui_handler_tokens
             #widget_ids_tokens
             #component_tokens
         };
-
         let syntax_file: File = syn::parse2(file_tokens)
             .map_err(|e| CodegenError::SynParseError(format!("{}", e)))?;
         let ui_generated_code = if let Some(ref existing) = _options.existing_ui_code {
@@ -522,7 +526,6 @@ impl CodeGenerator for DioxusPlugin {
         } else {
             prettyplease::unparse(&syntax_file)
         };
-
         let mut diagnostics = Vec::new();
         let controller_code = match existing_controller {
             Some(existing) if !existing.trim().is_empty() => {
@@ -538,7 +541,6 @@ impl CodeGenerator for DioxusPlugin {
             }
             _ => generate_initial_controller(events),
         };
-
         diagnostics.push(CodegenDiagnostic {
             level: "info".to_string(),
             message: format!(
@@ -548,7 +550,6 @@ impl CodeGenerator for DioxusPlugin {
             ),
             widget_id: None,
         });
-
         let theme_file = crate::view::generate_theme_file(doc, TargetFramework::Dioxus);
         let mut auxiliary_files = vec![theme_file];
         if let Some(anim_file) = crate::animations::generate_animations_file(doc, TargetFramework::Dioxus) {
@@ -562,7 +563,6 @@ impl CodeGenerator for DioxusPlugin {
                 file_type: "css".to_string(),
             });
         }
-
         Ok(CodegenOutput {
             ui_generated_filename: "ui_generated.rs".to_string(),
             ui_generated_code,
@@ -575,7 +575,6 @@ impl CodeGenerator for DioxusPlugin {
         })
     }
 }
-
 impl DioxusPlugin {
     pub fn reverse_parse_rsx(code: &str) -> Result<WidgetNode, CodegenError> {
         let extracted = extract_rsx_body(code);
@@ -586,7 +585,6 @@ impl DioxusPlugin {
                     .map_err(|e| CodegenError::SynParseError(format!("Failed to parse Dioxus RSX: {}", e)))?
             }
         };
-
         let mut counter = 0;
         let mut children = Vec::new();
         for root in &call_body.roots {
@@ -594,7 +592,6 @@ impl DioxusPlugin {
                 children.push(child_node);
             }
         }
-
         if children.len() == 1 {
             Ok(children.remove(0))
         } else {
@@ -611,7 +608,6 @@ impl DioxusPlugin {
             })
         }
     }
-
     pub fn patch_dioxus_document(
         doc: &mut RuxDocument,
         code: &str,
@@ -621,7 +617,6 @@ impl DioxusPlugin {
         Self::reconcile_dioxus_node(&mut doc.root, &parsed_tree, patches);
         Ok(())
     }
-
     fn reconcile_dioxus_node(
         target: &mut WidgetNode,
         parsed: &WidgetNode,
@@ -638,7 +633,6 @@ impl DioxusPlugin {
                 target.properties.text = Some(new_text.clone());
             }
         }
-
         if let Some(ref new_bg) = parsed.properties.background_color {
             if target.properties.background_color.as_ref() != Some(new_bg) {
                 patches.push(crate::reverse_parser::PropertyPatch {
@@ -650,7 +644,6 @@ impl DioxusPlugin {
                 target.properties.background_color = Some(new_bg.clone());
             }
         }
-
         if let Some(ref new_img) = parsed.properties.image_path {
             if target.properties.image_path.as_ref() != Some(new_img) {
                 patches.push(crate::reverse_parser::PropertyPatch {
@@ -662,7 +655,6 @@ impl DioxusPlugin {
                 target.properties.image_path = Some(new_img.clone());
             }
         }
-
         if target.children.is_empty() && !parsed.children.is_empty() {
             target.children = parsed.children.clone();
             patches.push(crate::reverse_parser::PropertyPatch {
@@ -691,7 +683,6 @@ impl DioxusPlugin {
         }
     }
 }
-
 pub fn extract_rsx_body(source: &str) -> &str {
     if let Some(pos) = source.find("rsx!") {
         let after = &source[pos + 4..];
@@ -713,7 +704,6 @@ pub fn extract_rsx_body(source: &str) -> &str {
     }
     source
 }
-
 fn extract_literal_string(s: &str) -> Option<String> {
     if let Some(start) = s.find('"') {
         let rest = &s[start + 1..];
@@ -723,7 +713,6 @@ fn extract_literal_string(s: &str) -> Option<String> {
     }
     None
 }
-
 fn body_node_to_widget_node(node: &dioxus_rsx::BodyNode, counter: &mut usize) -> Option<WidgetNode> {
     match node {
         dioxus_rsx::BodyNode::Element(el) => {
@@ -733,10 +722,8 @@ fn body_node_to_widget_node(node: &dioxus_rsx::BodyNode, counter: &mut usize) ->
             let mut events = rux_ast::widget::WidgetEvents::default();
             let mut text_content: Option<String> = None;
             let mut child_widgets = Vec::new();
-
             let mut style_attr: Option<String> = None;
             let mut type_attr: Option<String> = None;
-
             for attr in &el.attributes {
                 if let dioxus_rsx::AttributeType::Named(named) = attr {
                     let attr_name_tokens = &named.attr.name;
@@ -744,7 +731,6 @@ fn body_node_to_widget_node(node: &dioxus_rsx::BodyNode, counter: &mut usize) ->
                     let attr_name = quote::quote!(#attr_name_tokens).to_string();
                     let val_raw = quote::quote!(#attr_val_tokens).to_string();
                     let val_str = extract_literal_string(&val_raw).unwrap_or(val_raw);
-
                     match attr_name.as_str() {
                         "style" => {
                             style_attr = Some(val_str.clone());
@@ -781,7 +767,6 @@ fn body_node_to_widget_node(node: &dioxus_rsx::BodyNode, counter: &mut usize) ->
                     }
                 }
             }
-
             for child in &el.children {
                 match child {
                     dioxus_rsx::BodyNode::Text(ifmt) => {
@@ -806,14 +791,11 @@ fn body_node_to_widget_node(node: &dioxus_rsx::BodyNode, counter: &mut usize) ->
                     }
                 }
             }
-
             if let Some(txt) = text_content {
                 properties.text = Some(rux_ast::widget::PropertyValue::Static(txt));
             }
-
             *counter += 1;
             let node_id = format!("{}_{}", tag.to_lowercase(), counter);
-
             let widget_type = match tag.as_str() {
                 "div" => {
                     if let Some(ref st) = style_attr {
@@ -842,13 +824,15 @@ fn body_node_to_widget_node(node: &dioxus_rsx::BodyNode, counter: &mut usize) ->
                 },
                 "progress" => rux_ast::widget::WidgetType::ProgressBar,
                 "select" => rux_ast::widget::WidgetType::ComboBox,
+                "table" => rux_ast::widget::WidgetType::DataGrid,
+                "ul" => rux_ast::widget::WidgetType::TreeView,
+                "canvas" => rux_ast::widget::WidgetType::Viewport3D,
                 "img" => rux_ast::widget::WidgetType::Image,
                 other => {
                     properties.custom_type = Some(other.to_string());
                     rux_ast::widget::WidgetType::GenericWidget
                 }
             };
-
             Some(WidgetNode {
                 id: node_id,
                 widget_type,

@@ -1,27 +1,6 @@
 {
-  "name": "ruxel-studio",
-  "version": "0.6.1",
-  "engines": {
-  "vscode": "^1.85.0"
-},
-  "private": true,
-  "license": "MIT OR Apache-2.0",
-  "publisher": "c0mbit",
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/c0mbit/ruxel-studio"
-  },
-  "workspaces": [
-    "packages/shared-types",
-    "packages/extension",
-    "packages/webview"
-  ],
-  "scripts": {
-    "build": "npm run build --workspace=packages/shared-types && npm --workspaces run build",
-    "test": "npm --workspace=ruxel-studio test && npm --workspace=@ruxel/webview test",
-    "stage:release": "node scripts/stage-release.mjs",
-    "stage:local": "node scripts/stage-release.mjs --local",
-    "package": "node scripts/stage-release.mjs && cd packages/extension && npx vsce package --no-dependencies"
+  "dependencies": {
+    "vite": "8.3.6"
   },
   "devDependencies": {
     "@types/node": "^20.10.0",
@@ -29,7 +8,28 @@
     "@vscode/vsce": "^3.9.1",
     "typescript": "^5.3.0"
   },
-  "dependencies": {
-    "vite": "8.3.6"
-  }
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "license": "MIT OR Apache-2.0",
+  "name": "ruxel-studio",
+  "private": true,
+  "publisher": "c0mbit",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/c0mbit/ruxel-studio"
+  },
+  "scripts": {
+    "build": "npm run build --workspace=packages/shared-types && npm --workspaces run build",
+    "package": "node scripts/stage-release.mjs && cd packages/extension && npx vsce package --no-dependencies",
+    "stage:local": "node scripts/stage-release.mjs --local",
+    "stage:release": "node scripts/stage-release.mjs",
+    "test": "npm --workspace=ruxel-studio test && npm --workspace=@ruxel/webview test"
+  },
+  "version": "0.6.2",
+  "workspaces": [
+    "packages/shared-types",
+    "packages/extension",
+    "packages/webview"
+  ]
 }

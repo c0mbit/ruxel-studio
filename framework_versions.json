@@ -1,31 +1,25 @@
 {
   "frameworks": {
-    "iced": {
-      "repo": "iced-rs/iced",
-      "current_version": "0.14.0",
-      "target_crate": "iced",
-      "plugin_path": "crates/rux-codegen/src/plugins/iced.rs",
-      "last_checked": "2026-12-19T00:00:00Z"
+    "flet": {
+      "repo": "flet-dev/flet",
+      "current_version": "0.24.1",
+      "target_crate": "flet",
+      "plugin_path": "crates/rux-codegen/src/plugins/flet.rs",
+      "last_checked": "2026-12-19T00:00:00Z",
+      "pinned": true
+    },
+    "dioxus": {
+      "repo": "DioxusLabs/dioxus",
+      "current_version": "0.7.12",
+      "target_crate": "dioxus",
+      "plugin_path": "crates/rux-codegen/src/plugins/dioxus.rs",
+      "last_checked": "2026-11-05T22:00:00Z"
     },
     "egui": {
       "repo": "emilk/egui",
       "current_version": "0.38.1",
       "target_crate": "egui",
       "plugin_path": "crates/rux-codegen/src/plugins/egui.rs",
-      "last_checked": "2026-12-19T00:00:00Z"
-    },
-    "slint": {
-      "repo": "slint-ui/slint",
-      "current_version": "1.19.1",
-      "target_crate": "slint",
-      "plugin_path": "crates/rux-codegen/src/plugins/slint.rs",
-      "last_checked": "2026-12-19T00:00:00Z"
-    },
-    "dioxus": {
-      "repo": "DioxusLabs/dioxus",
-      "current_version": "0.7.10",
-      "target_crate": "dioxus",
-      "plugin_path": "crates/rux-codegen/src/plugins/dioxus.rs",
       "last_checked": "2026-12-19T00:00:00Z"
     },
     "fyne": {
@@ -35,16 +29,30 @@
       "plugin_path": "crates/rux-codegen/src/plugins/fyne.rs",
       "last_checked": "2026-12-19T00:00:00Z"
     },
-    "flet": {
-      "repo": "flet-dev/flet",
-      "current_version": "0.24.1",
-      "target_crate": "flet",
-      "plugin_path": "crates/rux-codegen/src/plugins/flet.rs",
-      "last_checked": "2026-12-19T00:00:00Z",
-      "pinned": true
+    "iced": {
+      "repo": "iced-rs/iced",
+      "current_version": "0.14.0",
+      "target_crate": "iced",
+      "plugin_path": "crates/rux-codegen/src/plugins/iced.rs",
+      "last_checked": "2026-12-19T00:00:00Z"
+    },
+    "slint": {
+      "repo": "slint-ui/slint",
+      "current_version": "1.19.1",
+      "target_crate": "slint",
+      "plugin_path": "crates/rux-codegen/src/plugins/slint.rs",
+      "last_checked": "2026-12-19T00:00:00Z"
     }
   },
-  "last_sync": "2026-12-19T00:00:00Z",
-  "recent_reports": []
+  "last_sync": "2026-11-05T22:00:00Z",
+  "recent_reports": [
+    {
+      "framework_id": "dioxus",
+      "from_version": "0.7.10",
+      "to_version": "0.7.12",
+      "timestamp": "2026-11-05T22:00:00Z",
+      "status": "synced",
+      "attempts": 1
+    }
+  ]
 }
-
