@@ -31,7 +31,7 @@ tracing = "0.1"
 tracing-subscriber = "0.3"
 bytes = "1.7"
 yrs = { workspace = true }
-rux-ast = { path = "../rux-ast", version = "0.6.1" }
+rux-ast = { path = "../rux-ast", version = "0.7.0" }
 
 [dev-dependencies]
 tokio-tungstenite = "0.24"

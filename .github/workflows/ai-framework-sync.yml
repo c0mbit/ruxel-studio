@@ -51,19 +51,70 @@ jobs:
             cargo run --bin rux-autopatch -- sync --apply
           fi
 
+      - name: Verify Rust Workspace Check
+        run: cargo check --workspace
+
       - name: Verify Rust Workspace Tests
         run: cargo test --workspace
 
       - name: Verify TypeScript Workspace Builds
-        run: npm --workspaces run build
+        run: npm run build
 
-      - name: Commit and Push Framework Updates
+      - name: Verify TypeScript Workspace Tests
+        run: npm test
+
+      - name: Open or Update Framework Sync Pull Request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if [ -n "$(git status --porcelain)" ]; then
-            git config user.name "github-actions[bot]"
-            git config user.email "github-actions[bot]@users.noreply.github.com"
-            git add crates/rux-codegen/src/plugins/ framework_versions.json Cargo.toml Cargo.lock package.json package-lock.json packages/
-            git commit -m "chore(sync): automated framework updates via rux-autopatch [skip ci]"
-            git push origin main
+          git add crates/rux-codegen/src/plugins/ framework_versions.json
+          if git diff --cached --quiet; then
+            echo "No framework updates to publish."
+            exit 0
           fi
 
+          node -e '
+            const fs = require("fs");
+            const cp = require("child_process");
+            const prev = JSON.parse(cp.execSync("git show HEAD:framework_versions.json", { encoding: "utf8" }));
+            const next = JSON.parse(fs.readFileSync("framework_versions.json", "utf8"));
+            const changes = [];
+            for (const [id, meta] of Object.entries(next.frameworks || {})) {
+              const oldVer = prev.frameworks?.[id]?.current_version;
+              if (oldVer !== meta.current_version) {
+                changes.push(`- **${id}**: \`${oldVer ?? "none"}\` -> \`${meta.current_version}\``);
+              }
+            }
+            const summary = changes.length > 0 ? changes.join("\n") : "- Plugin codegen files updated via rux-autopatch";
+            const body = [
+              "**Automated Framework Updates**",
+              "",
+              summary,
+              "",
+              "**Verification Status**",
+              "",
+              "- `cargo check --workspace`: passed",
+              "- `cargo test --workspace`: passed",
+              "- `npm run build`: passed",
+              "- `npm test`: passed",
+              "",
+              "Monorepo release versions (`package.json` / `Cargo.toml`) were intentionally left unchanged for manual review and release tagging."
+            ].join("\n");
+            fs.writeFileSync("/tmp/pr-body.md", body + "\n");
+          '
+
+          BRANCH="chore/ai-framework-sync"
+          TITLE="chore(sync): automated framework updates via rux-autopatch"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$BRANCH"
+          git commit -m "$TITLE"
+          git push --force origin "$BRANCH"
+
+          EXISTING_PR=$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')
+          if [ -n "$EXISTING_PR" ]; then
+            gh pr edit "$EXISTING_PR" --title "$TITLE" --body-file /tmp/pr-body.md
+            echo "Updated existing pull request $EXISTING_PR on branch $BRANCH"
+          else
+            gh pr create --base main --head "$BRANCH" --title "$TITLE" --body-file /tmp/pr-body.md
+          fi

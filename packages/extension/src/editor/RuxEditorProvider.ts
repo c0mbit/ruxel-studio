@@ -159,6 +159,7 @@ export class RuxEditorProvider implements vscode.CustomTextEditorProvider {
             .get<string>("collaboration.serverUrl", "ws://127.0.0.1:4040");
         const csp = buildWebviewCsp(cspSource, nonce, {
             syncServerUrl,
+            localSyncServerUrl: this.syncServerManager?.getStatus().url,
             previewPorts,
         });
 

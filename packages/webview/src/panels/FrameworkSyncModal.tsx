@@ -71,7 +71,7 @@ export const FrameworkSyncModal: React.FC = () => {
             id: "dioxus",
             name: "Dioxus (Rust)",
             repo: "DioxusLabs/dioxus",
-            current_version: "0.7.10",
+            current_version: "0.7.12",
             target_crate: "dioxus",
             status: "synced",
             last_checked: "2026-12-19T00:00:00Z",

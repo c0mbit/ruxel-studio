@@ -1,17 +1,17 @@
 ---
 title: Dioxus
-description: Target Dioxus 0.7.10 with RSX generation, CSS theme custom properties, @keyframes animations, reverse RSX parsing, and instant WASM preview.
+description: Target Dioxus 0.7.12 with RSX generation, CSS theme custom properties, @keyframes animations, reverse RSX parsing, and instant WASM preview.
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-Ruxel Studio targets **Dioxus `0.7.10`** (`DioxusLabs/dioxus`), generating an `AppUi` RSX component alongside CSS design tokens and `@keyframes` animation stylesheets.
+Ruxel Studio targets **Dioxus `0.7.12`** (`DioxusLabs/dioxus`), generating an `AppUi` RSX component alongside CSS design tokens and `@keyframes` animation stylesheets.
 
 ## `Cargo.toml` Setup
 
 ```toml
 [dependencies]
-dioxus = { version = "0.7.10", features = ["desktop"] }
+dioxus = { version = "0.7.12", features = ["desktop"] }
 serde = { version = "1.0", features = ["derive"] }
 ```
 
@@ -44,14 +44,14 @@ pub fn AppUi<H: UiHandler + Clone + PartialEq + 'static>(
                 oninput: {
                     let mut state = state.clone();
                     let mut handler = handler.clone();
-                    move |evt| {
+                    move |evt: FormEvent| {
                         handler.dispatch(&mut state, UiMessage::OnQueryChange(evt.value()));
                     }
                 },
                 onkeydown: {
                     let mut state = state.clone();
                     let mut handler = handler.clone();
-                    move |evt| {
+                    move |evt: KeyboardEvent| {
                         if evt.key() == Key::Enter {
                             handler.dispatch(
                                 &mut state,
@@ -94,7 +94,7 @@ pub fn AppUi<H: UiHandler + Clone + PartialEq + 'static>(
 
 Saving edits to `ui_generated.rs` parses the `rsx! { ... }` block with `dioxus_rsx::CallBody` and `syn2`:
 
-- **Supported**: `div` (`flex-direction: row` -> `h_box`, `overflow-y: auto` -> `scroll_pane`, `display: grid` -> `grid`, else `v_box`), `button`, text tags (`span`, `p`, `h1..h6`, `label`), `input` (`checkbox`, `radio`, `range`, text), `progress`, `select`, `img` (`src`), and custom tags (`generic_widget`).
+- **Supported**: `div` (`flex-direction: row` -> `h_box`, `overflow-y: auto` -> `scroll_pane`, `display: grid` -> `grid`, else `v_box`), `button`, text tags (`span`, `p`, `h1..h6`, `label`), `input` (`checkbox`, `radio`, `range`, text), `progress`, `select`, `table` (`data_grid`), `ul` (`tree_view`), `canvas` (`viewport3_d`), `img` (`src`), and custom tags (`generic_widget`).
 - **Current limitations**: Reconciliation matches children positionally without deletion tracking or `AstCache`, and does not reverse-sync `checked`, `min_value`, `max_value`, `events`, or inline `style` layout properties on existing nodes. Dioxus does not currently emit `locales/*`, `router.rs`, or `src/components/*`.
 
 ## Related Pages

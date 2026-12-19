@@ -633,3 +633,82 @@ fn test_pinned_framework_skipped_by_monitor_and_sync() {
 
     let _ = fs::remove_dir_all(&temp_dir);
 }
+
+#[test]
+fn test_promote_patch_does_not_bump_workspace_versions() {
+    let temp_dir = std::env::temp_dir().join("rux_autopatch_test_promote_no_bump");
+    if temp_dir.exists() {
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
+    fs::create_dir_all(temp_dir.join("plugins")).unwrap();
+
+    let plugin_rel = Path::new("plugins/dioxus.rs");
+    fs::write(temp_dir.join(plugin_rel), "pub fn old_plugin() {}\n").unwrap();
+
+    let original_cargo = "[workspace.package]\nversion = \"0.7.0\"\nedition = \"2021\"\n";
+    let original_pkg = "{\n  \"name\": \"ruxel-studio\",\n  \"version\": \"0.7.0\"\n}\n";
+    fs::write(temp_dir.join("Cargo.toml"), original_cargo).unwrap();
+    fs::write(temp_dir.join("package.json"), original_pkg).unwrap();
+
+    let mut frameworks = HashMap::new();
+    frameworks.insert(
+        "dioxus".to_string(),
+        FrameworkMeta {
+            repo: "DioxusLabs/dioxus".to_string(),
+            current_version: "0.7.10".to_string(),
+            target_crate: "dioxus".to_string(),
+            plugin_path: "plugins/dioxus.rs".to_string(),
+            last_checked: "2026-12-19T00:00:00Z".to_string(),
+            pinned: false,
+        },
+    );
+    let config_path = temp_dir.join("framework_versions.json");
+    let config = FrameworkVersionsConfig {
+        frameworks,
+        last_sync: "2026-12-19T00:00:00Z".to_string(),
+        recent_reports: Vec::new(),
+    };
+    config.save_to_path(&config_path).unwrap();
+
+    let transport = Arc::new(MockHttpTransport::new());
+    let runner = Arc::new(MockCommandRunner::new(Vec::new(), Vec::new()));
+    let llm_engine = Arc::new(LlmPatchEngine::new(
+        LlmProvider::Gemini,
+        "AIzaMockKey".to_string(),
+        None,
+        transport,
+    ));
+    let sandbox = SandboxVerifier::new(temp_dir.clone(), runner, llm_engine, 5);
+
+    let returned = sandbox
+        .promote_patch(
+            "dioxus",
+            "0.7.12",
+            "pub fn new_plugin() {}\n",
+            plugin_rel,
+            &config_path,
+            1,
+        )
+        .unwrap();
+
+    assert_eq!(returned, "0.7.12");
+    assert_eq!(
+        fs::read_to_string(temp_dir.join(plugin_rel)).unwrap(),
+        "pub fn new_plugin() {}\n"
+    );
+    let reloaded = FrameworkVersionsConfig::load_from_path(&config_path).unwrap();
+    assert_eq!(
+        reloaded.frameworks.get("dioxus").unwrap().current_version,
+        "0.7.12"
+    );
+    assert_eq!(
+        fs::read_to_string(temp_dir.join("Cargo.toml")).unwrap(),
+        original_cargo
+    );
+    assert_eq!(
+        fs::read_to_string(temp_dir.join("package.json")).unwrap(),
+        original_pkg
+    );
+
+    let _ = fs::remove_dir_all(&temp_dir);
+}

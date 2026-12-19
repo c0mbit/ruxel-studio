@@ -93,7 +93,7 @@ The `.rux` format is a strict, human-readable JSON AST defined in `packages/shar
 
 ```text
 VS Code Webview (React + Zustand + Yjs)
-  <-- postMessage (READY handshake, origin check, 31 typed messages) -->
+  <-- postMessage (READY handshake, origin check, 30 host->webview & 29 webview->host typed messages) -->
 VS Code Extension Host (RuxDocumentManager, AsyncEditQueue, SecretStorage)
   <-- stdio JSON-RPC 2.0 (10s timeout, 3s auto-restart) --> rux-daemon
         - validation, formatting, codegen, reverse AST parsing

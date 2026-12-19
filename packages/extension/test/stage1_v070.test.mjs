@@ -10,6 +10,7 @@ import {
     isAllowedDocsUrl,
 } from "@ruxel/shared-types";
 import { SyncServerManager } from "../dist/daemon/SyncServerManager.js";
+import { buildWebviewCsp } from "../dist/editor/WebviewCsp.js";
 
 function createFakeChild(pid) {
     const emitter = new EventEmitter();
@@ -213,4 +214,47 @@ test("SyncServerManager adopts healthy existing rux-sync-server and flags non-ru
     assert.ok(conflictStatus.error?.includes("already in use"));
     assert.equal(spawnCount, 0);
     conflictManager.dispose();
+});
+
+test("buildWebviewCsp allows 1-click local sync server loopback connections without weakening script-src or frame-src", () => {
+    const parseDirectives = (csp) =>
+        Object.fromEntries(
+            csp
+                .split(";")
+                .map((part) => part.trim())
+                .filter(Boolean)
+                .map((part) => {
+                    const spaceIdx = part.indexOf(" ");
+                    return [part.slice(0, spaceIdx), part.slice(spaceIdx + 1)];
+                })
+        );
+
+    const scenarios = [
+        { syncServerUrl: "ws://127.0.0.1:4040", localSyncServerUrl: "ws://127.0.0.1:4040/ws" },
+        { syncServerUrl: "", localSyncServerUrl: "ws://127.0.0.1:4040/ws" },
+        { syncServerUrl: "wss://team.example.com/ws", localSyncServerUrl: "ws://127.0.0.1:4040/ws" },
+    ];
+
+    for (const scenario of scenarios) {
+        const csp = buildWebviewCsp("vscode-webview://ruxel-panel", "nonceLocal4040", scenario);
+        const directives = parseDirectives(csp);
+        assert.equal(directives["script-src"], "'nonce-nonceLocal4040' vscode-webview://ruxel-panel");
+        assert.equal(directives["frame-src"].includes(":*"), false);
+        for (const required of [
+            "ws://127.0.0.1:4040",
+            "ws://localhost:4040",
+            "ws://127.0.0.1:*",
+            "ws://localhost:*",
+            "http://127.0.0.1:4040",
+            "http://localhost:4040",
+        ]) {
+            assert.ok(
+                directives["connect-src"].includes(required),
+                `Expected connect-src to allow ${required} for scenario ${JSON.stringify(scenario)}`
+            );
+        }
+        if (scenario.syncServerUrl === "wss://team.example.com/ws") {
+            assert.ok(directives["connect-src"].includes("wss://team.example.com"));
+        }
+    }
 });

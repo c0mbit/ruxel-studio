@@ -45,7 +45,7 @@ export const FRAMEWORK_META: Record<FrameworkId, FrameworkMeta> = {
     id: "dioxus",
     label: "Dioxus",
     version: "0.7",
-    fullVersion: "0.7.10",
+    fullVersion: "0.7.12",
     viewFilename: "ui_generated.rs",
     viewLang: "rust",
     docsHref: "/ruxel-studio/docs/frameworks/dioxus/",
@@ -412,7 +412,7 @@ impl AppTheme {
     view: `use dioxus::prelude::*;
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct AppState {
     pub workspace_name: String,
     pub auto_sync: bool,
@@ -425,32 +425,52 @@ pub enum UiMessage {
     OnApplyClick,
 }
 
+pub trait UiHandler {
+    fn dispatch(&mut self, state: &mut AppState, message: UiMessage);
+}
+
 #[component]
-pub fn GeneratedView(state: Signal<AppState>) -> Element {
+pub fn AppUi<H: UiHandler + Clone + PartialEq + 'static>(
+    state: AppState,
+    handler: H,
+) -> Element {
     rsx! {
         div {
             style: "display: flex; flex-direction: column; gap: 12px;",
             span { "Workspace settings" }
             input {
                 r#type: "text",
-                value: format!("{}", state.read().workspace_name),
-                oninput: move |evt: FormEvent| {
-                    state.write().workspace_name = evt.value();
+                value: format!("{}", state.workspace_name),
+                oninput: {
+                    let mut state = state.clone();
+                    let mut handler = handler.clone();
+                    move |evt: FormEvent| {
+                        handler.dispatch(&mut state, UiMessage::OnWorkspaceNameChange(evt.value()));
+                    }
                 },
             }
             label {
                 input {
                     r#type: "checkbox",
-                    checked: state.read().auto_sync,
-                    onchange: move |evt: FormEvent| {
-                        state.write().auto_sync = evt.value() == "true";
+                    checked: state.auto_sync,
+                    onchange: {
+                        let mut state = state.clone();
+                        let mut handler = handler.clone();
+                        move |evt: FormEvent| {
+                            let is_checked = evt.value() == "true";
+                            handler.dispatch(&mut state, UiMessage::OnAutoSyncToggle(is_checked));
+                        }
                     },
-                }
+                },
                 "Auto-sync on save"
             }
             button {
-                onclick: move |_| {
-                    handler.dispatch(&mut state.write(), UiMessage::OnApplyClick);
+                onclick: {
+                    let mut state = state.clone();
+                    let mut handler = handler.clone();
+                    move |_| {
+                        handler.dispatch(&mut state, UiMessage::OnApplyClick);
+                    }
                 },
                 "Apply changes"
             }

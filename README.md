@@ -1,109 +1,67 @@
 # Ruxel Studio
 
-[![Version](https://img.shields.io/badge/version-v0.6.1-blue.svg)](https://marketplace.visualstudio.com/items?itemName=c0mbit.ruxel-studio)
-[![VS Code Marketplace](https://badgen.net/vs-marketplace/v/c0mbit.ruxel-studio?icon=visualstudio&cache=300)](https://marketplace.visualstudio.com/items?itemName=c0mbit.ruxel-studio)
-[![Installs](https://badgen.net/vs-marketplace/i/c0mbit.ruxel-studio?cache=300)](https://marketplace.visualstudio.com/items?itemName=c0mbit.ruxel-studio)
-[![CI/CD](https://github.com/c0mbit/ruxel-studio/actions/workflows/release.yml/badge.svg)](https://github.com/c0mbit/ruxel-studio/actions/workflows/release.yml)
+[![Version](https://img.shields.io/badge/version-v0.7.0-blue.svg)](https://marketplace.visualstudio.com/items?itemName=c0mbit.ruxel-studio)
+[![VS Marketplace](https://img.shields.io/visual-studio-marketplace/v/c0mbit.ruxel-studio?style=flat&label=VS%20Marketplace&color=orange)](https://marketplace.visualstudio.com/items?itemName=c0mbit.ruxel-studio)
+[![Installs](https://img.shields.io/visual-studio-marketplace/i/c0mbit.ruxel-studio?style=flat&label=installs&color=brightgreen)](https://marketplace.visualstudio.com/items?itemName=c0mbit.ruxel-studio)
+[![Docs](https://img.shields.io/badge/docs-ruxel--studio-0ea5e9.svg?style=flat)](https://c0mbit.github.io/ruxel-studio/)
+[![Release](https://github.com/c0mbit/ruxel-studio/actions/workflows/release.yml/badge.svg)](https://github.com/c0mbit/ruxel-studio/actions/workflows/release.yml)
 [![License: MIT / Apache-2.0](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-blue.svg)](https://github.com/c0mbit/ruxel-studio/blob/main/LICENSE.md)
 [![Portfolio](https://img.shields.io/badge/Author-c0mbit.github.io-181717?logo=githubpages)](https://c0mbit.github.io/)
 
-**Ruxel Studio** is a native visual drag-and-drop UI builder and Scene Builder for **Rust desktop applications**, built directly inside Visual Studio Code.
+**Ruxel Studio** is a visual drag-and-drop UI builder and Scene Builder for **Rust desktop applications**, built directly inside Visual Studio Code. Powered by a bundled local AST daemon (`rux-daemon`), it delivers lossless two-way synchronization between `.rux` layout files and idiomatic source code with zero runtime crates and zero vendor lock-in.
 
-Design layouts visually with Figma-like speed while keeping full ownership of clean, idiomatic Rust code. Powered by a local Rust AST daemon (`rux-daemon`), Ruxel Studio delivers lossless two-way synchronization between `.rux` layout files and your Rust UI frameworks — with zero vendor lock-in.
-
----
-
-## Supported Rust Frameworks
-
-| Framework | Layout & UI Codegen | Design Tokens (`theme.rs`) | Visual Event Wiring | Animation Codegen | Instant WASM Preview |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| **Iced** | ✅ | ✅ | ✅ | ✅ (`animations.rs`) | — |
-| **egui** | ✅ | ✅ | ✅ | ✅ (`animations.rs`) | ✅ |
-| **Slint** | ✅ | ✅ (`ThemeTokens`) | ✅ | ✅ (`animate` blocks) | — |
-| **Dioxus** | ✅ | ✅ (CSS variables + Rust) | ✅ | ✅ (`animations.css`) | ✅ |
+> **Official Documentation:** [c0mbit.github.io/ruxel-studio](https://c0mbit.github.io/ruxel-studio/)  
+> [Quickstart](https://c0mbit.github.io/ruxel-studio/docs/getting-started/quickstart/) · [Frameworks](https://c0mbit.github.io/ruxel-studio/docs/frameworks/iced/) · [Widget Catalog](https://c0mbit.github.io/ruxel-studio/docs/reference/widgets/) · [Keyboard Shortcuts](https://c0mbit.github.io/ruxel-studio/docs/reference/keyboard-shortcuts/) · [Troubleshooting](https://c0mbit.github.io/ruxel-studio/docs/troubleshooting/) · [Changelog](https://c0mbit.github.io/ruxel-studio/docs/changelog/)
 
 ---
 
-## What's New in v0.6.0
+## Supported Frameworks
 
-### Developer Experience (DX) Trio
-* **Jump-to-Code:** Click **Jump to Code** from the Hierarchy tree or Inspector header to open the `.rux` definition or matching generated `.rs` widget side-by-side and highlight the exact line.
-* **LSP (`rust-analyzer`) Binding Autocomplete:** Live completion dropdowns in Inspector binding fields powered by VS Code symbol providers and `rust-analyzer`, with automatic fallback parsing when LSP is offline.
-* **Background Hot-Reload:** Toggle live background `cargo check` / `cargo run` watching directly from the top toolbar with real-time compilation status (`idle` / `compiling` / `running` / `error`) and automatic process cleanup.
-
-### Global Design System & `theme.rs` Export
-* Manage light/dark color palettes, spacing scales, border radii, shadows, and typography from a dedicated 4-tab **Design System** panel.
-* Bind widget properties to semantic theme tokens (`theme:primary`, spacing, radius, typography) so edits cascade reactively across the entire canvas.
-* Export an idiomatic, framework-aware `theme.rs` module directly to your workspace with one click.
-
-### Visual Event Binding (Node Editor)
-* Switch the center workspace between **Canvas** and **Interactions** to wire widget triggers (`on_press`, `on_click`, `on_change`, `on_submit`, `on_hover`, `on_focus`) to Rust handler functions using interactive SVG Bézier curves.
-* Discover existing Rust handlers from your workspace via LSP or create new handlers on the fly — compiled directly into framework-native event bindings and controller stubs.
-
-### Animation Timeline & Keyframes
-* Author multi-track keyframe animations directly in a collapsible bottom **Timeline** editor with draggable playhead scrubbing, `delay_ms`, and loop modes (`once`, `loop`, `ping_pong`).
-* Configure easing curves (`linear`, `ease_in`, `ease_out`, `ease_in_out`, `spring`) across opacity, transforms, dimensions, and colors with non-destructive live canvas preview.
-* Generate framework-native interpolation code (`animations.rs`, Slint `animate` blocks, or Dioxus `@keyframes`).
-
-### AI Prompt-to-Canvas
-* Generate complete layouts or insert components into the current selection using natural language prompts directly inside the canvas.
-* Works with **local LLMs** (Ollama, `llama.cpp`, or any OpenAI-compatible localhost endpoint) as well as **OpenAI**, **Anthropic**, and **Google Gemini**.
-* Every AI response is strictly validated against the Ruxel AST schema and integrates natively with the Undo/Redo stack.
-
-### Instant WASM Share Preview & Web Export
-* Compile **egui** and **Dioxus** interfaces to WebAssembly in the background and preview them live inside an embedded CSP-safe iframe, in your external browser, or in VS Code Simple Browser.
-* Export a standalone static WASM web bundle directly into your workspace for instant design reviews and sharing.
+| Framework | Language | Target Version | Codegen & Tokens | Events & Animations | Instant WASM Preview |
+| :--- | :--- | :--- | :---: | :---: | :---: |
+| **Iced** | Rust | `0.14.0` | ✅ (`theme.rs`) | ✅ (`animations.rs`) | — |
+| **egui / eframe** | Rust | `0.38.1` (`egui_plot` `0.39.0`) | ✅ (`theme.rs`) | ✅ (`animations.rs`) | ✅ |
+| **Slint** | Rust | `1.19.1` | ✅ (`ThemeTokens`) | ✅ (`animate` blocks) | — |
+| **Dioxus** | Rust | `0.7.12` | ✅ (CSS vars + `theme.rs`) | ✅ (`animations.css`) | ✅ |
+| **Fyne** | Go | `v2.8.5` | ✅ (`theme.go`) | ✅ | — |
+| **Flet** | Python | `0.24.1` *(pinned)* | ✅ (`theme.py`) | ✅ | — |
 
 ---
 
-## Core Architecture & Features
+## What's New in v0.7.0
 
-* **Scene Builder Canvas:** Drag-and-drop widget hierarchy, container-relative snapping guides, zoom/pan viewport, and responsive device presets (Desktop, Tablet, Mobile, custom dimensions).
-* **Lossless Bidirectional AST Sync:** Custom metadata and unrecognized AST keys are preserved across visual edits; serialized edits are protected by an async edit queue to prevent race conditions.
-* **CRDT Real-Time Multiplayer:** Collaborate simultaneously via Yjs/Yrs (`rux-sync-server`) with in-place node identity preservation and synchronized Undo/Redo.
-* **Typed Property Inspector:** Context-aware enum selectors, color pickers, theme token pickers, and binding autocomplete.
-* **Cross-Platform Native Binaries:** Automatically staged binaries for **Windows (`win32-x64`)**, **Linux (`linux-x64`)**, and **macOS (`darwin-arm64` / `darwin-x64`)**.
+- **1-Click Local Sync Server:** Start and stop the bundled `rux-sync-server` directly inside the **Multiplayer Collaboration (CRDT)** modal with automatic `/health` adoption, hardened loopback Webview CSP, and clean shutdown.
+- **Official Documentation Portal & Contextual Help:** Launched [c0mbit.github.io/ruxel-studio](https://c0mbit.github.io/ruxel-studio/) with 23 code-verified guides, Pagefind search, contextual `? Docs ↗` links across onboarding/modals/status pills, and **`Ruxel Studio: Open Documentation`**.
+- **Responsive Canvas Toolbar:** Adaptive container-query breakpoints (`Wide`, `Medium`, `Narrow`) with a **`View ▾`** overflow menu and widened tabular-numeral `W`/`H` viewport inputs so 4-digit dimensions never clip.
+- **Updated Framework Codegen & PR-Based AI Sync:** Synced targets to **Iced `0.14.0`**, **egui `0.38.1`**, **Slint `1.19.1`**, **Dioxus `0.7.12`**, and **Fyne `v2.8.5`**, and switched `ai-framework-sync.yml` to open reviewable `chore/ai-framework-sync` Pull Requests via `gemini-3.5-flash-lite`.
+
+---
+
+## Core Capabilities
+
+- **Scene Builder & 40 Widgets:** Drag-and-drop containers, forms, `DataGrid`, `Chart`, `TreeView`, and 3D viewports with snapping guides, zoom/pan, and device presets.
+- **Global Design System:** Manage Light/Dark color palettes, spacing, radii, typography, and shadows; bind semantic `theme:*` tokens and export `theme.rs`.
+- **Visual Interactions & Animations:** Wire widget events to Rust handlers via Bezier node graphs and author keyframe tracks (`Linear`, `EaseIn`, `EaseOut`, `EaseInOut`, `Spring`, `Bounce`).
+- **DX Trio:** Jump-to-Code, `rust-analyzer` LSP binding autocomplete, and background Cargo Hot-Reload.
+- **AI Prompt-to-Canvas & Figma Import:** Generate layouts with local Ollama/`llama.cpp` or cloud LLMs (OpenAI, Anthropic, Gemini via `SecretStorage`), or import Figma frames offline/REST.
+- **Cross-Platform Bundled Binaries:** Prebuilt `rux-daemon` and `rux-sync-server` for `win32-x64`, `linux-x64`, `darwin-arm64`, and `darwin-x64`.
 
 ---
 
 ## Quick Start
 
-1. **Install** **Ruxel Studio** from the VS Code Marketplace. Platform binaries for `rux-daemon` and `rux-sync-server` are bundled automatically.
-2. **Open or create** any `.rux` layout file — VS Code will open the Ruxel Studio visual editor automatically.
-3. **Design & Sync:** Drag widgets onto the canvas, configure tokens in **Design System**, wire events in **Interactions**, or animate properties in **Timeline**.
-4. **Export Rust Code:** Open the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`) and run **Ruxel: Generate & Export Rust Code**, or use the toolbar export actions for `theme.rs` and WASM bundles.
-5. **Configure AI (Optional):** Set `ruxel.ai.provider`, `ruxel.ai.endpoint`, and `ruxel.ai.model` in VS Code Settings, then run **Ruxel Studio: Set AI Provider API Key** from the Command Palette if using a cloud provider.
+1. Install **Ruxel Studio** (`c0mbit.ruxel-studio`) from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=c0mbit.ruxel-studio).
+2. Create or open any `.rux` file — choose **Iced**, **egui**, **Slint**, or **Dioxus** on the onboarding card.
+3. Design visually, bind semantic tokens, and click **EXPORT** (or run **`Ruxel: Generate & Export Rust Code`**).
 
----
-
-## Configuration & Commands
-
-### Key Settings
-
-| Setting | Description |
-| :--- | :--- |
-| `ruxel.ai.provider` | AI backend for Prompt-to-Canvas (`local`, `openai`, `anthropic`, `gemini`). |
-| `ruxel.ai.endpoint` | API endpoint URL (defaults to local OpenAI-compatible server for `local` mode). |
-| `ruxel.ai.model` | Model identifier used for UI generation. |
-| `ruxel.daemonPath` | Optional custom path to `rux-daemon` (trusted workspaces only). |
-| `ruxel.syncServerPath` | Optional custom path to `rux-sync-server` (trusted workspaces only). |
-
-### Command Palette Actions
-
-* **Ruxel: Validate Active Document** — Run structural AST validation on the active `.rux` editor.
-* **Ruxel: Format Active Document** — Format the active `.rux` layout cleanly.
-* **Ruxel: Generate & Export Rust Code** — Emit framework-specific Rust source files into your workspace.
-* **Ruxel Studio: Set AI Provider API Key** — Securely save an API key in VS Code `SecretStorage`.
+For step-by-step Cargo wiring and settings reference, see the [Quickstart](https://c0mbit.github.io/ruxel-studio/docs/getting-started/quickstart/) and [Cargo Integration](https://c0mbit.github.io/ruxel-studio/docs/getting-started/cargo-integration/) guides.
 
 ---
 
 ## Security & Workspace Trust
 
-Ruxel Studio is built with strict VS Code security boundaries:
-* **VS Code Workspace Trust:** In untrusted workspaces, only bundled extension binaries are allowed; workspace binaries, `cargo` hot-reload, and WASM compilation are automatically disabled.
-* **Encrypted Secret Storage:** AI provider API keys are stored exclusively in VS Code's `SecretStorage` and never exposed to the Webview; all LLM requests execute inside the Extension Host.
-* **Strict Webview CSP:** Network and iframe directives are locked down to explicit local origins with zero external wildcards.
-* **Path Traversal Protection:** Every file export (`theme.rs`, generated Rust code, WASM bundles) is strictly validated against workspace root boundaries.
+- **Workspace Trust:** Restricted Mode allows visual editing with bundled binaries only; custom binary overrides, local `rux-sync-server`, Cargo Hot-Reload, and WASM compilation require a trusted workspace.
+- **SecretStorage & CSP:** API keys live strictly in VS Code `SecretStorage` inside the Extension Host. Webview CSP locks `connect-src` and `frame-src` to explicit local origins with path-traversal containment on every export.
 
 ---
 
@@ -111,17 +69,18 @@ Ruxel Studio is built with strict VS Code security boundaries:
 
 ### Monorepo Structure
 
-* `packages/extension` — VS Code extension host, IPC bridge, LSP integration, AI service, and daemon lifecycle.
-* `packages/webview` — React + Zustand visual canvas, Design System, Interactions Node Editor, and Animation Timeline.
-* `packages/shared-types` — Shared TypeScript AST schemas and typed IPC contracts.
-* `crates/*` — Rust workspace (`rux-ast`, `rux-codegen`, `rux-daemon`, `rux-sync-server`, `rux-figma`, `rux-autopatch`).
+- `packages/extension` — VS Code extension host, IPC bridge, LSP integration, AI service, and daemon/sync-server lifecycle.
+- `packages/webview` — React + Zustand visual canvas, Design System, Interactions editor, and Animation Timeline.
+- `packages/shared-types` — Shared TypeScript AST schemas, `DOCS_URLS` registry, and typed IPC contracts.
+- `crates/*` — Rust workspace (`rux-ast`, `rux-codegen`, `rux-daemon`, `rux-sync-server`, `rux-figma`, `rux-autopatch`).
+- `website` — Standalone Astro + Starlight documentation portal and landing page.
 
 ### Prerequisites
 
-* **Node.js** 20+ and **npm**
-* **Rust** toolchain (`rustup` and `cargo`)
+- **Node.js** 20+ and **npm**
+- **Rust** toolchain (`rustup` and `cargo`)
 
-### Build & Test
+### Build, Test & Package
 
 ```bash
 npm install
@@ -129,14 +88,10 @@ npm run build
 cargo build --release --workspace
 ```
 
-Run all TypeScript and Rust test suites:
-
 ```bash
 npm test
 cargo test --workspace
 ```
-
-Stage compiled binaries and package a local `.vsix`:
 
 ```bash
 node scripts/stage-release.mjs
@@ -150,12 +105,10 @@ npx vsce package --no-dependencies
 
 Created and maintained by **Oleksandr Holovanov** (`c0mbit`).
 
-* **Portfolio:** [c0mbit.github.io](https://c0mbit.github.io/)
-* **GitHub:** [github.com/c0mbit](https://github.com/c0mbit)
-* **LinkedIn:** [linkedin.com/in/oleksandr-holovanov](https://www.linkedin.com/in/oleksandr-holovanov)
-* **Issues & Feature Requests:** [GitHub Issues](https://github.com/c0mbit/ruxel-studio/issues)
-
----
+- **Docs:** [c0mbit.github.io/ruxel-studio](https://c0mbit.github.io/ruxel-studio/)
+- **Portfolio:** [c0mbit.github.io](https://c0mbit.github.io/)
+- **GitHub:** [github.com/c0mbit/ruxel-studio](https://github.com/c0mbit/ruxel-studio)
+- **Issues:** [GitHub Issues](https://github.com/c0mbit/ruxel-studio/issues)
 
 ## License
 

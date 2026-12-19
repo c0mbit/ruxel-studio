@@ -53,6 +53,16 @@ function collectHtmlFiles(dir) {
   return results;
 }
 
+function extractElementIds(html) {
+  const ids = new Set();
+  const idPattern = /\bid=(?:"([^"]+)"|'([^']+)')/g;
+  let match;
+  while ((match = idPattern.exec(html)) !== null) {
+    ids.add(match[1] ?? match[2]);
+  }
+  return ids;
+}
+
 function resolveDistTarget(basePath, pathname) {
   const rel = pathname.slice(basePath.length).replace(/^\/+|\/+$/g, "");
   if (!rel) {
@@ -71,7 +81,103 @@ function resolveDistTarget(basePath, pathname) {
   return null;
 }
 
-function main() {
+async function fetchWithRetry(url, timeoutMs = 15000, maxRetries = 2) {
+  let lastError;
+  for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const response = await fetch(url, {
+        signal: controller.signal,
+        redirect: "follow",
+        headers: { "User-Agent": "ruxel-studio-docs-verifier/0.7.0" },
+      });
+      const body = await response.text();
+      clearTimeout(timer);
+      if (response.status >= 500 && attempt < maxRetries) {
+        await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)));
+        continue;
+      }
+      return { status: response.status, body };
+    } catch (error) {
+      clearTimeout(timer);
+      lastError = error;
+      if (attempt < maxRetries) {
+        await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)));
+      }
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error(String(lastError));
+}
+
+async function verifyLive() {
+  if (!existsSync(docsTsPath)) {
+    console.error(`Missing docs registry: ${docsTsPath}`);
+    process.exit(1);
+  }
+
+  const source = readFileSync(docsTsPath, "utf8");
+  const { baseUrl, entries } = parseDocsRegistry(source);
+  const pageCache = new Map();
+  const failures = [];
+  let verifiedCount = 0;
+
+  for (const { key, url } of entries) {
+    let parsed;
+    try {
+      parsed = new URL(url);
+    } catch {
+      failures.push(`[${key}] Invalid URL: ${url}`);
+      continue;
+    }
+
+    const pageUrl = `${parsed.origin}${parsed.pathname}${parsed.search}`;
+    if (!pageCache.has(pageUrl)) {
+      try {
+        const fetched = await fetchWithRetry(pageUrl);
+        pageCache.set(pageUrl, {
+          status: fetched.status,
+          ids: extractElementIds(fetched.body),
+        });
+      } catch (error) {
+        const msg = error instanceof Error ? error.message : String(error);
+        pageCache.set(pageUrl, { status: 0, ids: new Set(), error: msg });
+      }
+    }
+
+    const entry = pageCache.get(pageUrl);
+    if (entry.status !== 200) {
+      failures.push(
+        `[${key}] HTTP ${entry.status} for ${url}${entry.error ? ` (${entry.error})` : ""}`,
+      );
+      continue;
+    }
+
+    if (parsed.hash.length > 1) {
+      const fragment = decodeURIComponent(parsed.hash.slice(1));
+      if (!entry.ids.has(fragment)) {
+        failures.push(`[${key}] Missing live anchor id="${fragment}" on ${pageUrl}`);
+        continue;
+      }
+    }
+
+    verifiedCount += 1;
+  }
+
+  if (failures.length > 0) {
+    console.error(`Live verification failed (${verifiedCount}/${entries.length} passed):`);
+    for (const failure of failures) {
+      console.error(`- ${failure}`);
+    }
+    process.exit(1);
+  }
+
+  console.log(
+    `Live verification passed: ${verifiedCount}/${entries.length} routes & anchors returned HTTP 200 on ${baseUrl}/ (${pageCache.size} unique pages fetched)`,
+  );
+}
+
+function verifyLocal() {
   if (!existsSync(docsTsPath)) {
     console.error(`Missing docs registry: ${docsTsPath}`);
     process.exit(1);
@@ -97,14 +203,7 @@ function main() {
 
   function getElementIds(filePath) {
     if (!idsCache.has(filePath)) {
-      const html = getHtml(filePath);
-      const ids = new Set();
-      const idPattern = /\bid=(?:"([^"]+)"|'([^']+)')/g;
-      let match;
-      while ((match = idPattern.exec(html)) !== null) {
-        ids.add(match[1] ?? match[2]);
-      }
-      idsCache.set(filePath, ids);
+      idsCache.set(filePath, extractElementIds(getHtml(filePath)));
     }
     return idsCache.get(filePath);
   }
@@ -189,9 +288,7 @@ function main() {
         const fragment = decodeURIComponent(rawHref.slice(1));
         internalAnchorsChecked += 1;
         if (!getElementIds(filePath).has(fragment)) {
-          failures.push(
-            `Broken same-page anchor "#${fragment}" in ${relSource}`,
-          );
+          failures.push(`Broken same-page anchor "#${fragment}" in ${relSource}`);
         }
         continue;
       }
@@ -246,4 +343,9 @@ function main() {
   );
 }
 
-main();
+const isLive = process.argv.includes("--live");
+if (isLive) {
+  await verifyLive();
+} else {
+  verifyLocal();
+}

@@ -2,6 +2,7 @@ export const DEFAULT_LOCAL_PREVIEW_PORTS = [4040, 8080, 8787, 3000, 4173, 5173] 
 
 export interface WebviewCspOptions {
     readonly syncServerUrl?: string;
+    readonly localSyncServerUrl?: string;
     readonly previewPorts?: readonly number[];
 }
 
@@ -45,6 +46,8 @@ export function buildWebviewCsp(
     options: WebviewCspOptions = {}
 ): string {
     const portSet = new Set<number>(DEFAULT_LOCAL_PREVIEW_PORTS);
+    const localSyncPort = extractPortFromUrl(options.localSyncServerUrl) ?? 4040;
+    portSet.add(localSyncPort);
     const syncPort = extractPortFromUrl(options.syncServerUrl);
     if (syncPort !== null) {
         portSet.add(syncPort);
@@ -62,9 +65,12 @@ export function buildWebviewCsp(
         explicitLocalOrigins.push(`http://127.0.0.1:${port}`, `http://localhost:${port}`);
     }
 
-    const syncOrigin = extractWebSocketOrigin(options.syncServerUrl);
     const connectSources = [
         cspSource,
+        `ws://127.0.0.1:${localSyncPort}`,
+        `ws://localhost:${localSyncPort}`,
+        `http://127.0.0.1:${localSyncPort}`,
+        `http://localhost:${localSyncPort}`,
         "ws://127.0.0.1:*",
         "ws://localhost:*",
         "wss://127.0.0.1:*",
@@ -72,8 +78,11 @@ export function buildWebviewCsp(
         "http://127.0.0.1:*",
         "http://localhost:*",
     ];
-    if (syncOrigin && !connectSources.includes(syncOrigin)) {
-        connectSources.push(syncOrigin);
+    for (const rawUrl of [options.syncServerUrl, options.localSyncServerUrl]) {
+        const origin = extractWebSocketOrigin(rawUrl);
+        if (origin && !connectSources.includes(origin)) {
+            connectSources.push(origin);
+        }
     }
 
     return [

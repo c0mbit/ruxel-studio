@@ -364,11 +364,6 @@ impl DioxusPlugin {
                 }
             }
             WidgetType::DataGrid => {
-                let field_ident = if let Some(binding) = &node.bindings.value {
-                    make_ident(&to_snake_case(binding))
-                } else {
-                    make_ident(&to_snake_case(&node.id))
-                };
                 quote! {
                     table {
                         style: "width: 100%; border-collapse: collapse;",

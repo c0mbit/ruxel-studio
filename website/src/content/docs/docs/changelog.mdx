@@ -1,19 +1,19 @@
 ---
 title: Changelog
-description: Release history for Ruxel Studio including upcoming v0.7.0 documentation and UX upgrades, v0.6.1 stabilization, and v0.6.0 feature milestones.
+description: Release history for Ruxel Studio including the v0.7.0 release, v0.6.1 stabilization, and v0.6.0 feature milestones.
 ---
 
 Track Ruxel Studio releases and download VSIX artifacts from [GitHub Releases](https://github.com/c0mbit/ruxel-studio/releases).
 
-## v0.7.0 (Upcoming)
+## v0.7.0 (2026-12-19)
 
-- **1-Click Local Sync Server**: Added **Start Local Sync Server** / **Stop Server** directly inside `MultiplayerModal` with automatic health-endpoint adoption and clean shutdown (`SyncServerManager`).
-- **Contextual Docs & Tooltips**: Added the unified `DOCS_URLS` registry (`packages/shared-types/src/docs.ts`), contextual `? Docs ↗` buttons across onboarding, modals, toolbar, and status pills, and the `Ruxel Studio: Open Documentation` Command Palette command.
-- **Responsive Canvas Toolbar**: Added container-query breakpoints (`Wide`, `Medium`, `Narrow`) with a **`View ▾`** overflow popover collapsing guides and cursor coordinates on narrow panels.
-- **Framework Codegen & Autopatch Sync**: Updated targets to **Iced `0.14.0`**, **egui / eframe `0.38.1`** (`egui_plot` `0.39.0`), **Slint `1.19.1`**, **Dioxus `0.7.10`**, and **Go Fyne `v2.8.5`** (Python Flet pinned at `0.24.1`). Switched `rux-autopatch` Gemini default to `gemini-3.5-flash-lite` with `429`/`503` exponential backoff retries and `pinned: true` framework skipping.
-- **Official Documentation Site**: Launched this standalone Astro + Starlight site with 23 code-verified guides and reference pages, Pagefind search, automated route/anchor/cross-link verification, and isolated GitHub Pages deployment.
+- **1-Click Local Sync Server**: Added **Start Local Sync Server** / **Stop Server** directly inside `MultiplayerModal` with automatic `/health` adoption, hardened loopback Webview CSP rules, and clean process shutdown (`SyncServerManager`).
+- **Official Documentation Portal**: Launched `https://c0mbit.github.io/ruxel-studio/` with a custom interactive landing page, 23 code-verified guides and reference pages, Pagefind search, sitemap generation, and automated build-time & live route/anchor verification.
+- **Contextual Tooltips & `? Docs ↗` Help**: Added the unified `DOCS_URLS` registry (`packages/shared-types/src/docs.ts`), contextual `? Docs ↗` links across onboarding, modals, toolbar, and status pills, and the `Ruxel Studio: Open Documentation` Command Palette command.
+- **Responsive Canvas Toolbar**: Added container-query breakpoints (`Wide`, `Medium`, `Narrow`), a **`View ▾`** overflow popover collapsing guides and cursor coordinates on narrow panels, and widened tabular-numeral `W`/`H` viewport inputs so 4-digit dimensions never clip.
+- **Framework Codegen & PR-Based AI Framework Sync**: Updated targets to **Iced `0.14.0`**, **egui / eframe `0.38.1`** (`egui_plot` `0.39.0`), **Slint `1.19.1`**, **Dioxus `0.7.12`**, and **Go Fyne `v2.8.5`** (Python Flet pinned at `0.24.1`). Converted `ai-framework-sync.yml` to open/update `chore/ai-framework-sync` Pull Requests using `gemini-3.5-flash-lite` with `429`/`503` retries and manual version bumping.
 
-## v0.6.1 (Current Extension Release)
+## v0.6.1
 
 - Hardened webview IPC with `READY` handshake retries/timeout recovery, iframe origin checks, and shared `Ruxel Studio` Output channel logging.
 - Added empty-file onboarding (**New Ruxel Layout** with Welcome Template and Blank Canvas actions) and JSON syntax error recovery screens.

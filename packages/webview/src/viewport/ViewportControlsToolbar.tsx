@@ -205,7 +205,7 @@ export const ViewportControlsToolbar: FC<ViewportControlsToolbarProps> = ({
                                 title="Custom preview width (px)"
                                 value={customDimensions.width}
                                 onChange={handleWidthChange}
-                                className="w-12 bg-zinc-900 border border-zinc-700/80 rounded px-1 text-center text-zinc-200 focus:outline-none focus:border-blue-500 font-mono text-xs shrink-0"
+                                className="w-16 bg-zinc-900 border border-zinc-700/80 rounded px-1.5 text-center text-zinc-200 focus:outline-none focus:border-blue-500 font-mono text-xs tabular-nums shrink-0"
                                 min={280}
                                 max={3840}
                             />
@@ -218,7 +218,7 @@ export const ViewportControlsToolbar: FC<ViewportControlsToolbarProps> = ({
                                 title="Custom preview height (px)"
                                 value={customDimensions.height}
                                 onChange={handleHeightChange}
-                                className="w-12 bg-zinc-900 border border-zinc-700/80 rounded px-1 text-center text-zinc-200 focus:outline-none focus:border-blue-500 font-mono text-xs shrink-0"
+                                className="w-16 bg-zinc-900 border border-zinc-700/80 rounded px-1.5 text-center text-zinc-200 focus:outline-none focus:border-blue-500 font-mono text-xs tabular-nums shrink-0"
                                 min={200}
                                 max={2560}
                             />

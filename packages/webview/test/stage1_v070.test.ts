@@ -128,4 +128,20 @@ test("Responsive canvas toolbar breakpoints and container-query CSS rules preven
     assert.ok(css.includes("@container canvas-toolbar (max-width: 759px)"));
     assert.ok(css.includes("white-space: nowrap"));
     assert.ok(css.includes("flex-shrink: 0"));
+
+    const toolbarPath = path.resolve(process.cwd(), "src", "viewport", "ViewportControlsToolbar.tsx");
+    const toolbarSource = fs.readFileSync(toolbarPath, "utf-8");
+    const widthInputMatch = toolbarSource.match(/data-testid="custom-width-input"[\s\S]*?\/>/);
+    const heightInputMatch = toolbarSource.match(/data-testid="custom-height-input"[\s\S]*?\/>/);
+    assert.ok(widthInputMatch, "custom-width-input must exist");
+    assert.ok(heightInputMatch, "custom-height-input must exist");
+    for (const [label, snippet] of [
+        ["custom-width-input", widthInputMatch[0]],
+        ["custom-height-input", heightInputMatch[0]],
+    ]) {
+        assert.ok(snippet.includes("w-16"), `${label} must use w-16`);
+        assert.ok(snippet.includes("px-1.5"), `${label} must use px-1.5`);
+        assert.ok(snippet.includes("tabular-nums"), `${label} must use tabular-nums`);
+        assert.equal(snippet.includes("w-12"), false, `${label} must not use w-12`);
+    }
 });

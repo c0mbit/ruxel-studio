@@ -273,8 +273,7 @@ impl SandboxVerifier {
         });
         config.save_to_path(config_path)?;
 
-        let bumped_version = bump_workspace_versions(&self.workspace_root)?;
-        Ok(bumped_version)
+        Ok(new_version.to_string())
     }
 }
 
