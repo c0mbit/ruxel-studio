@@ -152,17 +152,17 @@ impl IcedPlugin {
 
                 let btn_styled = if let Some(ref style) = node.properties.style {
                     let style_token: TokenStream = match style.to_lowercase().as_str() {
-                        "primary" => quote!(theme::Button::Primary),
-                        "secondary" => quote!(theme::Button::Secondary),
-                        "success" | "positive" => quote!(theme::Button::Success),
-                        "danger" | "destructive" => quote!(theme::Button::Destructive),
-                        "text" => quote!(theme::Button::Text),
+                        "primary" => quote!(button::primary),
+                        "secondary" => quote!(button::secondary),
+                        "success" | "positive" => quote!(button::success),
+                        "danger" | "destructive" => quote!(button::danger),
+                        "text" => quote!(button::text),
                         _ => {
                             if style.contains("::") {
-                                syn::parse_str(style).unwrap_or_else(|_| quote!(theme::Button::Primary))
+                                syn::parse_str(style).unwrap_or_else(|_| quote!(button::primary))
                             } else {
-                                let id = make_ident(style);
-                                quote!(theme::Button::#id)
+                                let id = make_ident(&to_snake_case(style));
+                                quote!(button::#id)
                             }
                         }
                     };
@@ -228,7 +228,7 @@ impl IcedPlugin {
                     .unwrap_or("assets/image.png");
 
                 quote! {
-                    image(image::Handle::from_memory(include_bytes!(#img_path)))
+                    image(image::Handle::from_bytes(include_bytes!(#img_path).as_slice()))
                 }
             }
             WidgetType::TextInput => {
@@ -299,11 +299,11 @@ impl IcedPlugin {
                 if let Some(ev) = on_toggle_handler {
                     let msg_variant = make_ident(&ev.message_variant);
                     quote! {
-                        checkbox(#label, #val_expr).on_toggle(UiMessage::#msg_variant)
+                        checkbox(#val_expr).label(#label).on_toggle(UiMessage::#msg_variant)
                     }
                 } else {
                     quote! {
-                        checkbox(#label, #val_expr)
+                        checkbox(#val_expr).label(#label)
                     }
                 }
             }
@@ -516,7 +516,7 @@ impl IcedPlugin {
                 {
                     quote! {
                         container(
-                            image(image::Handle::from_memory(include_bytes!(#img_path)))
+                            image(image::Handle::from_bytes(include_bytes!(#img_path).as_slice()))
                         )
                     }
                 } else {
@@ -575,7 +575,7 @@ impl CodeGenerator for IcedPlugin {
         FrameworkProfile {
             target_framework: TargetFramework::Iced,
             framework_name: "Iced".to_string(),
-            version: "0.13".to_string(),
+            version: "0.14".to_string(),
             language: "rust".to_string(),
             description: "Cross-platform GUI library for Rust focused on simplicity and type-safety with Elm architecture.".to_string(),
             ui_filename: "ui_generated.rs".to_string(),
@@ -600,8 +600,8 @@ impl CodeGenerator for IcedPlugin {
 
         let view_tokens = quote! {
             pub fn view<'a>(state: &'a AppState) -> iced::Element<'a, UiMessage> {
-                use iced::widget::{button, checkbox, column, container, mouse_area, pick_list, progress_bar, radio, row, scrollable, slider, text, text_input};
-                use iced::{theme, Alignment, Length};
+                use iced::widget::{button, checkbox, column, container, image, mouse_area, pick_list, progress_bar, radio, row, scrollable, slider, text, text_input};
+                use iced::{Alignment, Length};
 
                 #root_expr.into()
             }
@@ -655,7 +655,7 @@ impl CodeGenerator for IcedPlugin {
         diagnostics.push(CodegenDiagnostic {
             level: "info".to_string(),
             message: format!(
-                "Successfully generated Iced 0.13 UI ({} bytes) and controller ({} bytes)",
+                "Successfully generated Iced 0.14 UI ({} bytes) and controller ({} bytes)",
                 ui_generated_code.len(),
                 controller_code.len()
             ),
@@ -683,8 +683,8 @@ impl CodeGenerator for IcedPlugin {
                 let snake = crate::sanitizer::to_snake_case(comp_name);
                 let comp_tokens = self.generate_widget_expr(&comp_def.root, events);
                 let comp_code = format!(
-                    "//! Component {}\nuse iced::widget::*;\nuse iced::Element;\n\npub struct {};\n\nimpl {} {{\n    pub fn view<'a>() -> Element<'a, ()> {{\n        ({}).into()\n    }}\n}}\n",
-                    comp_name, comp_name, comp_name, comp_tokens
+                    "use iced::widget::*;\nuse iced::Element;\n\npub struct {};\n\nimpl {} {{\n    pub fn view<'a>() -> Element<'a, ()> {{\n        ({}).into()\n    }}\n}}\n",
+                    comp_name, comp_name, comp_tokens
                 );
                 let filename = comp_def.file_path.clone().unwrap_or_else(|| format!("src/components/{}.rs", snake));
                 auxiliary_files.push(GeneratedFile {
@@ -709,7 +709,7 @@ impl CodeGenerator for IcedPlugin {
             auxiliary_files,
             diagnostics,
             target_framework: TargetFramework::Iced,
-            framework_version: "0.13".to_string(),
+            framework_version: "0.14".to_string(),
         })
     }
 }

@@ -12,13 +12,14 @@ on:
 
 permissions:
   contents: write
+  pull-requests: write
 
 jobs:
   framework-sync:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           fetch-depth: 0
@@ -27,9 +28,9 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
-          node-version: 20
+          node-version: 22
           cache: 'npm'
 
       - name: Install npm dependencies
@@ -37,13 +38,21 @@ jobs:
 
       - name: Execute Autonomous Framework Sync
         env:
+          TARGET_FRAMEWORK: ${{ inputs.target_framework }}
           LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           LLM_PROVIDER: ${{ secrets.LLM_PROVIDER }}
           LLM_MODEL: ${{ secrets.LLM_MODEL }}
+          GEMINI_MODEL: ${{ secrets.GEMINI_MODEL }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if [ -n "${{ github.event.inputs.target_framework }}" ]; then
-            cargo run --bin rux-autopatch -- sync --apply --framework "${{ github.event.inputs.target_framework }}"
+          if [ -z "$LLM_API_KEY" ] && [ -z "$GEMINI_API_KEY" ] && [ -z "$OPENAI_API_KEY" ] && [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "No LLM API key secret configured (GEMINI_API_KEY, LLM_API_KEY, OPENAI_API_KEY, or ANTHROPIC_API_KEY). Running read-only framework check instead."
+            cargo run --bin rux-autopatch -- check
+          elif [ -n "$TARGET_FRAMEWORK" ]; then
+            cargo run --bin rux-autopatch -- sync --apply --framework "$TARGET_FRAMEWORK"
           else
             cargo run --bin rux-autopatch -- sync --apply
           fi

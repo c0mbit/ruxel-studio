@@ -322,23 +322,23 @@ fn test_plugin_registry_discovery() {
     assert_eq!(profiles.len(), 6);
 
     let iced = registry.get(TargetFramework::Iced).expect("Iced plugin must be registered");
-    assert_eq!(iced.profile().version, "0.13");
+    assert_eq!(iced.profile().version, "0.14");
     assert_eq!(iced.profile().language, "rust");
 
     let egui = registry.get(TargetFramework::Egui).expect("Egui plugin must be registered");
-    assert_eq!(egui.profile().version, "0.29");
+    assert_eq!(egui.profile().version, "0.38");
     assert_eq!(egui.profile().language, "rust");
 
     let slint = registry.get(TargetFramework::Slint).expect("Slint plugin must be registered");
-    assert_eq!(slint.profile().version, "1.8");
+    assert_eq!(slint.profile().version, "1.19");
     assert_eq!(slint.profile().language, "rust");
 
     let dioxus = registry.get(TargetFramework::Dioxus).expect("Dioxus plugin must be registered");
-    assert_eq!(dioxus.profile().version, "0.5");
+    assert_eq!(dioxus.profile().version, "0.7");
     assert_eq!(dioxus.profile().language, "rust");
 
     let fyne = registry.get(TargetFramework::Fyne).expect("Fyne plugin must be registered");
-    assert_eq!(fyne.profile().version, "v2.5");
+    assert_eq!(fyne.profile().version, "v2.8");
     assert_eq!(fyne.profile().language, "go");
 
     let flet = registry.get(TargetFramework::Flet).expect("Flet plugin must be registered");
@@ -358,7 +358,7 @@ fn test_iced_plugin_generation() {
     assert_eq!(output.ui_generated_filename, "ui_generated.rs");
     assert_eq!(output.controller_filename, "controller.rs");
     assert_eq!(output.target_framework, TargetFramework::Iced);
-    assert_eq!(output.framework_version, "0.13");
+    assert_eq!(output.framework_version, "0.14");
 
     let parsed_ui: Result<syn::File, _> = syn::parse_file(&output.ui_generated_code);
     assert!(parsed_ui.is_ok(), "Iced ui_generated.rs must parse as syn::File");
@@ -389,7 +389,7 @@ fn test_egui_plugin_generation() {
     assert_eq!(output.ui_generated_filename, "ui_generated.rs");
     assert_eq!(output.controller_filename, "controller.rs");
     assert_eq!(output.target_framework, TargetFramework::Egui);
-    assert_eq!(output.framework_version, "0.29");
+    assert_eq!(output.framework_version, "0.38");
 
     let parsed_ui: Result<syn::File, _> = syn::parse_file(&output.ui_generated_code);
     assert!(parsed_ui.is_ok(), "Egui ui_generated.rs must parse as syn::File");
@@ -420,13 +420,15 @@ fn test_slint_plugin_generation() {
     assert_eq!(output.ui_generated_filename, "ui_generated.rs");
     assert_eq!(output.controller_filename, "controller.rs");
     assert_eq!(output.target_framework, TargetFramework::Slint);
-    assert_eq!(output.framework_version, "1.8");
+    assert_eq!(output.framework_version, "1.19");
 
     assert_eq!(output.auxiliary_files.len(), 2);
     assert_eq!(output.auxiliary_files[0].filename, "ui_generated.slint");
     assert_eq!(output.auxiliary_files[1].filename, "theme.rs");
-    assert!(output.auxiliary_files[0].content.contains("export component MainWindow inherits Window"));
+    assert!(output.auxiliary_files[0].content.contains("HorizontalBox"));
     assert!(output.auxiliary_files[0].content.contains("VerticalBox"));
+    assert!(output.auxiliary_files[0].content.contains("import { Button, CheckBox, HorizontalBox, LineEdit, ProgressIndicator, ScrollView, Slider, VerticalBox } from \"std-widgets.slint\";"));
+    assert!(output.auxiliary_files[0].content.contains("export component MainWindow inherits Window"));
 
     let parsed_ui: Result<syn::File, _> = syn::parse_file(&output.ui_generated_code);
     assert!(parsed_ui.is_ok(), "Slint ui_generated.rs must parse as syn::File");
@@ -456,7 +458,7 @@ fn test_dioxus_plugin_generation() {
     assert_eq!(output.ui_generated_filename, "ui_generated.rs");
     assert_eq!(output.controller_filename, "controller.rs");
     assert_eq!(output.target_framework, TargetFramework::Dioxus);
-    assert_eq!(output.framework_version, "0.5");
+    assert_eq!(output.framework_version, "0.7");
 
     let parsed_ui: Result<syn::File, _> = syn::parse_file(&output.ui_generated_code);
     assert!(parsed_ui.is_ok(), "Dioxus ui_generated.rs must parse as syn::File");
@@ -486,7 +488,7 @@ fn test_fyne_plugin_generation() {
     assert_eq!(output.ui_generated_filename, "ui_generated.go");
     assert_eq!(output.controller_filename, "controller.go");
     assert_eq!(output.target_framework, TargetFramework::Fyne);
-    assert_eq!(output.framework_version, "v2.5");
+    assert_eq!(output.framework_version, "v2.8");
 
     assert!(output.ui_generated_code.contains("package main"));
     assert!(output.ui_generated_code.contains("type AppState struct"));
@@ -559,4 +561,104 @@ class Controller:
     assert!(output.controller_code.contains("def on_"));
 
     assert!(!output.controller_code.contains("//"));
+}
+
+#[test]
+fn test_latest_stable_framework_api_signatures() {
+    let mut root = create_test_node("root", WidgetType::VBox);
+
+    let mut btn = create_test_node("primary_btn", WidgetType::Button);
+    btn.properties.text = Some("Save".into());
+    btn.properties.style = Some("primary".to_string());
+    btn.properties.aria_label = Some("Save document".to_string());
+
+    let mut chk = create_test_node("agree_chk", WidgetType::Checkbox);
+    chk.properties.text = Some("Accept terms".into());
+    chk.bindings.value = Some("app_state.agreed".to_string());
+    chk.events.on_change = Some(EventHandler {
+        handler_name: "on_agree_toggle".to_string(),
+        message: Some("AgreeToggled".to_string()),
+        navigate_to: None,
+    });
+
+    let mut img = create_test_node("logo_img", WidgetType::Image);
+    img.properties.image_path = Some("assets/logo.png".to_string());
+
+    let mut input = create_test_node("search_input", WidgetType::TextInput);
+    input.bindings.value = Some("app_state.query".to_string());
+    input.events.on_submit = Some(EventHandler {
+        handler_name: "on_search_submit".to_string(),
+        message: Some("SearchSubmitted".to_string()),
+        navigate_to: None,
+    });
+
+    root.children = vec![btn, chk, img, input];
+    let doc = create_minimal_doc(root);
+    let options = CodegenOptions::default();
+
+    let iced_out = CodeGenerator::generate_for_framework(&doc, TargetFramework::Iced, None, &options).unwrap();
+    assert!(iced_out.ui_generated_code.contains("button::primary"));
+    assert!(!iced_out.ui_generated_code.contains("theme::Button::Primary"));
+    assert!(iced_out.ui_generated_code.contains("checkbox(state.agreed)"));
+    assert!(iced_out.ui_generated_code.contains(".label(\"Accept terms\")"));
+    assert!(iced_out.ui_generated_code.contains("image::Handle::from_bytes("));
+    assert!(iced_out.ui_generated_code.contains("use iced::{Alignment, Length};"));
+    assert!(iced_out.ui_generated_code.contains("image,"));
+
+    let egui_out = CodeGenerator::generate_for_framework(&doc, TargetFramework::Egui, None, &options).unwrap();
+    assert!(egui_out.ui_generated_code.contains("egui::Role::Button"));
+    assert!(egui_out.ui_generated_code.contains("ui.is_enabled()"));
+
+    let dioxus_out = CodeGenerator::generate_for_framework(&doc, TargetFramework::Dioxus, None, &options).unwrap();
+    assert!(!dioxus_out.ui_generated_code.contains("state.borrow()"));
+    assert!(dioxus_out.ui_generated_code.contains("state.query.clone()"));
+}
+
+#[test]
+fn test_reverse_parse_iced_014_checkbox_label_and_button_style() {
+    let mut root = create_test_node("root", WidgetType::VBox);
+
+    let mut btn = create_test_node("btn_submit", WidgetType::Button);
+    btn.properties.text = Some("Submit".into());
+    btn.events.on_click = Some(EventHandler {
+        handler_name: "on_submit".to_string(),
+        message: Some("OnSubmit".to_string()),
+        navigate_to: None,
+    });
+
+    let mut chk = create_test_node("chk_agree", WidgetType::Checkbox);
+    chk.properties.text = Some("Accept terms".into());
+    chk.bindings.value = Some("app_state.chk_agree".to_string());
+    chk.events.on_click = Some(EventHandler {
+        handler_name: "on_agree_toggle".to_string(),
+        message: Some("OnAgreeToggle".to_string()),
+        navigate_to: None,
+    });
+
+    root.children = vec![btn, chk];
+    let mut doc = create_minimal_doc(root);
+
+    let iced_code = r#"
+        pub fn view<'a>(state: &'a AppState) -> iced::Element<'a, UiMessage> {
+            use iced::widget::{button, checkbox, column, text};
+            column![
+                button(text("Confirm")).on_press(UiMessage::OnSubmit).style(button::primary),
+                checkbox(state.chk_agree).label("Keep me signed in").on_toggle(UiMessage::OnAgreeToggle)
+            ]
+            .spacing(8.0)
+            .into()
+        }
+    "#;
+
+    let report = rux_codegen::reverse_parser::ReverseParser::patch_document(
+        &mut doc,
+        iced_code,
+        Some(TargetFramework::Iced),
+    )
+    .expect("Iced 0.14 reverse parsing should succeed");
+
+    assert!(report.patched_nodes_count >= 2);
+    assert_eq!(doc.root.children[0].properties.text.as_deref(), Some("Confirm"));
+    assert_eq!(doc.root.children[0].properties.style.as_deref(), Some("primary"));
+    assert_eq!(doc.root.children[1].properties.text.as_deref(), Some("Keep me signed in"));
 }

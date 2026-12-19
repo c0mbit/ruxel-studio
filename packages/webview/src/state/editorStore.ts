@@ -249,7 +249,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     uiGeneratedFilename: "ui_generated.rs",
     controllerFilename: "controller.rs",
     auxiliaryFiles: [],
-    frameworkVersion: "0.13",
+    frameworkVersion: "0.14",
     codegenDiagnostics: [],
     isGeneratingCode: false,
     lastExportResult: null,

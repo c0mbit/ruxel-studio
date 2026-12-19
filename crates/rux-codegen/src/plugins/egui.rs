@@ -502,7 +502,7 @@ impl EguiPlugin {
 
                 let aria_stmt = if let Some(aria) = &node.properties.aria_label {
                     quote! {
-                        btn_res.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, #aria));
+                        btn_res.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, ui.is_enabled(), #aria));
                     }
                 } else {
                     quote! {}
@@ -550,7 +550,7 @@ impl EguiPlugin {
 
                 if let Some(aria) = &node.properties.aria_label {
                     quote! {
-                        #lbl_core.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Label, #aria));
+                        #lbl_core.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Label, ui.is_enabled(), #aria));
                     }
                 } else {
                     quote! {
@@ -831,7 +831,7 @@ impl EguiPlugin {
                         .legend(egui_plot::Legend::default())
                         .show(ui, |plot_ui| {
                             let points = egui_plot::PlotPoints::new(vec![[0.0, 10.0], [1.0, 25.0], [2.0, 42.0], [3.0, 68.0]]);
-                            plot_ui.line(egui_plot::Line::new(points).name(#series_name));
+                            plot_ui.line(egui_plot::Line::new(#series_name, points));
                         });
                 }
             }
@@ -938,7 +938,7 @@ impl CodeGenerator for EguiPlugin {
         FrameworkProfile {
             target_framework: TargetFramework::Egui,
             framework_name: "egui".to_string(),
-            version: "0.29".to_string(),
+            version: "0.38".to_string(),
             language: "rust".to_string(),
             description: "Immediate mode GUI library for Rust designed to be simple, fast, and highly portable.".to_string(),
             ui_filename: "ui_generated.rs".to_string(),
@@ -1019,7 +1019,7 @@ impl CodeGenerator for EguiPlugin {
         diagnostics.push(CodegenDiagnostic {
             level: "info".to_string(),
             message: format!(
-                "Successfully generated egui 0.29 UI ({} bytes) and controller ({} bytes)",
+                "Successfully generated egui 0.38 UI ({} bytes) and controller ({} bytes)",
                 ui_generated_code.len(),
                 controller_code.len()
             ),
@@ -1047,8 +1047,8 @@ impl CodeGenerator for EguiPlugin {
                 let snake = crate::sanitizer::to_snake_case(comp_name);
                 let comp_tokens = self.generate_widget_stmts(&comp_def.root, events);
                 let comp_code = format!(
-                    "//! Component {}\nuse egui::Ui;\n\npub struct {};\n\nimpl {} {{\n    pub fn show(ui: &mut Ui) {{\n        {}\n    }}\n}}\n",
-                    comp_name, comp_name, comp_name, comp_tokens
+                    "use egui::Ui;\n\npub struct {};\n\nimpl {} {{\n    pub fn show(ui: &mut Ui) {{\n        {}\n    }}\n}}\n",
+                    comp_name, comp_name, comp_tokens
                 );
                 let filename = comp_def.file_path.clone().unwrap_or_else(|| format!("src/components/{}.rs", snake));
                 auxiliary_files.push(GeneratedFile {
@@ -1073,7 +1073,7 @@ impl CodeGenerator for EguiPlugin {
             auxiliary_files,
             diagnostics,
             target_framework: TargetFramework::Egui,
-            framework_version: "0.29".to_string(),
+            framework_version: "0.38".to_string(),
         })
     }
 }

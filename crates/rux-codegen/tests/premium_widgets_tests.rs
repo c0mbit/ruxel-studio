@@ -70,7 +70,7 @@ fn test_egui_codegen_chart() {
 
     assert!(output.ui_generated_code.contains("egui_plot::Plot::new"));
     assert!(output.ui_generated_code.contains("ARR Growth"));
-    assert!(output.ui_generated_code.contains("plot_ui.line"));
+    assert!(output.ui_generated_code.contains("plot_ui.line(egui_plot::Line::new(\"ARR Growth\", points))"));
 }
 
 #[test]

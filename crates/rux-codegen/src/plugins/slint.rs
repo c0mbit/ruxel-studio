@@ -95,7 +95,7 @@ impl SlintPlugin {
         events: &[BoundEvent],
     ) -> String {
         let mut out = String::new();
-        out.push_str("import { Button, CheckBox, Slider, ProgressIndicator, LineEdit, ScrollView } from \"std-widgets.slint\";\n\n");
+        out.push_str("import { Button, CheckBox, HorizontalBox, LineEdit, ProgressIndicator, ScrollView, Slider, VerticalBox } from \"std-widgets.slint\";\n\n");
         out.push_str("export component MainWindow inherits Window {\n");
 
         if let Some(w) = get_width(&doc.root) {
@@ -543,7 +543,7 @@ impl CodeGenerator for SlintPlugin {
         FrameworkProfile {
             target_framework: TargetFramework::Slint,
             framework_name: "Slint".to_string(),
-            version: "1.8".to_string(),
+            version: "1.19".to_string(),
             language: "rust".to_string(),
             description: "Declarative GUI toolkit for native desktop and embedded applications with Slint markup.".to_string(),
             ui_filename: "ui_generated.rs".to_string(),
@@ -614,7 +614,7 @@ impl CodeGenerator for SlintPlugin {
         diagnostics.push(CodegenDiagnostic {
             level: "info".to_string(),
             message: format!(
-                "Successfully generated Slint 1.8 markup and host code ({} bytes)",
+                "Successfully generated Slint 1.19 markup and host code ({} bytes)",
                 ui_generated_code.len()
             ),
             widget_id: None,
@@ -628,7 +628,7 @@ impl CodeGenerator for SlintPlugin {
             auxiliary_files,
             diagnostics,
             target_framework: TargetFramework::Slint,
-            framework_version: "1.8".to_string(),
+            framework_version: "1.19".to_string(),
         })
     }
 }

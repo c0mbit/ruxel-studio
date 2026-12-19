@@ -346,7 +346,6 @@ impl ReverseParser {
         let mut assigned_old: Vec<bool> = vec![false; old_children.len()];
         let mut element_matches: Vec<Option<usize>> = vec![None; elements.len()];
 
-        // Pass 1: Exact ID match via events (e.g. on_press UiMessage variant)
         for (elem_idx, elem_expr) in elements.iter().enumerate() {
             let call_info = unwrap_call_chain(elem_expr);
             if let Some(target_id) = find_widget_id_from_calls(&call_info, events) {
@@ -361,14 +360,15 @@ impl ReverseParser {
             }
         }
 
-        // Pass 2: Type AND text/placeholder match
         for (elem_idx, elem_expr) in elements.iter().enumerate() {
             if element_matches[elem_idx].is_some() {
                 continue;
             }
             let call_info = unwrap_call_chain(elem_expr);
             let inferred_type = infer_iced_widget_type(&call_info);
-            let elem_text = extract_string_from_call_args(&call_info.base_args)
+            let elem_text = extract_label_method_value(&call_info)
+                .map(|pv| pv.as_str().to_string())
+                .or_else(|| extract_string_from_call_args(&call_info.base_args))
                 .or_else(|| extract_image_path_from_expr(elem_expr));
 
             if let (Some(wtype), Some(ref text)) = (inferred_type, &elem_text) {
@@ -386,7 +386,6 @@ impl ReverseParser {
             }
         }
 
-        // Pass 3: Same widget type match
         for (elem_idx, elem_expr) in elements.iter().enumerate() {
             if element_matches[elem_idx].is_some() {
                 continue;
@@ -404,7 +403,6 @@ impl ReverseParser {
             }
         }
 
-        // Pass 4: Fallback to matching remaining in position order if lengths match
         if elements.len() == old_children.len() {
             for (elem_idx, old_match) in element_matches.iter_mut().enumerate() {
                 if old_match.is_none() && !assigned_old[elem_idx] {
@@ -414,7 +412,6 @@ impl ReverseParser {
             }
         }
 
-        // Record deletions for unassigned old children
         for (i, assigned) in assigned_old.iter().enumerate() {
             if !assigned {
                 patches.push(PropertyPatch {
@@ -438,7 +435,6 @@ impl ReverseParser {
                 Self::reconcile_iced_widget(&mut child, elem_expr, events, patches, sub_cache);
                 new_children.push(child);
             } else {
-                // New element added in code (e.g. prepended or appended)
                 let call_info = unwrap_call_chain(elem_expr);
                 let wtype = infer_iced_widget_type(&call_info).unwrap_or(WidgetType::Label);
                 let prefix = match wtype {
@@ -515,7 +511,14 @@ impl ReverseParser {
         }
 
         match node.widget_type {
-            WidgetType::Button | WidgetType::Label | WidgetType::Checkbox | WidgetType::RadioButton => {
+            WidgetType::Checkbox => {
+                if let Some(pv) = extract_label_method_value(&call_info)
+                    .or_else(|| extract_property_value_from_call_args(&call_info.base_args))
+                {
+                    patch_text_value(node, pv, patches);
+                }
+            }
+            WidgetType::Button | WidgetType::Label | WidgetType::RadioButton => {
                 if let Some(pv) = extract_property_value_from_call_args(&call_info.base_args) {
                     patch_text_value(node, pv, patches);
                 }
@@ -645,15 +648,15 @@ impl ReverseParser {
                         );
                     }
                     let arg_str = quote::quote!(#arg).to_string().replace(" ", "");
-                    let parsed_style = if arg_str.contains("Button::Primary") {
+                    let parsed_style = if arg_str.contains("Button::Primary") || arg_str.contains("button::primary") {
                         Some("primary")
-                    } else if arg_str.contains("Button::Secondary") {
+                    } else if arg_str.contains("Button::Secondary") || arg_str.contains("button::secondary") {
                         Some("secondary")
-                    } else if arg_str.contains("Button::Success") {
+                    } else if arg_str.contains("Button::Success") || arg_str.contains("button::success") {
                         Some("success")
-                    } else if arg_str.contains("Button::Destructive") {
+                    } else if arg_str.contains("Button::Destructive") || arg_str.contains("button::danger") {
                         Some("danger")
-                    } else if arg_str.contains("Button::Text") {
+                    } else if arg_str.contains("Button::Text") || arg_str.contains("button::text") {
                         Some("text")
                     } else {
                         None
@@ -1035,7 +1038,6 @@ impl ReverseParser {
                     }
                     *child_index += 1;
                 } else {
-                    // Unknown method on UI or widget -> map to GenericWidget
                     let full_call = quote::quote!(#method_call).to_string();
                     let generic_child = WidgetNode {
                         id: format!("generic_{}", *child_index + 1),
@@ -1357,14 +1359,23 @@ fn extract_ui_message_variant(expr: &Expr) -> Option<String> {
     }
 }
 
+fn extract_label_method_value(call_info: &UnwrappedCall<'_>) -> Option<PropertyValue> {
+    for (method_name, method_args) in &call_info.methods {
+        if *method_name == "label" {
+            if let Some(pv) = extract_property_value_from_call_args(method_args) {
+                return Some(pv);
+            }
+        }
+    }
+    None
+}
+
 pub fn extract_property_value_from_call_args(args: &[&Expr]) -> Option<PropertyValue> {
-    // First pass: prefer literal strings
     for arg in args {
         if let Some(pv @ PropertyValue::Static(_)) = extract_property_value(arg) {
             return Some(pv);
         }
     }
-    // Second pass: fallback to state / variable bindings
     for arg in args {
         if let Some(pv) = extract_property_value(arg) {
             return Some(pv);
@@ -1412,7 +1423,6 @@ pub fn extract_property_value(expr: &Expr) -> Option<PropertyValue> {
             None
         }
         Expr::Reference(ref_expr) => {
-            // Mutable references (&mut state.field) are state-binding targets, not text values
             if ref_expr.mutability.is_some() {
                 None
             } else {
@@ -1461,7 +1471,6 @@ pub fn extract_image_path_from_expr(expr: &Expr) -> Option<String> {
             ..
         }) => Some(rux_ast::asset::normalize_image_path(&lit_str.value())),
         Expr::Macro(ExprMacro { mac, .. }) => {
-            // e.g. include_bytes!("path") or similar asset macros
             let tokens_str = mac.tokens.to_string();
             if let Some(start) = tokens_str.find('"') {
                 if let Some(end) = tokens_str[start + 1..].find('"') {
@@ -1928,7 +1937,6 @@ mod tests {
         assert_eq!(doc.root.children.len(), 4);
         assert_eq!(doc.root.children[0].id, "btn_submit");
 
-        // User prepends a new Label before the Button in Rust code
         let iced_code = r##"
             pub fn view<'a>(state: &'a AppState) -> iced::Element<'a, UiMessage> {
                 use iced::widget::{button, checkbox, column, container, text, text_input};
@@ -1948,17 +1956,14 @@ mod tests {
             .expect("Reverse parsing should succeed");
 
         assert_eq!(doc.root.children.len(), 5);
-        // First element is newly created prepended label
         assert_eq!(doc.root.children[0].id, "lbl_1");
         assert_eq!(doc.root.children[0].properties.text.as_deref(), Some("New Header Notification"));
         assert_eq!(doc.root.children[0].widget_type, WidgetType::Label);
 
-        // Second element is still btn_submit without being corrupted by positional index mismatch
         assert_eq!(doc.root.children[1].id, "btn_submit");
         assert_eq!(doc.root.children[1].widget_type, WidgetType::Button);
         assert_eq!(doc.root.children[1].properties.text.as_deref(), Some("Submit"));
 
-        // Third element is lbl_status (matched via type + text "Welcome")
         assert_eq!(doc.root.children[2].id, "lbl_status");
         assert_eq!(doc.root.children[2].properties.text.as_deref(), Some("Welcome"));
 

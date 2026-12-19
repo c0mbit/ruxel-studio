@@ -1,8 +1,9 @@
 [package]
 name = "rux-daemon"
-version = "0.6.1"
+version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 description = "JSON-RPC daemon for Ruxel Studio IDE integration"
 
 [lints]

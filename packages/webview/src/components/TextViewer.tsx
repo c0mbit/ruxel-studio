@@ -18,11 +18,11 @@ const FRAMEWORKS: readonly {
     readonly language: "rust" | "go" | "python";
     readonly color: string;
 }[] = [
-    { id: "iced", label: "Iced", version: "0.13", language: "rust", color: "text-orange-400 border-orange-500/40 bg-orange-600/20" },
-    { id: "egui", label: "egui", version: "0.29", language: "rust", color: "text-amber-400 border-amber-500/40 bg-amber-600/20" },
-    { id: "slint", label: "Slint", version: "1.8", language: "rust", color: "text-violet-400 border-violet-500/40 bg-violet-600/20" },
-    { id: "dioxus", label: "Dioxus", version: "0.5", language: "rust", color: "text-pink-400 border-pink-500/40 bg-pink-600/20" },
-    { id: "fyne", label: "Go (Fyne)", version: "v2.5", language: "go", color: "text-cyan-400 border-cyan-500/40 bg-cyan-600/20" },
+    { id: "iced", label: "Iced", version: "0.14", language: "rust", color: "text-orange-400 border-orange-500/40 bg-orange-600/20" },
+    { id: "egui", label: "egui", version: "0.38", language: "rust", color: "text-amber-400 border-amber-500/40 bg-amber-600/20" },
+    { id: "slint", label: "Slint", version: "1.19", language: "rust", color: "text-violet-400 border-violet-500/40 bg-violet-600/20" },
+    { id: "dioxus", label: "Dioxus", version: "0.7", language: "rust", color: "text-pink-400 border-pink-500/40 bg-pink-600/20" },
+    { id: "fyne", label: "Go (Fyne)", version: "v2.8", language: "go", color: "text-cyan-400 border-cyan-500/40 bg-cyan-600/20" },
     { id: "flet", label: "Python (Flet)", version: "0.24", language: "python", color: "text-emerald-400 border-emerald-500/40 bg-emerald-600/20" },
 ];
 

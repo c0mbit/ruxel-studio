@@ -46,6 +46,40 @@ impl Default for UreqHttpTransport {
     }
 }
 
+fn read_response_headers(response: &ureq::Response) -> HashMap<String, String> {
+    let mut resp_headers = HashMap::new();
+    for name in response.headers_names() {
+        if let Some(val) = response.header(&name) {
+            resp_headers.insert(name, val.to_string());
+        }
+    }
+    resp_headers
+}
+
+fn read_error_body(response: ureq::Response) -> String {
+    let status_text = response.status_text().trim().to_string();
+    match response.into_string() {
+        Ok(body) => {
+            if body.trim().is_empty() {
+                if status_text.is_empty() {
+                    "empty response body".to_string()
+                } else {
+                    status_text
+                }
+            } else {
+                body
+            }
+        }
+        Err(err) => {
+            if status_text.is_empty() {
+                format!("failed to read error body: {}", err)
+            } else {
+                format!("{} (failed to read error body: {})", status_text, err)
+            }
+        }
+    }
+}
+
 impl HttpTransport for UreqHttpTransport {
     fn get(&self, url: &str, headers: &[(&str, &str)]) -> Result<HttpResponse, AutopatchError> {
         let mut request = ureq::get(url);
@@ -56,12 +90,7 @@ impl HttpTransport for UreqHttpTransport {
         match request.call() {
             Ok(response) => {
                 let status_code = response.status();
-                let mut resp_headers = HashMap::new();
-                for name in response.headers_names() {
-                    if let Some(val) = response.header(&name) {
-                        resp_headers.insert(name, val.to_string());
-                    }
-                }
+                let resp_headers = read_response_headers(&response);
                 let body = response
                     .into_string()
                     .map_err(|e| AutopatchError::Http(e.to_string()))?;
@@ -72,13 +101,12 @@ impl HttpTransport for UreqHttpTransport {
                 })
             }
             Err(ureq::Error::Status(code, response)) => {
-                let body = response
-                    .into_string()
-                    .unwrap_or_else(|_| String::new());
+                let resp_headers = read_response_headers(&response);
+                let body = read_error_body(response);
                 Ok(HttpResponse {
                     status_code: code,
                     body,
-                    headers: HashMap::new(),
+                    headers: resp_headers,
                 })
             }
             Err(ureq::Error::Transport(transport_err)) => {
@@ -96,12 +124,7 @@ impl HttpTransport for UreqHttpTransport {
         match request.send_string(body) {
             Ok(response) => {
                 let status_code = response.status();
-                let mut resp_headers = HashMap::new();
-                for name in response.headers_names() {
-                    if let Some(val) = response.header(&name) {
-                        resp_headers.insert(name, val.to_string());
-                    }
-                }
+                let resp_headers = read_response_headers(&response);
                 let body = response
                     .into_string()
                     .map_err(|e| AutopatchError::Http(e.to_string()))?;
@@ -112,13 +135,12 @@ impl HttpTransport for UreqHttpTransport {
                 })
             }
             Err(ureq::Error::Status(code, response)) => {
-                let body = response
-                    .into_string()
-                    .unwrap_or_else(|_| String::new());
+                let resp_headers = read_response_headers(&response);
+                let body = read_error_body(response);
                 Ok(HttpResponse {
                     status_code: code,
                     body,
-                    headers: HashMap::new(),
+                    headers: resp_headers,
                 })
             }
             Err(ureq::Error::Transport(transport_err)) => {

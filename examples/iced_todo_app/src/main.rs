@@ -29,6 +29,7 @@ impl TodoApp {
 }
 
 fn main() -> iced::Result {
-    iced::application("Ruxel Studio — Iced To-Do List", TodoApp::update, TodoApp::view)
+    iced::application(TodoApp::default, TodoApp::update, TodoApp::view)
+        .title("Ruxel Studio — Iced To-Do List")
         .run()
 }

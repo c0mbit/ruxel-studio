@@ -1,8 +1,9 @@
 [package]
 name = "rux-figma"
-version = "0.6.1"
+version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
 description = "Figma API integration, auto-layout geometry resolver, and heuristic classifier for Ruxel Studio"
 
 [lints]

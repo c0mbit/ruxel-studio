@@ -220,7 +220,7 @@ impl DioxusPlugin {
                             let mut handler = handler.clone();
                             move |evt: KeyboardEvent| {
                                 if evt.key() == Key::Enter {
-                                    handler.dispatch(&mut state, UiMessage::#msg_variant(state.borrow().#field_ident.clone()));
+                                    handler.dispatch(&mut state, UiMessage::#msg_variant(state.#field_ident.clone()));
                                 }
                             }
                         },
@@ -431,7 +431,7 @@ impl CodeGenerator for DioxusPlugin {
         FrameworkProfile {
             target_framework: TargetFramework::Dioxus,
             framework_name: "Dioxus".to_string(),
-            version: "0.5".to_string(),
+            version: "0.7".to_string(),
             language: "rust".to_string(),
             description: "Fullstack, cross-platform GUI framework for Rust with reactive RSX architecture.".to_string(),
             ui_filename: "ui_generated.rs".to_string(),
@@ -542,7 +542,7 @@ impl CodeGenerator for DioxusPlugin {
         diagnostics.push(CodegenDiagnostic {
             level: "info".to_string(),
             message: format!(
-                "Successfully generated Dioxus 0.5 component ({} bytes) and controller ({} bytes)",
+                "Successfully generated Dioxus 0.7 component ({} bytes) and controller ({} bytes)",
                 ui_generated_code.len(),
                 controller_code.len()
             ),
@@ -571,7 +571,7 @@ impl CodeGenerator for DioxusPlugin {
             auxiliary_files,
             diagnostics,
             target_framework: TargetFramework::Dioxus,
-            framework_version: "0.5".to_string(),
+            framework_version: "0.7".to_string(),
         })
     }
 }

@@ -34,7 +34,7 @@ impl CodeGenerator for FynePlugin {
         FrameworkProfile {
             target_framework: TargetFramework::Fyne,
             framework_name: "Go Fyne".to_string(),
-            version: "v2.5".to_string(),
+            version: "v2.8".to_string(),
             language: "go".to_string(),
             description: "Cross-platform GUI in Go based on Material Design with layout containers and widgets.".to_string(),
             ui_filename: "ui_generated.go".to_string(),
@@ -73,7 +73,7 @@ impl CodeGenerator for FynePlugin {
         diagnostics.push(CodegenDiagnostic {
             level: "info".to_string(),
             message: format!(
-                "Successfully generated Go Fyne v2.5 UI ({} bytes) and controller ({} bytes)",
+                "Successfully generated Go Fyne v2.8 UI ({} bytes) and controller ({} bytes)",
                 ui_generated_code.len(),
                 controller_code.len()
             ),
@@ -100,7 +100,7 @@ impl CodeGenerator for FynePlugin {
             auxiliary_files,
             diagnostics,
             target_framework: TargetFramework::Fyne,
-            framework_version: "v2.5".to_string(),
+            framework_version: "v2.8".to_string(),
         })
     }
 }

@@ -2,10 +2,11 @@ use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
 use std::sync::Arc;
-use rux_autopatch::analyzer::{ChangeCategory, DiffAnalyzer};
+use rux_autopatch::analyzer::{ChangeCategory, DiffAnalyzer, DiffAnalysisReport};
 use rux_autopatch::http::{HttpResponse, MockHttpTransport};
 use rux_autopatch::llm::{
-    extract_code_from_markdown, sanitize_zero_comments, LlmPatchEngine, LlmProvider,
+    extract_code_from_markdown, normalize_model, sanitize_zero_comments, LlmPatchEngine,
+    LlmProvider, PatchPromptContext,
 };
 use rux_autopatch::monitor::{clean_semver, is_newer_version, ReleaseMonitor};
 use rux_autopatch::sandbox::{
@@ -191,7 +192,7 @@ fn test_self_healing_compiler_loop_broken_attempt1_healed_attempt2() {
     let llm_engine = Arc::new(LlmPatchEngine::new(
         LlmProvider::Gemini,
         "AIzaTestKeyMock".to_string(),
-        Some("gemini-1.5-pro".to_string()),
+        Some("gemini-2.5-flash".to_string()),
         transport,
     ));
 
@@ -268,4 +269,116 @@ fn test_version_config_persistence_and_reporting() {
     assert_eq!(reloaded.recent_reports[0].attempts, 2);
 
     let _ = fs::remove_dir_all(&temp_dir);
+}
+
+#[test]
+fn test_gemini_default_model_and_endpoint_resolution() {
+    assert_eq!(LlmProvider::Gemini.default_model(), "gemini-2.5-flash");
+    assert_eq!(
+        normalize_model(LlmProvider::Gemini, None),
+        "gemini-2.5-flash"
+    );
+    assert_eq!(
+        normalize_model(LlmProvider::Gemini, Some("   ".to_string())),
+        "gemini-2.5-flash"
+    );
+    assert_eq!(
+        normalize_model(LlmProvider::Gemini, Some("models/gemini-2.5-pro".to_string())),
+        "gemini-2.5-pro"
+    );
+
+    let transport = Arc::new(MockHttpTransport::new());
+    let engine = LlmPatchEngine::resolve_from_values(
+        Some("".to_string()),
+        Some("AIzaMockGeminiKey".to_string()),
+        None,
+        None,
+        Some("".to_string()),
+        Some("".to_string()),
+        None,
+        transport.clone(),
+    )
+    .unwrap();
+    assert_eq!(engine.provider(), LlmProvider::Gemini);
+    assert_eq!(engine.model(), "gemini-2.5-flash");
+    assert_eq!(
+        engine.gemini_endpoint_url(),
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
+    );
+
+    let gemini_override = LlmPatchEngine::resolve_from_values(
+        None,
+        Some("AIzaMockGeminiKey".to_string()),
+        None,
+        None,
+        None,
+        None,
+        Some("models/gemini-2.5-pro".to_string()),
+        transport.clone(),
+    )
+    .unwrap();
+    assert_eq!(gemini_override.model(), "gemini-2.5-pro");
+    assert_eq!(
+        gemini_override.gemini_endpoint_url(),
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent"
+    );
+
+    let llm_model_wins = LlmPatchEngine::resolve_from_values(
+        None,
+        Some("AIzaMockGeminiKey".to_string()),
+        None,
+        None,
+        None,
+        Some("gemini-2.0-flash".to_string()),
+        Some("gemini-2.5-pro".to_string()),
+        transport,
+    )
+    .unwrap();
+    assert_eq!(llm_model_wins.model(), "gemini-2.0-flash");
+}
+
+#[test]
+fn test_llm_http_error_body_formatting() {
+    let with_body = LlmPatchEngine::format_http_error(
+        "Gemini",
+        404,
+        "{\"error\":{\"message\":\"models/old-model is not found\"}}",
+    );
+    assert!(with_body.contains("Gemini API returned status 404:"));
+    assert!(with_body.contains("models/old-model is not found"));
+
+    let empty_body = LlmPatchEngine::format_http_error("Gemini", 404, "   ");
+    assert_eq!(
+        empty_body,
+        "Gemini API returned status 404: (empty response body)"
+    );
+
+    let transport = Arc::new(MockHttpTransport::new());
+    transport.set_response(
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent",
+        HttpResponse::new(404, "{\"error\":{\"message\":\"model unavailable\"}}"),
+    );
+
+    let engine = LlmPatchEngine::new(
+        LlmProvider::Gemini,
+        "AIzaMockKey".to_string(),
+        None,
+        transport,
+    );
+    let ctx = PatchPromptContext {
+        framework_id: "iced".to_string(),
+        from_version: "0.13.1".to_string(),
+        to_version: "0.14.0".to_string(),
+        current_plugin_code: "pub struct IcedPlugin;".to_string(),
+        analysis: DiffAnalysisReport {
+            framework_id: "iced".to_string(),
+            from_version: "0.13.1".to_string(),
+            to_version: "0.14.0".to_string(),
+            breaking_changes: Vec::new(),
+            raw_changelog: String::new(),
+        },
+    };
+    let err = engine.generate_patch(&ctx).unwrap_err().to_string();
+    assert!(err.contains("status 404"));
+    assert!(err.contains("model unavailable"));
 }

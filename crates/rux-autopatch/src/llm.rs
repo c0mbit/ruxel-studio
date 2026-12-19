@@ -26,10 +26,39 @@ impl LlmProvider {
 
     pub fn default_model(&self) -> &'static str {
         match self {
-            Self::Gemini => "gemini-1.5-pro",
+            Self::Gemini => "gemini-2.5-flash",
             Self::OpenAi => "gpt-4o",
             Self::Anthropic => "claude-3-5-sonnet-20241022",
         }
+    }
+}
+
+fn non_empty_value(value: Option<String>) -> Option<String> {
+    value.and_then(|v| {
+        let trimmed = v.trim();
+        if trimmed.is_empty() {
+            None
+        } else {
+            Some(trimmed.to_string())
+        }
+    })
+}
+
+fn non_empty_env(name: &str) -> Option<String> {
+    non_empty_value(env::var(name).ok())
+}
+
+pub fn normalize_model(provider: LlmProvider, model: Option<String>) -> String {
+    match non_empty_value(model) {
+        Some(raw) => {
+            let stripped = raw.strip_prefix("models/").unwrap_or(&raw).trim();
+            if stripped.is_empty() {
+                provider.default_model().to_string()
+            } else {
+                stripped.to_string()
+            }
+        }
+        None => provider.default_model().to_string(),
     }
 }
 
@@ -56,7 +85,7 @@ impl LlmPatchEngine {
         model: Option<String>,
         transport: Arc<dyn HttpTransport>,
     ) -> Self {
-        let model = model.unwrap_or_else(|| provider.default_model().to_string());
+        let model = normalize_model(provider, model);
         Self {
             provider,
             api_key,
@@ -65,32 +94,71 @@ impl LlmPatchEngine {
         }
     }
 
-    pub fn from_env(transport: Arc<dyn HttpTransport>) -> Result<Self, AutopatchError> {
-        let api_key = env::var("LLM_API_KEY")
-            .or_else(|_| env::var("GEMINI_API_KEY"))
-            .or_else(|_| env::var("OPENAI_API_KEY"))
-            .or_else(|_| env::var("ANTHROPIC_API_KEY"))
-            .map_err(|_| {
-                AutopatchError::Llm(
-                    "Missing LLM credentials. Set LLM_API_KEY, GEMINI_API_KEY, OPENAI_API_KEY, or ANTHROPIC_API_KEY."
-                        .to_string(),
-                )
-            })?;
+    pub fn resolve_from_values(
+        llm_api_key: Option<String>,
+        gemini_api_key: Option<String>,
+        openai_api_key: Option<String>,
+        anthropic_api_key: Option<String>,
+        llm_provider: Option<String>,
+        llm_model: Option<String>,
+        gemini_model: Option<String>,
+        transport: Arc<dyn HttpTransport>,
+    ) -> Result<Self, AutopatchError> {
+        let llm_key = non_empty_value(llm_api_key);
+        let gemini_key = non_empty_value(gemini_api_key);
+        let openai_key = non_empty_value(openai_api_key);
+        let anthropic_key = non_empty_value(anthropic_api_key);
 
-        let provider = if let Ok(prov_str) = env::var("LLM_PROVIDER") {
-            LlmProvider::from_str_loose(&prov_str).unwrap_or(LlmProvider::Gemini)
-        } else if api_key.starts_with("AIza") {
-            LlmProvider::Gemini
-        } else if api_key.starts_with("sk-ant") {
-            LlmProvider::Anthropic
-        } else if api_key.starts_with("sk-") {
-            LlmProvider::OpenAi
+        let (api_key, key_source_provider) = if let Some(k) = llm_key {
+            (k, None)
+        } else if let Some(k) = gemini_key {
+            (k, Some(LlmProvider::Gemini))
+        } else if let Some(k) = openai_key {
+            (k, Some(LlmProvider::OpenAi))
+        } else if let Some(k) = anthropic_key {
+            (k, Some(LlmProvider::Anthropic))
         } else {
-            LlmProvider::Gemini
+            return Err(AutopatchError::Llm(
+                "Missing LLM credentials. Set LLM_API_KEY, GEMINI_API_KEY, OPENAI_API_KEY, or ANTHROPIC_API_KEY."
+                    .to_string(),
+            ));
         };
 
-        let model = env::var("LLM_MODEL").ok();
-        Ok(Self::new(provider, api_key, model, transport))
+        let provider = non_empty_value(llm_provider)
+            .and_then(|prov_str| LlmProvider::from_str_loose(&prov_str))
+            .or_else(|| {
+                if api_key.starts_with("AIza") {
+                    Some(LlmProvider::Gemini)
+                } else if api_key.starts_with("sk-ant") {
+                    Some(LlmProvider::Anthropic)
+                } else if api_key.starts_with("sk-") {
+                    Some(LlmProvider::OpenAi)
+                } else {
+                    None
+                }
+            })
+            .or(key_source_provider)
+            .unwrap_or(LlmProvider::Gemini);
+
+        let raw_model = match provider {
+            LlmProvider::Gemini => non_empty_value(llm_model).or_else(|| non_empty_value(gemini_model)),
+            LlmProvider::OpenAi | LlmProvider::Anthropic => non_empty_value(llm_model),
+        };
+
+        Ok(Self::new(provider, api_key, raw_model, transport))
+    }
+
+    pub fn from_env(transport: Arc<dyn HttpTransport>) -> Result<Self, AutopatchError> {
+        Self::resolve_from_values(
+            non_empty_env("LLM_API_KEY"),
+            non_empty_env("GEMINI_API_KEY"),
+            non_empty_env("OPENAI_API_KEY"),
+            non_empty_env("ANTHROPIC_API_KEY"),
+            non_empty_env("LLM_PROVIDER"),
+            non_empty_env("LLM_MODEL"),
+            non_empty_env("GEMINI_MODEL"),
+            transport,
+        )
     }
 
     pub fn provider(&self) -> LlmProvider {
@@ -99,6 +167,23 @@ impl LlmPatchEngine {
 
     pub fn model(&self) -> &str {
         &self.model
+    }
+
+    pub fn gemini_endpoint_url(&self) -> String {
+        format!(
+            "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent",
+            self.model
+        )
+    }
+
+    pub fn format_http_error(provider: &str, status_code: u16, body: &str) -> String {
+        let trimmed = body.trim();
+        let detail = if trimmed.is_empty() {
+            "(empty response body)"
+        } else {
+            trimmed
+        };
+        format!("{} API returned status {}: {}", provider, status_code, detail)
     }
 
     pub fn generate_patch(&self, context: &PatchPromptContext) -> Result<String, AutopatchError> {
@@ -132,11 +217,11 @@ impl LlmPatchEngine {
     }
 
     fn query_gemini(&self, prompt: &str) -> Result<String, AutopatchError> {
-        let url = format!(
-            "https://generativelanguage.googleapis.com/v1beta/models/{}:generateContent?key={}",
-            self.model, self.api_key
-        );
-        let headers = [("Content-Type", "application/json")];
+        let url = self.gemini_endpoint_url();
+        let headers = [
+            ("Content-Type", "application/json"),
+            ("x-goog-api-key", self.api_key.as_str()),
+        ];
         let payload = json!({
             "contents": [
                 {
@@ -154,9 +239,10 @@ impl LlmPatchEngine {
         let response = self.transport.post(&url, &headers, &body)?;
 
         if response.status_code != 200 {
-            return Err(AutopatchError::Llm(format!(
-                "Gemini API returned status {}: {}",
-                response.status_code, response.body
+            return Err(AutopatchError::Llm(Self::format_http_error(
+                "Gemini",
+                response.status_code,
+                &response.body,
             )));
         }
 
@@ -199,9 +285,10 @@ impl LlmPatchEngine {
         let response = self.transport.post(url, &headers, &body)?;
 
         if response.status_code != 200 {
-            return Err(AutopatchError::Llm(format!(
-                "OpenAI API returned status {}: {}",
-                response.status_code, response.body
+            return Err(AutopatchError::Llm(Self::format_http_error(
+                "OpenAI",
+                response.status_code,
+                &response.body,
             )));
         }
 
@@ -241,9 +328,10 @@ impl LlmPatchEngine {
         let response = self.transport.post(url, &headers, &body)?;
 
         if response.status_code != 200 {
-            return Err(AutopatchError::Llm(format!(
-                "Anthropic API returned status {}: {}",
-                response.status_code, response.body
+            return Err(AutopatchError::Llm(Self::format_http_error(
+                "Anthropic",
+                response.status_code,
+                &response.body,
             )));
         }
 

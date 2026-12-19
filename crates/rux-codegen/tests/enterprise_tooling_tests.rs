@@ -41,7 +41,7 @@ fn test_asset_macro_generation_iced_and_egui() {
     let iced_output = CodeGenerator::generate_for_framework(&doc, TargetFramework::Iced, None, &options)
         .expect("Iced codegen must succeed");
     assert!(iced_output.ui_generated_code.contains(r#"include_bytes!("assets/hero.png")"#));
-    assert!(iced_output.ui_generated_code.contains("image(image::Handle::from_memory("));
+    assert!(iced_output.ui_generated_code.contains("image(image::Handle::from_bytes("));
 
     let egui_output = CodeGenerator::generate_for_framework(&doc, TargetFramework::Egui, None, &options)
         .expect("egui codegen must succeed");
@@ -158,6 +158,8 @@ fn test_accessibility_attribute_bindings() {
     let egui_output = CodeGenerator::generate_for_framework(&doc, TargetFramework::Egui, None, &options)
         .expect("egui codegen must succeed");
     assert!(egui_output.ui_generated_code.contains("egui::WidgetInfo::labeled"));
+    assert!(egui_output.ui_generated_code.contains("egui::Role::Button"));
+    assert!(egui_output.ui_generated_code.contains("ui.is_enabled()"));
     assert!(egui_output.ui_generated_code.contains(r#""Complete your purchase""#));
 }
 

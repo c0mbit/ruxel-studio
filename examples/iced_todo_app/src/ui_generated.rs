@@ -68,9 +68,9 @@ pub fn view<'a>(state: &'a AppState) -> iced::Element<'a, UiMessage> {
         ]
         .spacing(8.0),
         column![
-            checkbox("Implement lossless AST patching", state.task_item_1),
-            checkbox("Build multi-framework visual editor", state.task_item_2),
-            checkbox("Deploy Phase 6 CI/CD and Telemetry", state.task_item_3)
+            checkbox(state.task_item_1).label("Implement lossless AST patching"),
+            checkbox(state.task_item_2).label("Build multi-framework visual editor"),
+            checkbox(state.task_item_3).label("Deploy Phase 6 CI/CD and Telemetry")
         ]
         .spacing(8.0),
         row![
