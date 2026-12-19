@@ -3,8 +3,10 @@ import {
     type RuxDocument,
     type WidgetNode,
     type WidgetType,
+    DOCS_URLS,
     serializeRuxDocument,
 } from "@ruxel/shared-types";
+import { DocsLinkButton } from "../components/DocsLinkButton";
 import { DocumentMutationCommand } from "../history/types";
 import { useCrdtStore } from "../state/crdtStore";
 import { useEditorStore } from "../state/editorStore";
@@ -115,6 +117,30 @@ export const ViewportContainer: FC<ViewportContainerProps> = ({
     const panStartRef = useRef<Point | null>(null);
     const dragStartDocRef = useRef<RuxDocument | null>(null);
     const dragStartRectRef = useRef<Rect | null>(null);
+    const viewMenuRef = useRef<HTMLDivElement>(null);
+    const [isViewMenuOpen, setIsViewMenuOpen] = useState(false);
+
+    useEffect(() => {
+        if (!isViewMenuOpen) {
+            return;
+        }
+        const handleKeyDown = (e: KeyboardEvent) => {
+            if (e.key === "Escape") {
+                setIsViewMenuOpen(false);
+            }
+        };
+        const handlePointerDownOutside = (e: PointerEvent) => {
+            if (viewMenuRef.current && !viewMenuRef.current.contains(e.target as Node)) {
+                setIsViewMenuOpen(false);
+            }
+        };
+        window.addEventListener("keydown", handleKeyDown);
+        window.addEventListener("pointerdown", handlePointerDownOutside);
+        return () => {
+            window.removeEventListener("keydown", handleKeyDown);
+            window.removeEventListener("pointerdown", handlePointerDownOutside);
+        };
+    }, [isViewMenuOpen]);
 
     const fitAndCenterPreset = useCallback(
         (width: number, height: number, force = false) => {
@@ -703,282 +729,410 @@ export const ViewportContainer: FC<ViewportContainerProps> = ({
 
     return (
         <div className="flex-1 flex flex-col h-full bg-zinc-950 overflow-hidden relative select-none">
-            <ViewportControlsToolbar onPresetSelected={handlePresetSelected} />
+            <div className="rux-canvas-toolbar-shell shrink-0 z-30 relative">
+                <ViewportControlsToolbar onPresetSelected={handlePresetSelected} />
 
-            <header className="h-9 bg-zinc-900/90 border-b border-zinc-800 flex items-center justify-between px-3 shrink-0 text-xs z-20">
-                <div className="flex items-center gap-1.5">
-                    <button
-                        type="button"
-                        onClick={() => {
-                            undo();
-                        }}
-                        disabled={!canUndo}
-                        className="px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs border border-zinc-700/60 transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1"
-                        title="Undo (Ctrl+Z)"
-                    >
-                        <svg
-                            className="w-3.5 h-3.5"
-                            fill="none"
-                            viewBox="0 0 24 24"
-                            stroke="currentColor"
-                            strokeWidth={2}
-                        >
-                            <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                d="M9 14L4 9m0 0l5-5M4 9h10.5a5.5 5.5 0 015.5 5.5v0a5.5 5.5 0 01-5.5 5.5H11"
-                            />
-                        </svg>
-                        Undo
-                    </button>
-
-                    <button
-                        type="button"
-                        onClick={() => {
-                            redo();
-                        }}
-                        disabled={!canRedo}
-                        className="px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs border border-zinc-700/60 transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1"
-                        title="Redo (Ctrl+Y / Ctrl+Shift+Z)"
-                    >
-                        <svg
-                            className="w-3.5 h-3.5"
-                            fill="none"
-                            viewBox="0 0 24 24"
-                            stroke="currentColor"
-                            strokeWidth={2}
-                        >
-                            <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                d="M15 14l5-5m0 0l-5-5m5 5H9.5A5.5 5.5 0 004 14.5v0A5.5 5.5 0 009.5 20H13"
-                            />
-                        </svg>
-                        Redo
-                    </button>
-
-                    <div className="h-4 w-px bg-zinc-800 mx-1" />
-
-                    <button
-                        type="button"
-                        onClick={() => {
-                            setAutoFitScale(false);
-                            zoomAt(
-                                {
-                                    x: containerSize.width / 2,
-                                    y: containerSize.height / 2,
-                                },
-                                0.8
-                            );
-                        }}
-                        className="px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-mono text-xs border border-zinc-700/60 transition-colors"
-                        title="Zoom out"
-                    >
-                        -
-                    </button>
-                    <span className="w-14 text-center font-mono text-zinc-200 text-xs">
-                        {Math.round(camera.zoom * 100)}%
-                    </span>
-                    <button
-                        type="button"
-                        onClick={() => {
-                            setAutoFitScale(false);
-                            zoomAt(
-                                {
-                                    x: containerSize.width / 2,
-                                    y: containerSize.height / 2,
-                                },
-                                1.25
-                            );
-                        }}
-                        className="px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-mono text-xs border border-zinc-700/60 transition-colors"
-                        title="Zoom in"
-                    >
-                        +
-                    </button>
-
-                    <div className="h-4 w-px bg-zinc-800 mx-1" />
-
-                    <button
-                        type="button"
-                        onClick={() =>
-                            fitToScreen(
-                                containerSize.width,
-                                containerSize.height,
-                                targetWindowRect.width,
-                                targetWindowRect.height
-                            )
-                        }
-                        className="px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs border border-zinc-700/60 transition-colors"
-                        title="Fit window to screen"
-                    >
-                        Fit to Screen
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => {
-                            setAutoFitScale(false);
-                            resetZoom(
-                                containerSize.width,
-                                containerSize.height,
-                                targetWindowRect.width,
-                                targetWindowRect.height
-                            );
-                        }}
-                        className="px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs border border-zinc-700/60 transition-colors"
-                        title="Reset zoom to 100%"
-                    >
-                        100%
-                    </button>
-                </div>
-
-                <div className="flex items-center gap-2">
-                    <button
-                        type="button"
-                        onClick={() => setShowGrid(!showGrid)}
-                        className={`px-2 py-0.5 rounded text-xs border transition-colors ${
-                            showGrid
-                                ? "bg-blue-600/20 border-blue-500/50 text-blue-400 font-medium"
-                                : "bg-zinc-800/80 border-zinc-700/60 text-zinc-400"
-                        }`}
-                    >
-                        Grid
-                    </button>
-
-                    <button
-                        type="button"
-                        onClick={() => setSnapToGrid(!snapToGrid)}
-                        className={`px-2 py-0.5 rounded text-xs border transition-colors ${
-                            snapToGrid
-                                ? "bg-blue-600/20 border-blue-500/50 text-blue-400 font-medium"
-                                : "bg-zinc-800/80 border-zinc-700/60 text-zinc-400"
-                        }`}
-                    >
-                        Snap Grid
-                    </button>
-
-                    <button
-                        type="button"
-                        onClick={() => setSnapToObjects(!snapToObjects)}
-                        className={`px-2 py-0.5 rounded text-xs border transition-colors ${
-                            snapToObjects
-                                ? "bg-blue-600/20 border-blue-500/50 text-blue-400 font-medium"
-                                : "bg-zinc-800/80 border-zinc-700/60 text-zinc-400"
-                        }`}
-                    >
-                        Snap Objects
-                    </button>
-
-                    <button
-                        type="button"
-                        onClick={() => setShowRulers(!showRulers)}
-                        className={`px-2 py-0.5 rounded text-xs border transition-colors ${
-                            showRulers
-                                ? "bg-blue-600/20 border-blue-500/50 text-blue-400 font-medium"
-                                : "bg-zinc-800/80 border-zinc-700/60 text-zinc-400"
-                        }`}
-                    >
-                        Rulers
-                    </button>
-
-                    <div className="h-4 w-px bg-zinc-800 mx-1" />
-
-                    <button
-                        type="button"
-                        onClick={() => {
-                            const next = !isNativePreview;
-                            setIsNativePreview(next);
-                            if (next) {
-                                sendCompileWasm(
-                                    serializeRuxDocument(document),
-                                    wasmTargetFramework
-                                );
-                            }
-                        }}
-                        className={`px-2.5 py-0.5 rounded text-xs border flex items-center gap-1.5 transition-colors ${
-                            isNativePreview
-                                ? "bg-emerald-600/20 border-emerald-500/50 text-emerald-400 font-medium"
-                                : "bg-zinc-800/80 border-zinc-700/60 text-zinc-400 hover:text-zinc-200"
-                        }`}
-                        title={`Toggle Wasm Native Preview (${wasmTargetFramework})`}
-                    >
-                        <span className={isCompilingWasm ? "animate-spin" : ""}>
-                            {isCompilingWasm ? "⚙️" : "⚡"}
-                        </span>
-                        <span>{isNativePreview ? "Native Wasm: ON" : "Native Wasm"}</span>
-                        {isNativePreview && wasmPreviewUrl && (
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                        )}
-                    </button>
-
-                    {isNativePreview && (
+                <header
+                    role="toolbar"
+                    aria-label="Canvas actions and view controls"
+                    className="rux-tb-row bg-zinc-900/90 border-b border-zinc-800 shrink-0 text-xs z-20"
+                >
+                    <div className="rux-tb-group" role="group" aria-label="History and zoom">
                         <button
                             type="button"
-                            disabled={isCompilingWasm}
+                            onClick={() => {
+                                undo();
+                            }}
+                            disabled={!canUndo}
+                            aria-label="Undo"
+                            className="rux-tb-btn px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs border border-zinc-700/60 transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1"
+                            title="Undo (Ctrl+Z)"
+                        >
+                            <svg
+                                className="w-3.5 h-3.5 shrink-0"
+                                fill="none"
+                                viewBox="0 0 24 24"
+                                stroke="currentColor"
+                                strokeWidth={2}
+                                aria-hidden="true"
+                            >
+                                <path
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    d="M9 14L4 9m0 0l5-5M4 9h10.5a5.5 5.5 0 015.5 5.5v0a5.5 5.5 0 01-5.5 5.5H11"
+                                />
+                            </svg>
+                            <span className="rux-tb-undo-label">Undo</span>
+                        </button>
+
+                        <button
+                            type="button"
+                            onClick={() => {
+                                redo();
+                            }}
+                            disabled={!canRedo}
+                            aria-label="Redo"
+                            className="rux-tb-btn px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs border border-zinc-700/60 transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1"
+                            title="Redo (Ctrl+Y / Ctrl+Shift+Z)"
+                        >
+                            <svg
+                                className="w-3.5 h-3.5 shrink-0"
+                                fill="none"
+                                viewBox="0 0 24 24"
+                                stroke="currentColor"
+                                strokeWidth={2}
+                                aria-hidden="true"
+                            >
+                                <path
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    d="M15 14l5-5m0 0l-5-5m5 5H9.5A5.5 5.5 0 004 14.5v0A5.5 5.5 0 009.5 20H13"
+                                />
+                            </svg>
+                            <span className="rux-tb-undo-label">Redo</span>
+                        </button>
+
+                        <span role="separator" aria-orientation="vertical" className="rux-tb-sep h-4 w-px bg-zinc-800 mx-0.5" />
+
+                        <button
+                            type="button"
+                            aria-label="Zoom out"
+                            onClick={() => {
+                                setAutoFitScale(false);
+                                zoomAt(
+                                    {
+                                        x: containerSize.width / 2,
+                                        y: containerSize.height / 2,
+                                    },
+                                    0.8
+                                );
+                            }}
+                            className="rux-tb-btn px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-mono text-xs border border-zinc-700/60 transition-colors"
+                            title="Zoom out"
+                        >
+                            -
+                        </button>
+                        <span className="rux-tb-btn w-11 text-center font-mono text-zinc-200 text-xs inline-flex items-center justify-center">
+                            {Math.round(camera.zoom * 100)}%
+                        </span>
+                        <button
+                            type="button"
+                            aria-label="Zoom in"
+                            onClick={() => {
+                                setAutoFitScale(false);
+                                zoomAt(
+                                    {
+                                        x: containerSize.width / 2,
+                                        y: containerSize.height / 2,
+                                    },
+                                    1.25
+                                );
+                            }}
+                            className="rux-tb-btn px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 font-mono text-xs border border-zinc-700/60 transition-colors"
+                            title="Zoom in"
+                        >
+                            +
+                        </button>
+
+                        <span role="separator" aria-orientation="vertical" className="rux-tb-sep h-4 w-px bg-zinc-800 mx-0.5" />
+
+                        <button
+                            type="button"
+                            aria-label="Fit window to screen"
                             onClick={() =>
-                                sendCompileWasm(
-                                    serializeRuxDocument(document),
-                                    wasmTargetFramework
+                                fitToScreen(
+                                    containerSize.width,
+                                    containerSize.height,
+                                    targetWindowRect.width,
+                                    targetWindowRect.height
                                 )
                             }
-                            className="px-2 py-0.5 rounded text-xs border bg-zinc-800/80 hover:bg-zinc-700 border-zinc-700/60 text-zinc-300 disabled:opacity-50"
-                            title="Rebuild WASM preview"
+                            className="rux-tb-btn px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs border border-zinc-700/60 transition-colors"
+                            title="Fit window to screen"
                         >
-                            Rebuild
+                            <span className="rux-tb-label-full">Fit to Screen</span>
+                            <span className="rux-tb-label-short">Fit</span>
                         </button>
-                    )}
-
-                    <button
-                        type="button"
-                        onClick={() => setIsSharePreviewOpen(true)}
-                        className="px-2.5 py-0.5 rounded text-xs border bg-sky-600/20 hover:bg-sky-600/30 border-sky-500/40 text-sky-300 font-medium flex items-center gap-1 transition-colors"
-                        title="Share WASM Preview or Export Static Web Bundle"
-                    >
-                        <span>🌐</span>
-                        <span>Share Preview</span>
-                    </button>
-
-                    <button
-                        type="button"
-                        data-testid="toggle-hot-reload"
-                        onClick={() => sendToggleHotReload(!hotReloadState.enabled, "check")}
-                        className={`px-2.5 py-0.5 rounded text-xs border flex items-center gap-1.5 transition-colors ${
-                            hotReloadState.status === "error"
-                                ? "bg-rose-600/20 border-rose-500/50 text-rose-300 font-medium"
-                                : hotReloadState.enabled
-                                ? "bg-amber-600/20 border-amber-500/50 text-amber-300 font-medium"
-                                : "bg-zinc-800/80 border-zinc-700/60 text-zinc-400 hover:text-zinc-200"
-                        }`}
-                        title={
-                            hotReloadState.errorOutput ||
-                            hotReloadState.message ||
-                            "Toggle Background Cargo Hot-Reload"
-                        }
-                    >
-                        <span
-                            className={`w-2 h-2 rounded-full ${
-                                hotReloadState.status === "compiling"
-                                    ? "bg-amber-400 animate-pulse"
-                                    : hotReloadState.status === "running"
-                                    ? "bg-emerald-400"
-                                    : hotReloadState.status === "error"
-                                    ? "bg-rose-500"
-                                    : "bg-zinc-600"
-                            }`}
-                        />
-                        <span>Hot-Reload</span>
-                        <span className="font-mono text-[10px] uppercase opacity-80">
-                            {hotReloadState.status}
-                        </span>
-                    </button>
-
-                    <div className="h-4 w-px bg-zinc-800 mx-1" />
-
-                    <div className="font-mono text-[11px] text-zinc-400 min-w-[120px] text-right">
-                        X: {cursorCoords.x} &nbsp; Y: {cursorCoords.y}
+                        <button
+                            type="button"
+                            aria-label="Reset zoom to 100 percent"
+                            onClick={() => {
+                                setAutoFitScale(false);
+                                resetZoom(
+                                    containerSize.width,
+                                    containerSize.height,
+                                    targetWindowRect.width,
+                                    targetWindowRect.height
+                                );
+                            }}
+                            className="rux-tb-btn px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-xs border border-zinc-700/60 transition-colors"
+                            title="Reset zoom to 100%"
+                        >
+                            100%
+                        </button>
                     </div>
-                </div>
-            </header>
+
+                    <div className="rux-tb-group" role="group" aria-label="View options and preview tools">
+                        <div className="rux-tb-view-inline" role="group" aria-label="Canvas guides">
+                            <button
+                                type="button"
+                                aria-pressed={showGrid}
+                                aria-label="Toggle canvas grid"
+                                title="Toggle alignment background grid on the canvas"
+                                onClick={() => setShowGrid(!showGrid)}
+                                className={`rux-tb-btn px-2 py-0.5 rounded text-xs border transition-colors ${
+                                    showGrid
+                                        ? "bg-blue-600/20 border-blue-500/50 text-blue-300 font-medium"
+                                        : "bg-zinc-800/80 border-zinc-700/60 text-zinc-400"
+                                }`}
+                            >
+                                Grid
+                            </button>
+
+                            <button
+                                type="button"
+                                aria-pressed={snapToGrid}
+                                aria-label="Toggle snap to grid"
+                                title="Snap moved and resized widgets to the grid spacing"
+                                onClick={() => setSnapToGrid(!snapToGrid)}
+                                className={`rux-tb-btn px-2 py-0.5 rounded text-xs border transition-colors ${
+                                    snapToGrid
+                                        ? "bg-blue-600/20 border-blue-500/50 text-blue-300 font-medium"
+                                        : "bg-zinc-800/80 border-zinc-700/60 text-zinc-400"
+                                }`}
+                            >
+                                <span className="rux-tb-label-full">Snap Grid</span>
+                                <span className="rux-tb-label-short">Snap</span>
+                            </button>
+
+                            <button
+                                type="button"
+                                aria-pressed={snapToObjects}
+                                aria-label="Toggle snap to objects"
+                                title="Snap edges and centers to sibling widgets with smart guides"
+                                onClick={() => setSnapToObjects(!snapToObjects)}
+                                className={`rux-tb-btn px-2 py-0.5 rounded text-xs border transition-colors ${
+                                    snapToObjects
+                                        ? "bg-blue-600/20 border-blue-500/50 text-blue-300 font-medium"
+                                        : "bg-zinc-800/80 border-zinc-700/60 text-zinc-400"
+                                }`}
+                            >
+                                <span className="rux-tb-label-full">Snap Objects</span>
+                                <span className="rux-tb-label-short">Objects</span>
+                            </button>
+
+                            <button
+                                type="button"
+                                aria-pressed={showRulers}
+                                aria-label="Toggle canvas rulers"
+                                title="Show or hide pixel rulers along the canvas edges"
+                                onClick={() => setShowRulers(!showRulers)}
+                                className={`rux-tb-btn px-2 py-0.5 rounded text-xs border transition-colors ${
+                                    showRulers
+                                        ? "bg-blue-600/20 border-blue-500/50 text-blue-300 font-medium"
+                                        : "bg-zinc-800/80 border-zinc-700/60 text-zinc-400"
+                                }`}
+                            >
+                                Rulers
+                            </button>
+                        </div>
+
+                        <div ref={viewMenuRef} className="rux-tb-view-overflow">
+                            <button
+                                type="button"
+                                data-testid="canvas-view-overflow-btn"
+                                aria-expanded={isViewMenuOpen}
+                                aria-label="Toggle view options menu"
+                                title="Canvas guides, snapping, rulers, and cursor coordinates"
+                                onClick={() => setIsViewMenuOpen((prev) => !prev)}
+                                className={`rux-tb-btn px-2 py-0.5 rounded text-xs border flex items-center gap-1 transition-colors ${
+                                    isViewMenuOpen
+                                        ? "bg-blue-600/25 border-blue-500/60 text-blue-200"
+                                        : "bg-zinc-800/80 hover:bg-zinc-700 border-zinc-700/60 text-zinc-300"
+                                }`}
+                            >
+                                <span>View</span>
+                                <span aria-hidden="true" className="text-[10px]">▾</span>
+                            </button>
+
+                            {isViewMenuOpen && (
+                                <div
+                                    data-testid="canvas-view-overflow-menu"
+                                    className="absolute right-0 top-full mt-1 w-48 rounded-lg bg-zinc-900 border border-zinc-700 shadow-2xl p-2 space-y-1 z-40"
+                                >
+                                    <button
+                                        type="button"
+                                        aria-pressed={showGrid}
+                                        onClick={() => setShowGrid(!showGrid)}
+                                        className="w-full px-2 py-1.5 rounded text-left text-xs flex items-center justify-between hover:bg-zinc-800 text-zinc-200"
+                                    >
+                                        <span>Grid</span>
+                                        <span className={`font-mono text-[10px] ${showGrid ? "text-blue-400" : "text-zinc-500"}`}>
+                                            {showGrid ? "ON" : "OFF"}
+                                        </span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        aria-pressed={snapToGrid}
+                                        onClick={() => setSnapToGrid(!snapToGrid)}
+                                        className="w-full px-2 py-1.5 rounded text-left text-xs flex items-center justify-between hover:bg-zinc-800 text-zinc-200"
+                                    >
+                                        <span>Snap Grid</span>
+                                        <span className={`font-mono text-[10px] ${snapToGrid ? "text-blue-400" : "text-zinc-500"}`}>
+                                            {snapToGrid ? "ON" : "OFF"}
+                                        </span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        aria-pressed={snapToObjects}
+                                        onClick={() => setSnapToObjects(!snapToObjects)}
+                                        className="w-full px-2 py-1.5 rounded text-left text-xs flex items-center justify-between hover:bg-zinc-800 text-zinc-200"
+                                    >
+                                        <span>Snap Objects</span>
+                                        <span className={`font-mono text-[10px] ${snapToObjects ? "text-blue-400" : "text-zinc-500"}`}>
+                                            {snapToObjects ? "ON" : "OFF"}
+                                        </span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        aria-pressed={showRulers}
+                                        onClick={() => setShowRulers(!showRulers)}
+                                        className="w-full px-2 py-1.5 rounded text-left text-xs flex items-center justify-between hover:bg-zinc-800 text-zinc-200"
+                                    >
+                                        <span>Rulers</span>
+                                        <span className={`font-mono text-[10px] ${showRulers ? "text-blue-400" : "text-zinc-500"}`}>
+                                            {showRulers ? "ON" : "OFF"}
+                                        </span>
+                                    </button>
+                                    <div className="pt-1 mt-1 border-t border-zinc-800 px-2 py-1 font-mono text-[11px] text-zinc-400 flex items-center justify-between">
+                                        <span>Cursor</span>
+                                        <span className="text-zinc-200">
+                                            X: {cursorCoords.x} Y: {cursorCoords.y}
+                                        </span>
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+
+                        <span role="separator" aria-orientation="vertical" className="rux-tb-sep h-4 w-px bg-zinc-800 mx-0.5" />
+
+                        <button
+                            type="button"
+                            aria-pressed={isNativePreview}
+                            aria-label="Toggle native WASM preview"
+                            onClick={() => {
+                                const next = !isNativePreview;
+                                setIsNativePreview(next);
+                                if (next) {
+                                    sendCompileWasm(
+                                        serializeRuxDocument(document),
+                                        wasmTargetFramework
+                                    );
+                                }
+                            }}
+                            className={`rux-tb-btn px-2 py-0.5 rounded text-xs border flex items-center gap-1 transition-colors ${
+                                isNativePreview
+                                    ? "bg-emerald-600/20 border-emerald-500/50 text-emerald-300 font-medium"
+                                    : "bg-zinc-800/80 border-zinc-700/60 text-zinc-300 hover:text-zinc-100"
+                            }`}
+                            title={`Toggle Wasm Native Preview (${wasmTargetFramework})`}
+                        >
+                            <span aria-hidden="true" className={isCompilingWasm ? "animate-spin" : ""}>
+                                {isCompilingWasm ? "⚙️" : "⚡"}
+                            </span>
+                            <span className="rux-tb-label-full">
+                                {isNativePreview ? "Native Wasm: ON" : "Native Wasm"}
+                            </span>
+                            <span className="rux-tb-label-short">
+                                {isNativePreview ? "Wasm: ON" : "Wasm"}
+                            </span>
+                            {isNativePreview && wasmPreviewUrl && (
+                                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                            )}
+                        </button>
+
+                        {isNativePreview && (
+                            <button
+                                type="button"
+                                disabled={isCompilingWasm}
+                                aria-label="Rebuild WASM preview"
+                                onClick={() =>
+                                    sendCompileWasm(
+                                        serializeRuxDocument(document),
+                                        wasmTargetFramework
+                                    )
+                                }
+                                className="rux-tb-btn px-2 py-0.5 rounded text-xs border bg-zinc-800/80 hover:bg-zinc-700 border-zinc-700/60 text-zinc-300 disabled:opacity-50"
+                                title="Rebuild WASM preview"
+                            >
+                                Rebuild
+                            </button>
+                        )}
+
+                        <button
+                            type="button"
+                            aria-label="Share preview or export web bundle"
+                            onClick={() => setIsSharePreviewOpen(true)}
+                            className="rux-tb-btn px-2 py-0.5 rounded text-xs border bg-sky-600/20 hover:bg-sky-600/30 border-sky-500/40 text-sky-300 font-medium flex items-center gap-1 transition-colors"
+                            title="Share WASM Preview or Export Static Web Bundle"
+                        >
+                            <span aria-hidden="true">🌐</span>
+                            <span className="rux-tb-label-full">Share Preview</span>
+                            <span className="rux-tb-label-short">Share</span>
+                        </button>
+
+                        <div className="rux-tb-btn flex items-center gap-1">
+                            <button
+                                type="button"
+                                data-testid="toggle-hot-reload"
+                                aria-pressed={hotReloadState.enabled}
+                                aria-label="Toggle Cargo Hot-Reload"
+                                onClick={() => sendToggleHotReload(!hotReloadState.enabled, "check")}
+                                className={`rux-tb-btn px-2 py-0.5 rounded text-xs border flex items-center gap-1 transition-colors ${
+                                    hotReloadState.status === "error"
+                                        ? "bg-rose-600/20 border-rose-500/50 text-rose-300 font-medium"
+                                        : hotReloadState.enabled
+                                        ? "bg-amber-600/20 border-amber-500/50 text-amber-300 font-medium"
+                                        : "bg-zinc-800/80 border-zinc-700/60 text-zinc-300 hover:text-zinc-100"
+                                }`}
+                                title={
+                                    hotReloadState.errorOutput ||
+                                    hotReloadState.message ||
+                                    "Toggle Background Cargo Hot-Reload (runs cargo check on .rux saves)"
+                                }
+                            >
+                                <span
+                                    className={`w-2 h-2 rounded-full shrink-0 ${
+                                        hotReloadState.status === "compiling"
+                                            ? "bg-amber-400 animate-pulse"
+                                            : hotReloadState.status === "running"
+                                            ? "bg-emerald-400"
+                                            : hotReloadState.status === "error"
+                                            ? "bg-rose-500"
+                                            : "bg-zinc-600"
+                                    }`}
+                                />
+                                <span className="rux-tb-label-full">Hot-Reload</span>
+                                <span className="rux-tb-label-short">Reload</span>
+                                <span className="font-mono text-[10px] uppercase opacity-80">
+                                    {hotReloadState.status}
+                                </span>
+                            </button>
+                            <DocsLinkButton
+                                url={DOCS_URLS.workflowHotReload}
+                                tooltip="Open Hot-Reload documentation in browser"
+                                compact
+                            />
+                        </div>
+
+                        <span role="separator" aria-orientation="vertical" className="rux-tb-coords-sep rux-tb-sep h-4 w-px bg-zinc-800 mx-0.5" />
+
+                        <div className="rux-tb-coords rux-tb-btn font-mono text-[11px] text-zinc-400 min-w-[104px] text-right">
+                            X: {cursorCoords.x} &nbsp; Y: {cursorCoords.y}
+                        </div>
+                    </div>
+                </header>
+            </div>
 
             <main
                 ref={containerRef}

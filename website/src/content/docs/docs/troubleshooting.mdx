@@ -1,0 +1,30 @@
+---
+title: Troubleshooting
+description: Solutions for common Ruxel Studio issues including daemon startup, port 4040, WASM targets, AI setup, and workspace trust.
+---
+
+Use the anchored sections below for quick diagnostics. Every link opened from the Ruxel Studio VS Code extension routes directly to the matching section.
+
+## Daemon Offline
+
+Check that the bundled `rux-daemon` binary is present or clear any stale `ruxel.daemonPath` override, then run `Ruxel: Restart AST Daemon` from the Command Palette.
+
+## Multiplayer Port 4040
+
+The built-in local sync server binds to `ws://127.0.0.1:4040` by default. If port `4040` is already in use, stop the conflicting process or update `ruxel.collaboration.serverUrl`.
+
+## WASM Target Missing
+
+Install the WebAssembly compilation target before running background WASM previews:
+
+```bash
+rustup target add wasm32-unknown-unknown
+```
+
+## AI Provider Setup
+
+Select your provider via `ruxel.ai.provider` (`local`, `openai`, `anthropic`, or `gemini`). For cloud providers, store your credential with the `Ruxel Studio: Set AI Provider API Key` command.
+
+## Workspace Trust
+
+Visual editing works with bundled binaries in Restricted Mode. Workspace-local binaries, `ruxel.daemonPath`, `ruxel.syncServerPath`, and Cargo hot-reload remain disabled until you trust the workspace.

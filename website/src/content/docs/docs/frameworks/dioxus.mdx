@@ -1,0 +1,24 @@
+---
+title: Dioxus
+description: Generate reactive Dioxus RSX components from Ruxel Studio layouts.
+---
+
+Ruxel Studio exports component trees and event handlers to Dioxus RSX syntax for desktop and web builds.
+
+## Example Snippet
+
+```rust
+use dioxus::prelude::*;
+
+#[component]
+pub fn StatusBanner(message: String) -> Element {
+    rsx! {
+        div { class: "banner", "{message}" }
+    }
+}
+```
+
+## Related Pages
+
+- [WASM Preview](/ruxel-studio/docs/workflows/wasm-preview/)
+- [Settings and Commands](/ruxel-studio/docs/reference/settings-and-commands/)

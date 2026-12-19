@@ -140,6 +140,15 @@ export interface HotReloadStatePayload {
     readonly timestamp: number;
 }
 
+export type SyncServerState = "stopped" | "starting" | "running" | "error";
+
+export interface SyncServerStatusPayload {
+    readonly state: SyncServerState;
+    readonly url: string;
+    readonly pid?: number;
+    readonly error?: string;
+}
+
 export type ExtensionToWebviewMessage =
     | {
           readonly type: "DOCUMENT_INIT";
@@ -323,6 +332,13 @@ export type ExtensionToWebviewMessage =
           readonly outputDir?: string;
           readonly files?: readonly string[];
           readonly error?: string;
+      }
+    | {
+          readonly type: "SYNC_SERVER_STATUS";
+          readonly state: SyncServerState;
+          readonly url: string;
+          readonly pid?: number;
+          readonly error?: string;
       };
 
 export type WebviewToExtensionMessage =
@@ -481,6 +497,16 @@ export type WebviewToExtensionMessage =
           readonly type: "EXPORT_WASM_WEB_BUNDLE";
           readonly outputDir?: string;
           readonly targetFramework?: TargetFramework;
+      }
+    | {
+          readonly type: "START_LOCAL_SYNC_SERVER";
+      }
+    | {
+          readonly type: "STOP_LOCAL_SYNC_SERVER";
+      }
+    | {
+          readonly type: "OPEN_DOCS_URL";
+          readonly url: string;
       };
 
 export interface JsonRpcRequest<T = unknown> {

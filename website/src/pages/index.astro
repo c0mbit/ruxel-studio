@@ -1,0 +1,269 @@
+---
+const title = "Ruxel Studio — Visual UI Builder for Rust";
+const description =
+  "Multi-framework Rust visual UI builder for VS Code supporting Iced, egui, Slint, and Dioxus with lossless two-way code sync.";
+const base = "/ruxel-studio";
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <link rel="icon" type="image/svg+xml" href={`${base}/favicon.svg`} />
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #09090b;
+        --surface: #0f172a;
+        --surface-elevated: #1e293b;
+        --border: rgba(148, 163, 184, 0.2);
+        --text: #f8fafc;
+        --muted: #94a3b8;
+        --accent: #6366f1;
+        --accent-bright: #a5b4fc;
+        --sky: #38bdf8;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        min-height: 100vh;
+        font-family:
+          ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
+          Roboto, sans-serif;
+        background:
+          radial-gradient(circle at 18% 12%, rgba(99, 102, 241, 0.18), transparent 42%),
+          radial-gradient(circle at 82% 18%, rgba(56, 189, 248, 0.14), transparent 38%),
+          var(--bg);
+        color: var(--text);
+        line-height: 1.6;
+      }
+
+      .wrap {
+        max-width: 64rem;
+        margin: 0 auto;
+        padding: 2rem 1.5rem 4rem;
+      }
+
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        padding-bottom: 1.5rem;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.75rem;
+        text-decoration: none;
+        color: var(--text);
+        font-weight: 700;
+        font-size: 1.05rem;
+      }
+
+      .brand img {
+        width: 2rem;
+        height: 2rem;
+        border-radius: 0.5rem;
+      }
+
+      nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 1rem;
+      }
+
+      nav a {
+        color: var(--muted);
+        text-decoration: none;
+        font-size: 0.95rem;
+      }
+
+      nav a:hover {
+        color: var(--text);
+      }
+
+      main {
+        padding: 4.5rem 0 2.5rem;
+      }
+
+      .badge {
+        display: inline-block;
+        padding: 0.25rem 0.75rem;
+        border-radius: 999px;
+        border: 1px solid rgba(165, 180, 252, 0.35);
+        background: rgba(99, 102, 241, 0.14);
+        color: var(--accent-bright);
+        font-size: 0.85rem;
+        font-weight: 600;
+        margin-bottom: 1.25rem;
+      }
+
+      h1 {
+        margin: 0 0 1rem;
+        font-size: clamp(2.25rem, 5vw, 3.75rem);
+        line-height: 1.1;
+        letter-spacing: -0.03em;
+      }
+
+      .lead {
+        max-width: 44rem;
+        color: var(--muted);
+        font-size: 1.125rem;
+        margin: 0 0 2rem;
+      }
+
+      .actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.875rem;
+        margin-bottom: 3rem;
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0.75rem 1.25rem;
+        border-radius: 0.625rem;
+        text-decoration: none;
+        font-weight: 600;
+        font-size: 0.95rem;
+        border: 1px solid var(--border);
+        color: var(--text);
+        background: var(--surface);
+      }
+
+      .btn.primary {
+        background: linear-gradient(135deg, #4f46e5, #6366f1);
+        border-color: rgba(165, 180, 252, 0.45);
+      }
+
+      .btn:hover {
+        border-color: var(--sky);
+      }
+
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+        gap: 1rem;
+      }
+
+      .card {
+        display: block;
+        padding: 1.25rem;
+        border-radius: 0.875rem;
+        background: rgba(15, 23, 42, 0.75);
+        border: 1px solid var(--border);
+        text-decoration: none;
+        color: inherit;
+      }
+
+      .card:hover {
+        border-color: var(--accent-bright);
+        background: rgba(30, 41, 59, 0.7);
+      }
+
+      .card h2 {
+        margin: 0 0 0.375rem;
+        font-size: 1rem;
+      }
+
+      .card p {
+        margin: 0;
+        font-size: 0.9rem;
+        color: var(--muted);
+      }
+
+      footer {
+        margin-top: 3rem;
+        padding-top: 1.5rem;
+        border-top: 1px solid var(--border);
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        gap: 1rem;
+        color: var(--muted);
+        font-size: 0.875rem;
+      }
+
+      footer a {
+        color: var(--accent-bright);
+        text-decoration: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <a class="brand" href={`${base}/`}>
+          <img src={`${base}/icon.png`} alt="Ruxel Studio" width="32" height="32" />
+          <span>Ruxel Studio</span>
+        </a>
+        <nav aria-label="Primary">
+          <a href={`${base}/docs/getting-started/quickstart/`}>Quickstart</a>
+          <a href={`${base}/docs/reference/widgets/`}>Widgets</a>
+          <a href={`${base}/docs/troubleshooting/`}>Troubleshooting</a>
+          <a href="https://github.com/c0mbit/ruxel-studio">GitHub</a>
+        </nav>
+      </header>
+
+      <main>
+        <span class="badge">Documentation Scaffold · v0.7.0 Roadmap</span>
+        <h1>Build Rust desktop UIs visually in VS Code.</h1>
+        <p class="lead">{description}</p>
+
+        <div class="actions">
+          <a class="btn primary" href={`${base}/docs/getting-started/quickstart/`}>
+            Read Quickstart
+          </a>
+          <a class="btn" href={`${base}/docs/reference/widgets/`}>
+            Widget Reference
+          </a>
+          <a
+            class="btn"
+            href="https://marketplace.visualstudio.com/items?itemName=c0mbit.ruxel-studio"
+          >
+            VS Code Marketplace
+          </a>
+          <a class="btn" href="https://github.com/c0mbit/ruxel-studio">
+            View on GitHub
+          </a>
+        </div>
+
+        <section class="grid" aria-label="Documentation sections">
+          <a class="card" href={`${base}/docs/getting-started/install/`}>
+            <h2>Install</h2>
+            <p>Install the extension, bundled daemon, and optional Cargo tools.</p>
+          </a>
+          <a class="card" href={`${base}/docs/frameworks/iced/`}>
+            <h2>Frameworks</h2>
+            <p>Guides for Iced, egui, Slint, and Dioxus code generation.</p>
+          </a>
+          <a class="card" href={`${base}/docs/workflows/canvas-and-layout/`}>
+            <h2>Workflows</h2>
+            <p>Canvas editing, design tokens, timeline animation, WASM preview, and multiplayer.</p>
+          </a>
+          <a class="card" href={`${base}/docs/reference/rux-format/`}>
+            <h2>Reference</h2>
+            <p>UI atlas, widgets, shortcuts, settings, commands, and .rux schema.</p>
+          </a>
+        </section>
+      </main>
+
+      <footer>
+        <span>Ruxel Studio · Dual-licensed under MIT OR Apache-2.0</span>
+        <a href={`${base}/docs/changelog/`}>Changelog</a>
+      </footer>
+    </div>
+  </body>
+</html>

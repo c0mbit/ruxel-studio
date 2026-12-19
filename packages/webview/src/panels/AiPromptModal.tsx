@@ -1,4 +1,6 @@
 import { FC, useEffect, useRef, useState } from "react";
+import { DOCS_URLS } from "@ruxel/shared-types";
+import { DocsLinkButton } from "../components/DocsLinkButton";
 import { useEditorStore } from "../state/editorStore";
 import { useDocumentMutation } from "../hooks/useDocumentMutation";
 import { useExtensionIpc } from "../hooks/useExtensionIpc";
@@ -125,9 +127,14 @@ export const AiPromptModal: FC<AiPromptModalProps> = ({ onDocumentChange }) => {
                         </div>
                     </div>
                     <div className="flex items-center gap-2">
+                        <DocsLinkButton
+                            url={DOCS_URLS.workflowAiUi}
+                            tooltip="Open AI Prompt-to-Canvas documentation in browser"
+                        />
                         <button
                             type="button"
                             onClick={sendOpenAiExtensionSettings}
+                            title="Open Ruxel AI provider, endpoint, and model settings"
                             className="px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-300 text-[11px]"
                         >
                             AI Settings
@@ -135,6 +142,7 @@ export const AiPromptModal: FC<AiPromptModalProps> = ({ onDocumentChange }) => {
                         <button
                             type="button"
                             onClick={sendOpenAiKeySettings}
+                            title="Store or clear AI provider API key in VS Code SecretStorage"
                             className="px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-300 text-[11px]"
                         >
                             Set API Key
@@ -142,6 +150,8 @@ export const AiPromptModal: FC<AiPromptModalProps> = ({ onDocumentChange }) => {
                         <button
                             type="button"
                             onClick={handleCancel}
+                            aria-label="Close AI Prompt modal"
+                            title="Close (Escape)"
                             className="p-1.5 text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 rounded-lg"
                         >
                             ✕
@@ -227,10 +237,16 @@ export const AiPromptModal: FC<AiPromptModalProps> = ({ onDocumentChange }) => {
                                 <button
                                     type="button"
                                     onClick={sendOpenAiKeySettings}
+                                    title="Store or update your AI provider API key securely"
                                     className="px-2 py-0.5 rounded bg-rose-900/60 hover:bg-rose-800 text-rose-100 text-[10px]"
                                 >
                                     Configure Key
                                 </button>
+                                <DocsLinkButton
+                                    url={DOCS_URLS.troubleshootingAi}
+                                    tooltip="Troubleshoot AI provider and local endpoint setup"
+                                    compact
+                                />
                             </div>
                         </div>
                     )}

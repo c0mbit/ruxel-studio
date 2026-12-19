@@ -1,5 +1,6 @@
 import { FC, useEffect, useState, useMemo } from "react";
-import { serializeRuxDocument, type RuxDocument } from "@ruxel/shared-types";
+import { DOCS_URLS, serializeRuxDocument, type RuxDocument } from "@ruxel/shared-types";
+import { DocsLinkButton } from "../components/DocsLinkButton";
 import { useEditorStore } from "../state/editorStore";
 
 interface FigmaImportModalProps {
@@ -394,15 +395,23 @@ export const FigmaImportModal: FC<FigmaImportModalProps> = ({
                             </p>
                         </div>
                     </div>
-                    <button
-                        type="button"
-                        onClick={handleClose}
-                        className="text-zinc-400 hover:text-zinc-200 p-1.5 rounded-lg hover:bg-zinc-800 transition"
-                    >
-                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                        </svg>
-                    </button>
+                    <div className="flex items-center gap-2 shrink-0">
+                        <DocsLinkButton
+                            url={DOCS_URLS.workflowFigma}
+                            tooltip="Open Figma Import documentation in browser"
+                        />
+                        <button
+                            type="button"
+                            onClick={handleClose}
+                            aria-label="Close Figma Import modal"
+                            title="Close (Escape)"
+                            className="text-zinc-400 hover:text-zinc-200 p-1.5 rounded-lg hover:bg-zinc-800 transition"
+                        >
+                            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                            </svg>
+                        </button>
+                    </div>
                 </div>
 
                 <div className="p-6 space-y-5">
@@ -419,6 +428,7 @@ export const FigmaImportModal: FC<FigmaImportModalProps> = ({
                         <button
                             type="button"
                             onClick={() => { setActiveTab("api"); setLocalError(null); }}
+                            title="Fetch a Figma frame directly using a Personal Access Token and URL"
                             className={`px-4 py-2 text-xs font-medium border-b-2 transition ${
                                 activeTab === "api"
                                     ? "border-indigo-500 text-indigo-400 font-semibold"
@@ -430,6 +440,7 @@ export const FigmaImportModal: FC<FigmaImportModalProps> = ({
                         <button
                             type="button"
                             onClick={() => { setActiveTab("json"); setLocalError(null); }}
+                            title="Paste exported Figma node JSON offline without an API token"
                             className={`px-4 py-2 text-xs font-medium border-b-2 transition ${
                                 activeTab === "json"
                                     ? "border-indigo-500 text-indigo-400 font-semibold"
@@ -554,6 +565,7 @@ export const FigmaImportModal: FC<FigmaImportModalProps> = ({
                         type="button"
                         onClick={handleLoadDemo}
                         disabled={isImporting}
+                        title="Load a built-in sample Figma frame locally without network access"
                         className="px-3.5 py-2 rounded-lg text-xs font-medium bg-zinc-800 hover:bg-zinc-700 text-zinc-200 border border-zinc-700 transition disabled:opacity-50"
                     >
                         Load Demo Figma Frame (Offline)

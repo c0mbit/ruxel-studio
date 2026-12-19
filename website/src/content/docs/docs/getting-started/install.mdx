@@ -1,0 +1,29 @@
+---
+title: Install Ruxel Studio
+description: Install the Ruxel Studio VS Code extension and verify local tooling for Rust visual UI editing.
+---
+
+Install Ruxel Studio from the VS Code Marketplace to open and visually edit `.rux` layout files with the bundled `rux-daemon` and `rux-sync-server` binaries.
+
+## Install from the Command Line
+
+```bash
+code --install-extension c0mbit.ruxel-studio
+```
+
+```powershell
+code --install-extension c0mbit.ruxel-studio
+```
+
+## Verify Rust Tooling
+
+```bash
+rustc --version
+cargo --version
+```
+
+## Next Steps
+
+- Continue to [Quickstart](/ruxel-studio/docs/getting-started/quickstart/) to create your first layout.
+- Review [Cargo Integration](/ruxel-studio/docs/getting-started/cargo-integration/) to wire generated code into a crate.
+- If the daemon fails to start, see [Daemon Offline](/ruxel-studio/docs/troubleshooting/#daemon-offline).

@@ -1,0 +1,23 @@
+---
+title: Iced
+description: Target Iced with Ruxel Studio visual layouts and Elm-style message bindings.
+---
+
+Ruxel Studio generates idiomatic Iced `view` functions, layout containers, and typed `Message` enums from `.rux` documents.
+
+## Example Snippet
+
+```rust
+use iced::widget::{container, text};
+use iced::Element;
+
+pub fn header<'a, Message: 'a>(title: &'a str) -> Element<'a, Message> {
+    container(text(title)).padding(16).into()
+}
+```
+
+## Related Pages
+
+- [Quickstart](/ruxel-studio/docs/getting-started/quickstart/)
+- [Interactions](/ruxel-studio/docs/workflows/interactions/)
+- [Widgets Reference](/ruxel-studio/docs/reference/widgets/)

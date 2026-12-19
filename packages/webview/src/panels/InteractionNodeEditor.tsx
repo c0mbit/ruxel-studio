@@ -7,7 +7,8 @@ import {
     useRef,
     useState,
 } from "react";
-import type { WidgetNode } from "@ruxel/shared-types";
+import { DOCS_URLS, type WidgetNode } from "@ruxel/shared-types";
+import { DocsLinkButton } from "../components/DocsLinkButton";
 import { useEditorStore } from "../state/editorStore";
 import { useDocumentMutation } from "../hooks/useDocumentMutation";
 import { useExtensionIpc } from "../hooks/useExtensionIpc";
@@ -295,6 +296,7 @@ export const InteractionNodeEditor: FC<InteractionNodeEditorProps> = ({
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         placeholder="Filter widgets or handlers..."
+                        title="Filter source widgets and target Rust handler functions by name"
                         className="w-44 h-6 px-2 rounded bg-zinc-950 border border-zinc-800 text-[11px] text-zinc-200 outline-none focus:border-blue-500"
                     />
 
@@ -312,7 +314,8 @@ export const InteractionNodeEditor: FC<InteractionNodeEditorProps> = ({
                         <button
                             type="button"
                             onClick={handleAddCustomHandler}
-                            className="h-6 px-2 rounded bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-500/40 text-emerald-300 text-[11px] font-medium"
+                            title="Add a custom Rust event handler function target"
+                            className="h-6 px-2 rounded bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-500/40 text-emerald-300 text-[11px] font-medium whitespace-nowrap shrink-0"
                         >
                             + Handler
                         </button>
@@ -321,11 +324,15 @@ export const InteractionNodeEditor: FC<InteractionNodeEditorProps> = ({
                     <button
                         type="button"
                         onClick={() => requestBindingCompletions("")}
-                        className="h-6 px-2 rounded bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-300 text-[11px]"
+                        className="h-6 px-2 rounded bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-300 text-[11px] whitespace-nowrap shrink-0"
                         title="Refresh Rust handler targets from LSP / workspace"
                     >
                         Refresh LSP
                     </button>
+                    <DocsLinkButton
+                        url={DOCS_URLS.workflowInteractions}
+                        tooltip="Open Interactions & Event Wiring documentation in browser"
+                    />
                 </div>
             </header>
 

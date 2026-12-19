@@ -58,6 +58,7 @@ export const KNOWN_EXTENSION_MESSAGE_TYPES: ReadonlySet<ExtensionToWebviewMessag
     "EXPORT_THEME_RESULT",
     "AI_UI_GENERATION_RESULT",
     "EXPORT_WASM_BUNDLE_RESULT",
+    "SYNC_SERVER_STATUS",
 ]);
 
 export function isValidExtensionMessage(data: unknown): data is ExtensionToWebviewMessage {
@@ -316,6 +317,14 @@ export function dispatchIncomingExtensionMessage(
             break;
         case "HOT_RELOAD_STATUS":
             useEditorStore.getState().setHotReloadState(message.payload);
+            break;
+        case "SYNC_SERVER_STATUS":
+            useEditorStore.getState().setSyncServerStatus({
+                state: message.state,
+                url: message.url,
+                pid: message.pid,
+                error: message.error,
+            });
             break;
         case "EXPORT_THEME_RESULT":
             useEditorStore.getState().setLastThemeExportResult({
@@ -745,6 +754,21 @@ export function useExtensionIpc() {
         [postMessage]
     );
 
+    const sendStartLocalSyncServer = useCallback(() => {
+        postMessage({ type: "START_LOCAL_SYNC_SERVER" });
+    }, [postMessage]);
+
+    const sendStopLocalSyncServer = useCallback(() => {
+        postMessage({ type: "STOP_LOCAL_SYNC_SERVER" });
+    }, [postMessage]);
+
+    const sendOpenDocsUrl = useCallback(
+        (url: string) => {
+            postMessage({ type: "OPEN_DOCS_URL", url });
+        },
+        [postMessage]
+    );
+
     return {
         sendDocumentChange,
         sendCrdtDelta,
@@ -774,5 +798,8 @@ export function useExtensionIpc() {
         sendRetryConnection,
         sendOpenWasmPreviewExternal,
         sendExportWasmWebBundle,
+        sendStartLocalSyncServer,
+        sendStopLocalSyncServer,
+        sendOpenDocsUrl,
     };
 }

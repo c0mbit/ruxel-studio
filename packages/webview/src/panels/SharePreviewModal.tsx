@@ -1,5 +1,6 @@
 import { FC, useEffect, useState } from "react";
-import { serializeRuxDocument, type TargetFramework } from "@ruxel/shared-types";
+import { DOCS_URLS, serializeRuxDocument, type TargetFramework } from "@ruxel/shared-types";
+import { DocsLinkButton } from "../components/DocsLinkButton";
 import { useEditorStore } from "../state/editorStore";
 import { useExtensionIpc } from "../hooks/useExtensionIpc";
 
@@ -91,13 +92,21 @@ export const SharePreviewModal: FC = () => {
                             </p>
                         </div>
                     </div>
-                    <button
-                        type="button"
-                        onClick={() => setIsSharePreviewOpen(false)}
-                        className="p-1.5 text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 rounded-lg"
-                    >
-                        ✕
-                    </button>
+                    <div className="flex items-center gap-2 shrink-0">
+                        <DocsLinkButton
+                            url={DOCS_URLS.workflowWasmPreview}
+                            tooltip="Open WASM Preview & Web Export documentation in browser"
+                        />
+                        <button
+                            type="button"
+                            onClick={() => setIsSharePreviewOpen(false)}
+                            aria-label="Close Share Preview modal"
+                            title="Close (Escape)"
+                            className="p-1.5 text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 rounded-lg"
+                        >
+                            ✕
+                        </button>
+                    </div>
                 </header>
 
                 <div className="p-5 space-y-4">
@@ -146,8 +155,13 @@ export const SharePreviewModal: FC = () => {
                     </div>
 
                     {wasmError && (
-                        <div className="p-3 rounded-lg bg-rose-950/40 border border-rose-700/60 text-rose-200 text-[11px]">
-                            {wasmError}
+                        <div className="p-3 rounded-lg bg-rose-950/40 border border-rose-700/60 text-rose-200 text-[11px] flex items-start justify-between gap-2">
+                            <span className="min-w-0 break-words">{wasmError}</span>
+                            <DocsLinkButton
+                                url={DOCS_URLS.troubleshootingWasm}
+                                tooltip="Troubleshoot missing wasm32-unknown-unknown target or build errors"
+                                compact
+                            />
                         </div>
                     )}
 

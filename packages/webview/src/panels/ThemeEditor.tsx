@@ -8,8 +8,10 @@ import {
     type ThemeConfig,
     type TypeScale,
     type TypeStyle,
+    DOCS_URLS,
     serializeRuxDocument,
 } from "@ruxel/shared-types";
+import { DocsLinkButton } from "../components/DocsLinkButton";
 import { useEditorStore } from "../state/editorStore";
 import { useDocumentMutation } from "../hooks/useDocumentMutation";
 import { useExtensionIpc } from "../hooks/useExtensionIpc";
@@ -394,6 +396,7 @@ export const ThemeEditor: FC<ThemeEditorProps> = ({
                             <button
                                 type="button"
                                 onClick={() => handleToggleScheme("light")}
+                                title="Preview and bind the active document to the Light color palette"
                                 className={`px-2.5 py-1 rounded text-xs font-medium transition-all ${
                                     currentScheme === "light"
                                         ? "bg-amber-400/20 text-amber-300 border border-amber-400/40 shadow-sm"
@@ -405,6 +408,7 @@ export const ThemeEditor: FC<ThemeEditorProps> = ({
                             <button
                                 type="button"
                                 onClick={() => handleToggleScheme("dark")}
+                                title="Preview and bind the active document to the Dark color palette"
                                 className={`px-2.5 py-1 rounded text-xs font-medium transition-all ${
                                     currentScheme !== "light"
                                         ? "bg-blue-600/30 text-blue-300 border border-blue-500/50 shadow-sm"
@@ -415,9 +419,15 @@ export const ThemeEditor: FC<ThemeEditorProps> = ({
                             </button>
                         </div>
 
+                        <DocsLinkButton
+                            url={DOCS_URLS.workflowDesignSystem}
+                            tooltip="Open Design System & Token Manager docs in browser"
+                        />
+
                         <button
                             type="button"
                             onClick={handleExportThemeRs}
+                            title="Generate and export typed theme tokens for the active framework"
                             className="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-medium text-[11px] transition-colors shadow-sm"
                         >
                             Export {targetFramework === "fyne" ? "theme.go" : targetFramework === "flet" ? "theme.py" : "theme.rs"}
@@ -426,6 +436,8 @@ export const ThemeEditor: FC<ThemeEditorProps> = ({
                         <button
                             type="button"
                             onClick={onClose}
+                            aria-label="Close Design System editor"
+                            title="Close (Escape)"
                             className="p-1.5 text-zinc-400 hover:text-zinc-100 hover:bg-zinc-800 rounded-lg transition-colors ml-1"
                         >
                             ✕

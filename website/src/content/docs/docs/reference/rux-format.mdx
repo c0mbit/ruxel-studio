@@ -1,0 +1,37 @@
+---
+title: .rux Format
+description: Schema overview for Ruxel Studio .rux visual layout documents.
+---
+
+`.rux` files store structured UI trees, design tokens, interactions, and animation metadata so layouts round-trip deterministically between the visual editor and the AST daemon.
+
+## Minimal Document Example
+
+```json
+{
+  "schemaVersion": "1.0",
+  "framework": "iced",
+  "root": {
+    "id": "root-column",
+    "type": "Column",
+    "props": {
+      "spacing": 12,
+      "padding": 16
+    },
+    "children": [
+      {
+        "id": "title-text",
+        "type": "Text",
+        "props": {
+          "value": "Hello, Ruxel Studio"
+        }
+      }
+    ]
+  }
+}
+```
+
+## Related Pages
+
+- [Widgets](/ruxel-studio/docs/reference/widgets/)
+- [Design System](/ruxel-studio/docs/workflows/design-system/)

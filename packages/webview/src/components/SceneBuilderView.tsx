@@ -1,9 +1,11 @@
 import { FC, useState, useCallback, useRef, useEffect } from "react";
 import {
     type TargetFramework,
+    DOCS_URLS,
     createBlankCanvasDocument,
     createDefaultStarterDocument,
 } from "@ruxel/shared-types";
+import { DocsLinkButton } from "./DocsLinkButton";
 import { useEditorStore } from "../state/editorStore";
 import { useExtensionIpc } from "../hooks/useExtensionIpc";
 import { ViewportContainer } from "../viewport/ViewportContainer";
@@ -221,18 +223,24 @@ export const SceneBuilderView: FC<SceneBuilderViewProps> = ({
             return (
                 <div className="flex-1 flex flex-col items-center justify-center bg-zinc-950 text-zinc-200 font-sans p-6 select-none">
                     <div className="max-w-md w-full bg-zinc-900 border border-zinc-800 rounded-xl p-6 shadow-2xl space-y-5">
-                        <div className="flex items-center gap-3">
-                            <div className="w-10 h-10 rounded-lg bg-blue-500/15 border border-blue-500/30 text-blue-400 flex items-center justify-center font-bold text-lg">
-                                +
+                        <div className="flex items-start justify-between gap-3">
+                            <div className="flex items-center gap-3 min-w-0">
+                                <div className="w-10 h-10 rounded-lg bg-blue-500/15 border border-blue-500/30 text-blue-400 flex items-center justify-center font-bold text-lg shrink-0">
+                                    +
+                                </div>
+                                <div className="min-w-0">
+                                    <h2 className="text-base font-semibold text-zinc-100">
+                                        New Ruxel Layout
+                                    </h2>
+                                    <p className="text-xs text-zinc-400">
+                                        Choose a target framework and starting layout for this empty .rux file.
+                                    </p>
+                                </div>
                             </div>
-                            <div>
-                                <h2 className="text-base font-semibold text-zinc-100">
-                                    New Ruxel Layout
-                                </h2>
-                                <p className="text-xs text-zinc-400">
-                                    Choose a target framework and starting layout for this empty .rux file.
-                                </p>
-                            </div>
+                            <DocsLinkButton
+                                url={DOCS_URLS.quickstart}
+                                tooltip="Open the Ruxel Studio Quickstart Guide in browser"
+                            />
                         </div>
 
                         <div className="space-y-2">
@@ -245,6 +253,7 @@ export const SceneBuilderView: FC<SceneBuilderViewProps> = ({
                                         key={fw.id}
                                         type="button"
                                         onClick={() => setStarterFramework(fw.id)}
+                                        title={`Initialize layout targeting ${fw.label} Rust UI framework`}
                                         className={`px-2.5 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
                                             starterFramework === fw.id
                                                 ? "bg-blue-600/20 border-blue-500 text-blue-300"
@@ -370,6 +379,7 @@ export const SceneBuilderView: FC<SceneBuilderViewProps> = ({
                         <button
                             type="button"
                             onClick={() => setWorkspaceTab("canvas")}
+                            title="Switch to visual drag-and-drop canvas editor"
                             className={`px-3 py-0.5 rounded text-[11px] font-medium transition-colors ${
                                 workspaceTab === "canvas"
                                     ? "bg-blue-600 text-white shadow-sm"
@@ -381,6 +391,7 @@ export const SceneBuilderView: FC<SceneBuilderViewProps> = ({
                         <button
                             type="button"
                             onClick={() => setWorkspaceTab("interactions")}
+                            title="Switch to visual event wiring graph for Rust handlers"
                             className={`px-3 py-0.5 rounded text-[11px] font-medium transition-colors ${
                                 workspaceTab === "interactions"
                                     ? "bg-blue-600 text-white shadow-sm"

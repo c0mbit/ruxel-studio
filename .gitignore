@@ -64,3 +64,6 @@ rux_cloud_presets.db
 GEMINI.md
 AGENTS.md
 .gemini/
+website/node_modules/
+website/dist/
+website/.astro/

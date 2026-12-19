@@ -1,7 +1,11 @@
 import * as path from "path";
 import * as vscode from "vscode";
+import { DOCS_URLS } from "@ruxel/shared-types";
 import { DaemonClient } from "./daemon/DaemonClient";
+import { SyncServerManager } from "./daemon/SyncServerManager";
 import { RuxEditorProvider } from "./editor/RuxEditorProvider";
+
+let activeSyncServerManager: SyncServerManager | null = null;
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
     const diagnosticCollection =
@@ -14,13 +18,31 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     const daemonClient = new DaemonClient(context, outputChannel);
     context.subscriptions.push(daemonClient);
 
+    const syncServerManager = new SyncServerManager({
+        extensionPath: context.extensionPath,
+        getIsTrusted: () => vscode.workspace.isTrusted,
+        getCustomBinaryPath: () =>
+            vscode.workspace.getConfiguration("ruxel").get<string>("syncServerPath") ?? undefined,
+        getWorkspaceFolders: () =>
+            vscode.workspace.workspaceFolders?.map((folder) => folder.uri.fsPath),
+        getDbPath: () =>
+            path.join(context.globalStorageUri.fsPath, "rux_cloud_presets.db"),
+        log: (message) => {
+            const timestamp = new Date().toISOString();
+            outputChannel.appendLine(`[${timestamp}] [sync-server] ${message}`);
+        },
+    });
+    activeSyncServerManager = syncServerManager;
+    context.subscriptions.push(syncServerManager);
+
     void daemonClient.start();
 
     const editorProvider = new RuxEditorProvider(
         context,
         daemonClient,
         diagnosticCollection,
-        outputChannel
+        outputChannel,
+        syncServerManager
     );
 
     context.subscriptions.push(
@@ -230,6 +252,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
         })
     );
 
+    context.subscriptions.push(
+        vscode.commands.registerCommand("ruxel.openDocumentation", async () => {
+            await vscode.env.openExternal(vscode.Uri.parse(DOCS_URLS.home));
+        })
+    );
+
     await initializeTelemetry(context, daemonClient);
 }
 
@@ -294,4 +322,7 @@ async function initializeTelemetry(
     );
 }
 
-export function deactivate(): void {}
+export function deactivate(): void {
+    activeSyncServerManager?.dispose();
+    activeSyncServerManager = null;
+}

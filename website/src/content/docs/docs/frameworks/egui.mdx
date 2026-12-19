@@ -1,0 +1,22 @@
+---
+title: egui
+description: Build immediate-mode Rust interfaces with egui using Ruxel Studio.
+---
+
+Export `.rux` layouts to immediate-mode `egui` panels, rows, columns, and interactive controls.
+
+## Example Snippet
+
+```rust
+pub fn render_toolbar(ui: &mut egui::Ui, label: &str) {
+    ui.horizontal(|ui| {
+        ui.heading(label);
+        if ui.button("Apply").clicked() {}
+    });
+}
+```
+
+## Related Pages
+
+- [Canvas and Layout](/ruxel-studio/docs/workflows/canvas-and-layout/)
+- [Design System](/ruxel-studio/docs/workflows/design-system/)

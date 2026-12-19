@@ -8,3 +8,4 @@ export * from "./document";
 export * from "./ipc";
 export * from "./crdt";
 export * from "./project";
+export * from "./docs";

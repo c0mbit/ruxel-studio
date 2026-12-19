@@ -13,11 +13,16 @@ import {
     type TargetLanguage,
     type TeamPreset,
     type WebviewToExtensionMessage,
+    isAllowedDocsUrl,
     parseRuxDocument,
     parseRuxDocumentWithError,
     serializeRuxDocument,
 } from "@ruxel/shared-types";
 import type { DaemonClient } from "../daemon/DaemonClient";
+import type {
+    SyncServerManager,
+    SyncServerStatus,
+} from "../daemon/SyncServerManager";
 import { SmartDebounceController } from "./DebounceQueue";
 import { AsyncEditQueue } from "./EditQueue";
 import {
@@ -47,6 +52,7 @@ import {
 export interface RuxDocumentManagerOptions {
     readonly secrets?: vscode.SecretStorage;
     readonly outputChannel?: vscode.OutputChannel;
+    readonly syncServerManager?: SyncServerManager;
     readonly initialAllowedPreviewPorts?: ReadonlySet<number>;
     readonly refreshWebviewHtmlForPorts?: (ports: readonly number[]) => void;
 }
@@ -63,6 +69,7 @@ export class RuxDocumentManager implements vscode.Disposable {
     private readonly aiGeneratorService: AiUiGeneratorService;
     private readonly allowedPreviewPorts: Set<number>;
     private readonly outputChannel?: vscode.OutputChannel;
+    private readonly syncServerManager?: SyncServerManager;
     private readonly refreshWebviewHtmlForPorts?: (ports: readonly number[]) => void;
     private pendingWasmPreviewResult: Extract<
         ExtensionToWebviewMessage,
@@ -79,6 +86,7 @@ export class RuxDocumentManager implements vscode.Disposable {
     ) {
         this.allowedPreviewPorts = new Set(options?.initialAllowedPreviewPorts ?? []);
         this.outputChannel = options?.outputChannel;
+        this.syncServerManager = options?.syncServerManager;
         this.refreshWebviewHtmlForPorts = options?.refreshWebviewHtmlForPorts;
         this.hotReloadService = new HotReloadService((payload) => {
             this.postMessage({
@@ -154,6 +162,14 @@ export class RuxDocumentManager implements vscode.Disposable {
                 });
             })
         );
+
+        if (this.syncServerManager) {
+            this.disposables.push(
+                this.syncServerManager.onDidChangeStatus((status: SyncServerStatus) => {
+                    this.postSyncServerStatus(status);
+                })
+            );
+        }
 
         this.disposables.push(
             this.daemonClient.onDidReceiveAstPatched((payload) => {
@@ -353,7 +369,60 @@ export class RuxDocumentManager implements vscode.Disposable {
                     message.targetFramework
                 );
                 break;
+            case "START_LOCAL_SYNC_SERVER":
+                void this.handleStartLocalSyncServer();
+                break;
+            case "STOP_LOCAL_SYNC_SERVER":
+                this.handleStopLocalSyncServer();
+                break;
+            case "OPEN_DOCS_URL":
+                void this.handleOpenDocsUrl(message.url);
+                break;
         }
+    }
+
+    private postSyncServerStatus(status: SyncServerStatus): void {
+        this.postMessage({
+            type: "SYNC_SERVER_STATUS",
+            state: status.state,
+            url: status.url,
+            pid: status.pid,
+            error: status.error,
+        });
+    }
+
+    private async handleStartLocalSyncServer(): Promise<void> {
+        if (this.isDisposed) {
+            return;
+        }
+        if (!this.syncServerManager) {
+            this.postSyncServerStatus({
+                state: "error",
+                url: "ws://127.0.0.1:4040/ws",
+                error: "Local Sync Server manager is not available in this session.",
+            });
+            return;
+        }
+        const nextStatus = await this.syncServerManager.start();
+        if (!this.isDisposed) {
+            this.postSyncServerStatus(nextStatus);
+        }
+    }
+
+    private handleStopLocalSyncServer(): void {
+        if (this.isDisposed || !this.syncServerManager) {
+            return;
+        }
+        const nextStatus = this.syncServerManager.stop();
+        this.postSyncServerStatus(nextStatus);
+    }
+
+    private async handleOpenDocsUrl(url: string): Promise<void> {
+        if (!isAllowedDocsUrl(url)) {
+            this.logIpc(`Blocked disallowed docs URL: ${String(url)}`);
+            return;
+        }
+        await vscode.env.openExternal(vscode.Uri.parse(url));
     }
 
     private async handleRestartDaemon(): Promise<void> {
@@ -764,6 +833,13 @@ export class RuxDocumentManager implements vscode.Disposable {
                 collaborationEnabled,
                 defaultFramework,
             });
+
+            this.postSyncServerStatus(
+                this.syncServerManager?.getStatus() ?? {
+                    state: "stopped",
+                    url: "ws://127.0.0.1:4040/ws",
+                }
+            );
 
             this.logIpc(
                 `Sent DOCUMENT_INIT (status=${parsed.status}) & DAEMON_STATUS (status=${this.daemonClient.status}) for ${path.basename(this.document.uri.fsPath)}`

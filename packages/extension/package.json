@@ -87,6 +87,10 @@
       {
         "command": "ruxel.setAiApiKey",
         "title": "Ruxel Studio: Set AI Provider API Key"
+      },
+      {
+        "command": "ruxel.openDocumentation",
+        "title": "Ruxel Studio: Open Documentation"
       }
     ],
     "configuration": {
@@ -175,7 +179,7 @@
     "compile": "npm run build",
     "build": "tsc -p tsconfig.json && esbuild src/extension.ts --bundle --outfile=dist/extension.js --external:vscode --format=cjs --platform=node",
     "watch": "tsc -watch -p tsconfig.json",
-    "test": "node test/binaryResolver.test.mjs && node test/debounceQueue.test.mjs && node test/telemetry.test.mjs && node test/assetResolver.test.mjs && node test/part1_hardening_dx.test.mjs && node test/part2_features.test.mjs && node test/stabilization_regression.test.mjs",
+    "test": "node test/binaryResolver.test.mjs && node test/debounceQueue.test.mjs && node test/telemetry.test.mjs && node test/assetResolver.test.mjs && node test/part1_hardening_dx.test.mjs && node test/part2_features.test.mjs && node test/stabilization_regression.test.mjs && node test/stage1_v070.test.mjs",
     "package": "vsce package --no-dependencies"
   },
   "devDependencies": {

@@ -1,0 +1,24 @@
+---
+title: Cargo Integration
+description: Configure Cargo.toml dependencies and module layout for Ruxel Studio generated UI files.
+---
+
+Ruxel Studio exports generated UI modules (`ui_generated.rs` and `controller.rs`) into your Rust crate while keeping business logic separate from visual layout updates.
+
+## Example `Cargo.toml`
+
+```toml
+[package]
+name = "ruxel-demo"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+iced = "0.13"
+```
+
+## Related Guides
+
+- [Quickstart](/ruxel-studio/docs/getting-started/quickstart/)
+- [Hot Reload](/ruxel-studio/docs/workflows/hot-reload/)
+- [WASM Preview](/ruxel-studio/docs/workflows/wasm-preview/)

@@ -1,0 +1,17 @@
+---
+title: Hot Reload
+description: Keep generated Rust code and running desktop previews synchronized during visual editing.
+---
+
+When working inside a trusted workspace, Ruxel Studio coordinates AST updates with Cargo rebuilds so visual changes appear quickly.
+
+## Key Topics
+
+- Requirements for workspace trust and local binary execution.
+- Coordinating `ui_generated.rs` exports with `controller.rs`.
+- Restarting the daemon if a session stalls.
+
+## Related Pages
+
+- [Workspace Trust](/ruxel-studio/docs/troubleshooting/#workspace-trust)
+- [Daemon Offline](/ruxel-studio/docs/troubleshooting/#daemon-offline)

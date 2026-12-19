@@ -1,0 +1,33 @@
+---
+title: Slint
+description: Generate declarative Slint UI components from Ruxel Studio visual layouts.
+---
+
+Ruxel Studio maps `.rux` trees, properties, and callbacks to declarative `.slint` components.
+
+## Example Snippet
+
+```slint
+export component AppWindow inherits Window {
+    in-out property <int> counter: 0;
+    callback increment();
+
+    width: 480px;
+    height: 320px;
+
+    VerticalBox {
+        Text {
+            text: "Count: \{root.counter}";
+        }
+        Button {
+            text: "Increment";
+            clicked => { root.increment(); }
+        }
+    }
+}
+```
+
+## Related Pages
+
+- [Interactions](/ruxel-studio/docs/workflows/interactions/)
+- [Animation Timeline](/ruxel-studio/docs/workflows/animation-timeline/)

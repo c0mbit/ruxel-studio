@@ -1,5 +1,6 @@
 import { FC } from "react";
-import type { BreadcrumbItem, DaemonStatus, TargetFramework, ViewMode } from "@ruxel/shared-types";
+import { DOCS_URLS, type BreadcrumbItem, type DaemonStatus, type TargetFramework, type ViewMode } from "@ruxel/shared-types";
+import { DocsLinkButton } from "./DocsLinkButton";
 import { useCrdtStore } from "../state/crdtStore";
 import { useEditorStore } from "../state/editorStore";
 import { useHistoryStore } from "../state/historyStore";
@@ -111,16 +112,27 @@ export const BottomBar: FC<BottomBarProps> = ({
                 break;
         }
 
+        const needsDaemonHelp = status === "disconnected" || status === "error";
+
         return (
-            <button
-                type="button"
-                onClick={onClickHandler}
-                className="flex items-center gap-1.5 px-2 py-0.5 rounded bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs text-zinc-300 transition-colors"
-                title={tooltip}
-            >
-                <span className={`w-2 h-2 rounded-full ${colorClass}`} />
-                <span className="font-mono text-[11px]">{label}</span>
-            </button>
+            <div className="flex items-center gap-1 shrink-0">
+                <button
+                    type="button"
+                    onClick={onClickHandler}
+                    className="flex items-center gap-1.5 px-2 py-0.5 rounded bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-xs text-zinc-300 transition-colors whitespace-nowrap"
+                    title={tooltip}
+                >
+                    <span className={`w-2 h-2 rounded-full ${colorClass}`} />
+                    <span className="font-mono text-[11px]">{label}</span>
+                </button>
+                {needsDaemonHelp && (
+                    <DocsLinkButton
+                        url={DOCS_URLS.troubleshootingDaemonOffline}
+                        tooltip="Troubleshoot offline or errored rux-daemon process"
+                        compact
+                    />
+                )}
+            </div>
         );
     };
 

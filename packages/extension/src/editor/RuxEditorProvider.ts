@@ -1,6 +1,7 @@
 import * as path from "path";
 import * as vscode from "vscode";
 import type { DaemonClient } from "../daemon/DaemonClient";
+import type { SyncServerManager } from "../daemon/SyncServerManager";
 import { ActiveEditorTracker } from "./ActiveEditorTracker";
 import { RuxDocumentManager } from "./RuxDocumentManager";
 import { buildWebviewCsp } from "./WebviewCsp";
@@ -14,7 +15,8 @@ export class RuxEditorProvider implements vscode.CustomTextEditorProvider {
         private readonly context: vscode.ExtensionContext,
         private readonly daemonClient: DaemonClient,
         private readonly diagnosticCollection: vscode.DiagnosticCollection,
-        private readonly outputChannel?: vscode.OutputChannel
+        private readonly outputChannel?: vscode.OutputChannel,
+        private readonly syncServerManager?: SyncServerManager
     ) {}
 
     private logIpc(message: string): void {
@@ -74,6 +76,7 @@ export class RuxEditorProvider implements vscode.CustomTextEditorProvider {
                 {
                     secrets: this.context.secrets,
                     outputChannel: this.outputChannel,
+                    syncServerManager: this.syncServerManager,
                     initialAllowedPreviewPorts: allowedPreviewPorts,
                     refreshWebviewHtmlForPorts: (ports) => {
                         webviewPanel.webview.html = this.getHtmlForWebview(

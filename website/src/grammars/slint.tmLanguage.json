@@ -1,0 +1,65 @@
+{
+  "name": "slint",
+  "scopeName": "source.slint",
+  "fileTypes": ["slint"],
+  "patterns": [
+    { "include": "#comments" },
+    { "include": "#strings" },
+    { "include": "#colors" },
+    { "include": "#numbers" },
+    { "include": "#keywords" },
+    { "include": "#types" },
+    { "include": "#booleans" },
+    { "include": "#components" }
+  ],
+  "repository": {
+    "comments": {
+      "patterns": [
+        {
+          "name": "comment.line.double-slash.slint",
+          "match": "//.*$"
+        },
+        {
+          "name": "comment.block.slint",
+          "begin": "/\\*",
+          "end": "\\*/"
+        }
+      ]
+    },
+    "strings": {
+      "name": "string.quoted.double.slint",
+      "begin": "\"",
+      "end": "\"",
+      "patterns": [
+        {
+          "name": "constant.character.escape.slint",
+          "match": "\\\\."
+        }
+      ]
+    },
+    "colors": {
+      "name": "constant.other.color.rgb-value.slint",
+      "match": "#[0-9a-fA-F]{3,8}\\b"
+    },
+    "numbers": {
+      "name": "constant.numeric.slint",
+      "match": "\\b[0-9]+(\\.[0-9]+)?(px|pt|phx|rem|ms|s|deg|rad|turn|%)?"
+    },
+    "keywords": {
+      "name": "keyword.control.slint",
+      "match": "\\b(export|import|from|as|component|struct|enum|global|inherits|in|out|in-out|private|property|callback|function|pure|public|states|transitions|animate|if|else|for|return|root|parent|self|when|in-out|changed|init|dialog|window|popup)\\b"
+    },
+    "types": {
+      "name": "storage.type.slint",
+      "match": "\\b(string|int|float|bool|length|physical-length|color|brush|image|duration|angle|percent|relative-font-size|easing)\\b"
+    },
+    "booleans": {
+      "name": "constant.language.boolean.slint",
+      "match": "\\b(true|false)\\b"
+    },
+    "components": {
+      "name": "entity.name.type.class.slint",
+      "match": "\\b[A-Z][A-Za-z0-9_]*\\b"
+    }
+  }
+}

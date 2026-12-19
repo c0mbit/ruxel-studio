@@ -1,0 +1,36 @@
+---
+title: Quickstart
+description: Create your first .rux visual layout and export clean Rust UI code from VS Code.
+---
+
+Open a `.rux` file in VS Code to launch the Ruxel Studio visual canvas. Changes synchronize through the local AST daemon and export directly to your target Rust framework.
+
+## Sample Generated Output
+
+```rust
+use iced::widget::{button, column, text};
+use iced::Element;
+
+pub struct AppState {
+    pub count: i32,
+}
+
+#[derive(Debug, Clone)]
+pub enum Message {
+    Increment,
+}
+
+pub fn view(state: &AppState) -> Element<'_, Message> {
+    column![
+        text(format!("Count: {}", state.count)),
+        button("Increment").on_press(Message::Increment),
+    ]
+    .spacing(12)
+    .into()
+}
+```
+
+## Where to Go Next
+
+- Choose a framework guide: [Iced](/ruxel-studio/docs/frameworks/iced/), [egui](/ruxel-studio/docs/frameworks/egui/), [Slint](/ruxel-studio/docs/frameworks/slint/), or [Dioxus](/ruxel-studio/docs/frameworks/dioxus/).
+- Explore the [Widget Reference](/ruxel-studio/docs/reference/widgets/) and [.rux Format](/ruxel-studio/docs/reference/rux-format/).

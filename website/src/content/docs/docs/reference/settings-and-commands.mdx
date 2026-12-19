@@ -1,0 +1,29 @@
+---
+title: Settings and Commands
+description: Complete index of VS Code configuration keys and command palette actions exposed by Ruxel Studio.
+---
+
+Configure Ruxel Studio through VS Code settings or invoke extension commands directly from the Command Palette.
+
+## Example `settings.json`
+
+```json
+{
+  "ruxel.defaultFramework": "iced",
+  "ruxel.wasmAutocompile": true,
+  "ruxel.collaboration.enabled": false,
+  "ruxel.collaboration.serverUrl": "ws://127.0.0.1:4040",
+  "ruxel.ai.provider": "local",
+  "ruxel.ai.endpoint": "http://127.0.0.1:11434/v1/chat/completions",
+  "ruxel.ai.model": "llama3.2"
+}
+```
+
+## Registered Commands
+
+- `ruxel.restartDaemon` — Ruxel: Restart AST Daemon
+- `ruxel.validateCurrentDocument` — Ruxel: Validate Active Document
+- `ruxel.formatCurrentDocument` — Ruxel: Format Active Document
+- `ruxel.generateCode` — Ruxel: Generate & Export Rust Code (`ui_generated.rs` & `controller.rs`)
+- `ruxel.setAiApiKey` — Ruxel Studio: Set AI Provider API Key
+- `ruxel.openDocumentation` — Ruxel Studio: Open Documentation

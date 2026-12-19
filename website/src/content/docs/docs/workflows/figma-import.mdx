@@ -1,0 +1,23 @@
+---
+title: Figma Import
+description: Import Figma frames, tokens, and component hierarchies into Ruxel Studio .rux files.
+---
+
+Configure `ruxel.figma.defaultToken` or provide a personal access token in the import modal to convert Figma designs into editable Ruxel Studio layouts.
+
+## Sample Component Mapping
+
+```tsx
+export function ImportedCard({ title }: { title: string }) {
+  return (
+    <section className="card">
+      <h2>{title}</h2>
+    </section>
+  );
+}
+```
+
+## Related Pages
+
+- [Design System](/ruxel-studio/docs/workflows/design-system/)
+- [Settings and Commands](/ruxel-studio/docs/reference/settings-and-commands/)

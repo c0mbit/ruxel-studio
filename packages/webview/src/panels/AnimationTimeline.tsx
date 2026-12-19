@@ -1,12 +1,14 @@
 import { FC, useState, useEffect, useCallback, useMemo, useRef } from "react";
-import type {
-    AnimatedProperty,
-    AnimationDefinition,
-    AnimationLoopMode,
-    AnimationTrigger,
-    InterpolationCurve,
-    WidgetNode,
+import {
+    type AnimatedProperty,
+    type AnimationDefinition,
+    type AnimationLoopMode,
+    type AnimationTrigger,
+    type InterpolationCurve,
+    type WidgetNode,
+    DOCS_URLS,
 } from "@ruxel/shared-types";
+import { DocsLinkButton } from "../components/DocsLinkButton";
 import { useEditorStore } from "../state/editorStore";
 import { useDocumentMutation } from "../hooks/useDocumentMutation";
 import { findNodeById, updateNodeProperty } from "../utils/treeTraversal";
@@ -314,7 +316,8 @@ export const AnimationTimeline: FC<AnimationTimelineProps> = ({
                     <button
                         type="button"
                         onClick={() => setAnimationIsPlaying(!animationIsPlaying)}
-                        className={`px-2.5 py-1 rounded text-[11px] font-medium flex items-center gap-1 transition-colors ${
+                        title="Play or pause the animation preview timeline"
+                        className={`px-2.5 py-1 rounded text-[11px] font-medium flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 ${
                             animationIsPlaying
                                 ? "bg-amber-600 text-white"
                                 : "bg-blue-600 hover:bg-blue-500 text-white"
@@ -326,7 +329,8 @@ export const AnimationTimeline: FC<AnimationTimelineProps> = ({
                     <button
                         type="button"
                         onClick={resetAnimationPlayback}
-                        className="px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-[11px]"
+                        title="Reset playhead to 0ms and stop playback"
+                        className="px-2 py-1 rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-[11px] whitespace-nowrap shrink-0"
                     >
                         ↺ Reset
                     </button>
@@ -334,7 +338,8 @@ export const AnimationTimeline: FC<AnimationTimelineProps> = ({
                     <select
                         value={timelineMaxMs}
                         onChange={(e) => setTimelineMaxMs(Number(e.target.value))}
-                        className="h-6 px-1.5 rounded bg-zinc-950 border border-zinc-800 font-mono text-[10px] text-zinc-300 outline-none"
+                        title="Adjust visible timeline duration range"
+                        className="h-6 px-1.5 rounded bg-zinc-950 border border-zinc-800 font-mono text-[10px] text-zinc-300 outline-none shrink-0"
                     >
                         <option value={1000}>1000ms</option>
                         <option value={1500}>1500ms</option>
@@ -342,9 +347,14 @@ export const AnimationTimeline: FC<AnimationTimelineProps> = ({
                         <option value={5000}>5000ms</option>
                     </select>
 
-                    <span className="font-mono text-blue-300 text-[11px] min-w-[56px] text-right">
+                    <span className="font-mono text-blue-300 text-[11px] min-w-[56px] text-right whitespace-nowrap shrink-0">
                         {animationCurrentTimeMs}ms
                     </span>
+
+                    <DocsLinkButton
+                        url={DOCS_URLS.workflowTimeline}
+                        tooltip="Open Animation Timeline documentation in browser"
+                    />
 
                     <button
                         type="button"
@@ -352,8 +362,9 @@ export const AnimationTimeline: FC<AnimationTimelineProps> = ({
                             resetAnimationPlayback();
                             setIsAnimationTimelineOpen(false);
                         }}
-                        className="p-1 text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800 rounded ml-1"
+                        className="p-1 text-zinc-400 hover:text-zinc-200 hover:bg-zinc-800 rounded ml-1 shrink-0"
                         title="Close Timeline"
+                        aria-label="Close Animation Timeline"
                     >
                         ✕
                     </button>
@@ -371,7 +382,8 @@ export const AnimationTimeline: FC<AnimationTimelineProps> = ({
                                 type="button"
                                 disabled={!selectedNode}
                                 onClick={handleAddAnimation}
-                                className="px-1.5 py-0.5 rounded bg-blue-600/30 hover:bg-blue-600/50 text-blue-300 text-[10px] font-medium disabled:opacity-40"
+                                title="Add a new keyframed animation track to the selected widget"
+                                className="px-1.5 py-0.5 rounded bg-blue-600/30 hover:bg-blue-600/50 text-blue-300 text-[10px] font-medium disabled:opacity-40 whitespace-nowrap"
                             >
                                 + Track
                             </button>

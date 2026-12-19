@@ -12,6 +12,7 @@ import {
     type GeneratedFile,
     type HotReloadStatePayload,
     type RuxDocument,
+    type SyncServerStatusPayload,
     type TargetFramework,
     type TargetLanguage,
     type ViewMode,
@@ -203,6 +204,7 @@ export interface EditorState {
     readonly isValidationDrawerOpen: boolean;
     readonly bindingCompletions: readonly BindingCompletionItem[];
     readonly hotReloadState: HotReloadStatePayload;
+    readonly syncServerStatus: SyncServerStatusPayload;
     readonly setFrameworkSyncStatus: (status: DaemonFrameworkSyncStatusResult) => void;
     readonly resolvedAssets: Readonly<Record<string, { readonly webviewUri: string; readonly exists: boolean }>>;
     readonly setResolvedAssets: (
@@ -212,6 +214,7 @@ export interface EditorState {
     readonly setIsValidationDrawerOpen: (isOpen: boolean) => void;
     readonly setBindingCompletions: (items: readonly BindingCompletionItem[]) => void;
     readonly setHotReloadState: (state: HotReloadStatePayload) => void;
+    readonly setSyncServerStatus: (status: SyncServerStatusPayload) => void;
     readonly setIpcConnectionTimedOut: (timedOut: boolean) => void;
     readonly markClean: () => void;
 }
@@ -286,6 +289,10 @@ export const useEditorStore = create<EditorState>((set, get) => ({
         enabled: false,
         status: "idle",
         timestamp: 0,
+    },
+    syncServerStatus: {
+        state: "stopped",
+        url: "ws://127.0.0.1:4040/ws",
     },
 
     setInitialDocument: (rawText, doc, isDirty, isReadOnly, options) => {
@@ -680,6 +687,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     setIsValidationDrawerOpen: (isOpen) => set({ isValidationDrawerOpen: isOpen }),
     setBindingCompletions: (bindingCompletions) => set({ bindingCompletions }),
     setHotReloadState: (hotReloadState) => set({ hotReloadState }),
+    setSyncServerStatus: (syncServerStatus) => set({ syncServerStatus }),
     setIpcConnectionTimedOut: (ipcConnectionTimedOut) => set({ ipcConnectionTimedOut }),
     setResolvedAssets: (assets) =>
         set((state) => ({
