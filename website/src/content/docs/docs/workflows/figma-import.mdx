@@ -1,23 +1,39 @@
 ---
 title: Figma Import
-description: Import Figma frames, tokens, and component hierarchies into Ruxel Studio .rux files.
+description: Convert Figma frames into .rux widget trees using the offline demo frame, Figma REST API, or pasted plugin JSON via rux-figma.
 ---
 
-Configure `ruxel.figma.defaultToken` or provide a personal access token in the import modal to convert Figma designs into editable Ruxel Studio layouts.
+import { Aside } from '@astrojs/starlight/components';
 
-## Sample Component Mapping
+Click **F Figma** in the Bottom Bar to open **Import from Figma** (`FigmaImportModal`). Under the hood, `crates/rux-figma` resolves Auto-Layout geometry, heuristically classifies widgets, downloads SVG vector icons, and extracts theme tokens.
 
-```tsx
-export function ImportedCard({ title }: { title: string }) {
-  return (
-    <section className="card">
-      <h2>{title}</h2>
-    </section>
-  );
-}
-```
+## Try Offline With the Demo Frame
+
+Before configuring any API tokens, click **Load Demo Figma Frame (Offline)** in the modal footer. This loads a built-in `FigmaImportedDashboard` layout (`nav_bar`, `brand_title`, `action_nav_button`, `content_card`, `card_heading`, `card_input`) directly in memory with zero network access.
+
+## Import via Figma REST API
+
+1. Select the **Figma REST API** tab.
+2. Paste a Figma **Personal Access Token (PAT)** (`figd_...`; toggle **Show** / **Hide** to verify).
+3. Enter a **Figma Frame URL** (such as `https://www.figma.com/design/<KEY>/Project?node-id=1-2`) or a raw file key. The modal parses and displays the extracted `Key:` and `Node:` chips (defaulting to node `0:1` when omitted).
+4. Click **Import Frame**.
+
+During import, `rux-figma` executes four stages:
+
+- **Auto-Layout Geometry**: Resolves Flex/Grid Auto-Layout, sizing (`FIXED`, `AUTO`, `FILL`), spacing, freeform row-band clustering into `HBox` rows, and 2D collision detection (>45% overlap) into `AnchorPane` overlays.
+- **Heuristic Classifier**: Maps Figma nodes into `Label`, `Button`, `TextInput`, `Checkbox`, `RadioButton`, `Slider`, `ProgressBar`, `DataGrid`, `Chart`, `TreeView`, `Grid`, `HBox`, `VBox`, shapes, or `GenericWidget`.
+- **SVG & Font Assets**: Downloads vector/icon nodes as SVGs into `assets/icons/` (batched in chunks of 50) and registers fonts under `assets.fonts`.
+- **Design Token Mapping**: Extracts palette tokens into `document.theme`.
+
+## Import via Plugin JSON Ingestion
+
+To import offline without a Figma REST token, switch to the **Plugin JSON Ingestion** tab, paste exported Figma JSON (`FigmaNode`, `{ document }`, `{ nodes: { ... } }`, or `{ node }`), and click **Import Frame**.
+
+<Aside type="note" title="Refining Imported Layouts">
+  Heuristic classification gets structure and styling close quickly. After import, review the **Hierarchy** tree to adjust container types, swap placeholder widgets, bind semantic `theme:*` tokens, and wire events in [Interactions](/ruxel-studio/docs/workflows/interactions/).
+</Aside>
 
 ## Related Pages
 
+- [Canvas and Layout](/ruxel-studio/docs/workflows/canvas-and-layout/)
 - [Design System](/ruxel-studio/docs/workflows/design-system/)
-- [Settings and Commands](/ruxel-studio/docs/reference/settings-and-commands/)

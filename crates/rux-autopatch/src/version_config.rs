@@ -11,6 +11,8 @@ pub struct FrameworkMeta {
     pub target_crate: String,
     pub plugin_path: String,
     pub last_checked: String,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pinned: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

@@ -1,17 +1,60 @@
 ---
 title: Design System
-description: Manage reusable color tokens, typography styles, spacing scales, and theme presets in Ruxel Studio.
+description: Manage Light and Dark color palettes, spacing, radii, typography, and shadows, bind semantic theme:* tokens, and export theme.rs.
 ---
 
-Define centralized design tokens in your `.rux` project and apply them consistently across widgets and generated framework themes.
+import { Aside } from '@astrojs/starlight/components';
 
-## Key Topics
+Click **🎨 Design System** in the Bottom Bar to open the **Design System & Token Manager** modal (`ThemeEditor`). All tokens live inside `document.theme` in your `.rux` file and export directly to `theme.rs` (or `theme.go` / `theme.py`).
 
-- Color, spacing, radius, and typography token definitions.
-- Switching light and dark theme previews.
-- Exporting token bindings to Iced, egui, Slint, and Dioxus.
+## The Four Design System Tabs
 
-## Related Pages
+1. **Color Palette**
+   - Toggle **Editing Scheme: Light | Dark** to edit `color_palettes.light` or `color_palettes.dark` independently.
+   - Filter 25 Material-3 token cards by `All`, `Brand`, `Surface`, `Feedback`, or `Inverse`, using either the color picker swatch or hex input.
+2. **Spacing & Radii**
+   - **Spacing Scale**: `none` (`0..16`), `xs` (`0..24`), `sm` (`0..32`), `md` (`0..48`), `lg` (`0..64`), `xl` (`0..96`), and `xxl` (`0..128`).
+   - **Border Radii**: `none` (`0..12`), `sm` (`0..16`), `md` (`0..24`), `lg` (`0..36`), `xl` (`0..48`), and `full` (`0..9999`).
+3. **Typography**
+   - Edit 8 type scale tokens (`display_large`, `headline_medium`, `title_large`, `title_medium`, `body_large`, `body_medium`, `body_small`, `label_medium`) with `font_family`, `font_weight`, `font_size`, `line_height`, and `letter_spacing` alongside a live **Specimen Preview**.
+4. **Shadows**
+   - Add or remove custom elevation tokens (`name`, `offset_x`, `offset_y`, `blur_radius`, `spread_radius`, and `color`) with live shadow swatches.
 
-- [.rux Format](/ruxel-studio/docs/reference/rux-format/)
-- [Canvas and Layout](/ruxel-studio/docs/workflows/canvas-and-layout/)
+## Light/Dark Switching & Presets
+
+- Use **☀️ Light** / **🌙 Dark** in the modal header to switch `document.theme.active_scheme` across the entire canvas immediately.
+- Apply one-click starter themes from the right sidebar: **Slate Minimal**, **Cyberpunk Neon**, or **Nordic Frost**.
+
+## Binding Semantic Tokens in the Inspector
+
+Select any widget and open Right Inspector **Properties**:
+
+- Under **Colors & Fill**, use the `Bind theme token...` dropdown next to **Text Color**, **Background**, or **Border Color** to write a token reference instead of a hardcoded hex value.
+- Under **Text & Typography** and **Visual & Effects**, bind `Type Token`, `Radius Token`, `Spacing Token`, `Padding Token`, and `Shadow`.
+
+Common semantic tokens and aliases resolved at preview and codegen time:
+
+| Token | Palette Key | Typical Use |
+| :--- | :--- | :--- |
+| `theme:background` | `background` | Root window or page background |
+| `theme:surface` | `surface` | Cards, panels, modals |
+| `theme:text` | `on_background` *(alias)* | Primary body and heading text |
+| `theme:text_muted` | `on_surface_variant` *(alias)* | Secondary labels and helper copy |
+| `theme:border` | `outline` *(alias)* | Hairlines, strokes, input borders |
+| `theme:primary` | `primary` | Brand accent, primary buttons |
+| `theme:on_primary` | `on_primary` | Text and icons on `primary` surfaces |
+
+The dropdown also exposes `theme:secondary`, `theme:on_secondary`, `theme:tertiary`, `theme:on_surface`, `theme:surface_variant`, `theme:error`, and `theme:on_error`.
+
+## Exporting `theme.rs`
+
+Click **Export theme.rs** (or `Export theme.go` / `Export theme.py`) in the modal header—or export the full project via **EXPORT** in the Bottom Bar. Generated `theme.rs` provides `pub const THEME: AppTheme` plus framework-specific helpers:
+
+- **Iced**: `THEME.iced_palette_rgb()` returning `[f32; 3]` tuples
+- **egui**: `THEME.egui_palette_rgb()` returning `[u8; 3]` tuples
+- **Slint**: `THEME.slint_palette_tokens()` and `export global ThemeTokens` in `ui_generated.slint`
+- **Dioxus**: `THEME.to_css_variables()` emitting `:root { --rux-*: ...; }`
+
+<Aside type="tip">
+  Need to check the exact JSON structure of `ColorPalette` or `TypeScale`? See the [.rux Format Reference](/ruxel-studio/docs/reference/rux-format/).
+</Aside>

@@ -1,24 +1,104 @@
 ---
 title: Dioxus
-description: Generate reactive Dioxus RSX components from Ruxel Studio layouts.
+description: Target Dioxus 0.7.10 with RSX generation, CSS theme custom properties, @keyframes animations, reverse RSX parsing, and instant WASM preview.
 ---
 
-Ruxel Studio exports component trees and event handlers to Dioxus RSX syntax for desktop and web builds.
+import { Aside } from '@astrojs/starlight/components';
 
-## Example Snippet
+Ruxel Studio targets **Dioxus `0.7.10`** (`DioxusLabs/dioxus`), generating an `AppUi` RSX component alongside CSS design tokens and `@keyframes` animation stylesheets.
+
+## `Cargo.toml` Setup
+
+```toml
+[dependencies]
+dioxus = { version = "0.7.10", features = ["desktop"] }
+serde = { version = "1.0", features = ["derive"] }
+```
+
+## Generated Files
+
+| File | Contents |
+| :--- | :--- |
+| `ui_generated.rs` | `AppState`, `UiMessage`, `UiHandler`, `WidgetIds`, and `#[component] pub fn AppUi<H: UiHandler + Clone + PartialEq + 'static>(state: AppState, handler: H) -> Element` |
+| `controller.rs` | `Controller` implementing `UiHandler` (merged non-destructively on export) |
+| `theme.rs` | `AppTheme`, `THEME`, and `to_css_variables(&self) -> String` (`--rux-*` custom properties) |
+| `animations.rs` | Easing curves, keyframe tables, and `sample_*` helpers (when animations are defined) |
+| `animations.css` | `@keyframes rux_<node>_<anim>` definitions (emitted when animations are defined) |
+
+## Generated Dioxus 0.7 RSX Patterns
+
+`crates/rux-codegen/src/plugins/dioxus.rs` renders containers as flex or scroll `div` elements and clones `state` and `handler` into event closures:
 
 ```rust
-use dioxus::prelude::*;
-
 #[component]
-pub fn StatusBanner(message: String) -> Element {
+pub fn AppUi<H: UiHandler + Clone + PartialEq + 'static>(
+    state: AppState,
+    handler: H,
+) -> Element {
     rsx! {
-        div { class: "banner", "{message}" }
+        div {
+            style: "display: flex; flex-direction: column; gap: 8px;",
+            input {
+                r#type: "text",
+                value: format!("{}", state.query),
+                oninput: {
+                    let mut state = state.clone();
+                    let mut handler = handler.clone();
+                    move |evt| {
+                        handler.dispatch(&mut state, UiMessage::OnQueryChange(evt.value()));
+                    }
+                },
+                onkeydown: {
+                    let mut state = state.clone();
+                    let mut handler = handler.clone();
+                    move |evt| {
+                        if evt.key() == Key::Enter {
+                            handler.dispatch(
+                                &mut state,
+                                UiMessage::OnQuerySubmit(state.query.clone()),
+                            );
+                        }
+                    }
+                },
+            }
+            button {
+                style: "animation: rux_submit_btn_fade 600ms ease 0ms;",
+                onclick: {
+                    let mut state = state.clone();
+                    let mut handler = handler.clone();
+                    move |_| {
+                        handler.dispatch(&mut state, UiMessage::OnSubmitClick);
+                    }
+                },
+                "Submit"
+            }
+        }
     }
 }
 ```
 
+<Aside type="caution" title="Reactive State & Trait Bounds">
+  `AppUi` requires `Controller` to derive `Clone, PartialEq` (plus `Default` for `use_signal`). Because generated event closures clone `state` by value inside the handler closure, any state mutation intended to re-render the Dioxus `Signal<AppState>` should be lifted to write back into your root `Signal` inside `src/main.rs` or a thin wrapper component.
+</Aside>
+
+## CSS Theme Tokens & `@keyframes` Animations
+
+- **`theme.rs`**: `THEME.to_css_variables()` emits a `:root` block defining `--rux-primary`, `--rux-secondary`, `--rux-background`, `--rux-surface`, `--rux-text`, `--rux-border`, `--rux-accent`, `--rux-spacing-md`, and `--rux-radius-md`.
+- **`animations.css`**: Automatically exported alongside `animations.rs` when any widget defines timeline tracks, emitting `@keyframes rux_<node>_<anim> { 0% { ... } 100% { ... } }`.
+
+<Aside type="tip" title="Instant WASM Preview">
+  `dioxus` supports built-in **Native Wasm** preview and standalone static web bundle export inside Ruxel Studio. See [WASM Preview](/ruxel-studio/docs/workflows/wasm-preview/).
+</Aside>
+
+## Reverse-Sync Behavior
+
+Saving edits to `ui_generated.rs` parses the `rsx! { ... }` block with `dioxus_rsx::CallBody` and `syn2`:
+
+- **Supported**: `div` (`flex-direction: row` -> `h_box`, `overflow-y: auto` -> `scroll_pane`, `display: grid` -> `grid`, else `v_box`), `button`, text tags (`span`, `p`, `h1..h6`, `label`), `input` (`checkbox`, `radio`, `range`, text), `progress`, `select`, `img` (`src`), and custom tags (`generic_widget`).
+- **Current limitations**: Reconciliation matches children positionally without deletion tracking or `AstCache`, and does not reverse-sync `checked`, `min_value`, `max_value`, `events`, or inline `style` layout properties on existing nodes. Dioxus does not currently emit `locales/*`, `router.rs`, or `src/components/*`.
+
 ## Related Pages
 
+- [Cargo Integration](/ruxel-studio/docs/getting-started/cargo-integration/)
 - [WASM Preview](/ruxel-studio/docs/workflows/wasm-preview/)
-- [Settings and Commands](/ruxel-studio/docs/reference/settings-and-commands/)
+- [Animation Timeline](/ruxel-studio/docs/workflows/animation-timeline/)

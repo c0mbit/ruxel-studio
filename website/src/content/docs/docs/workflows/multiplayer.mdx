@@ -1,17 +1,72 @@
 ---
 title: Multiplayer
-description: Collaborate on .rux layouts in real time using CRDT sync and the built-in local sync server.
+description: Collaborate in real time using CRDT WebSocket rooms, the 1-click Local Sync Server inside MultiplayerModal, presence cursors, or a remote rux-sync-server.
 ---
 
-Use the Multiplayer modal to start the bundled `rux-sync-server` on `ws://127.0.0.1:4040` or connect to a remote WebSocket room.
+import { Aside, Steps } from '@astrojs/starlight/components';
 
-## Key Topics
+Ruxel Studio supports real-time multiplayer editing powered by **Yjs CRDT** binary synchronization over WebSocket (`rux-sync-server`). Open **Multiplayer Collaboration (CRDT)** by clicking the `Collab` status pill in the Bottom Bar.
 
-- Starting and stopping the built-in local sync server.
-- Joining shared rooms and inspecting peer presence.
-- Resolving port conflicts on TCP port `4040`.
+## 1-Click Local Sync Server
+
+You do not need a separate terminal to test collaboration locally or host a room on your machine:
+
+<Steps>
+
+1. **Click the `Collab` pill in the Bottom Bar**
+
+   Opens the **Multiplayer Collaboration (CRDT)** modal (`MultiplayerModal`).
+
+2. **Click `Start Local Sync Server`**
+
+   `SyncServerManager` launches the bundled `rux-sync-server` binary on `ws://127.0.0.1:4040/ws` and persists SQLite cloud presets inside VS Code's extension global storage (`rux_cloud_presets.db`). If a healthy `rux-sync-server` is already listening on port `4040` (`/health` returns `service: "rux-sync-server"`), Ruxel Studio adopts it automatically.
+
+3. **Confirm status and room settings**
+
+   Once the status pill switches to **`Running (ws://127.0.0.1:4040/ws)`**, the server URL auto-fills. Set your **Document Room ID**, **Display Name**, and **Presence Color** (8 swatches).
+
+4. **Click `Connect to Collaboration Room`**
+
+   The Bottom Bar pill transitions to **`Collab: Synced (N)`** and lists active collaborators with live selection badges and presence colors.
+
+5. **Disconnect and stop when finished**
+
+   Click **Disconnect from Room** and then **Stop Server**. Closing VS Code or deactivating the extension also shuts down any locally spawned `rux-sync-server` cleanly (`SIGTERM`, then `SIGKILL` after `300ms`).
+
+</Steps>
+
+<Aside type="note" title="Workspace Trust">
+  Launching the local `rux-sync-server` process requires a trusted workspace. See [Workspace Trust](/ruxel-studio/docs/troubleshooting/#workspace-trust) and [Multiplayer Port 4040](/ruxel-studio/docs/troubleshooting/#multiplayer-port-4040) if startup fails.
+</Aside>
+
+## Bottom Bar Status Pills
+
+| Pill Label | State |
+| :--- | :--- |
+| `Collab: Local` | Collaboration disabled; editing locally only |
+| `Collab: Connecting` | WebSocket handshake in progress |
+| `Collab: Synced (N)` | Connected to room with `N` total peers (including you) |
+| `Collab: Offline` | Collaboration enabled in settings, currently disconnected |
+
+## Connecting to a Remote or Team `rux-sync-server`
+
+`rux-sync-server` accepts configuration via environment variables (no CLI flags):
+
+| Variable | Default | Purpose |
+| :--- | :--- | :--- |
+| `PORT` | `4040` | TCP port bound on `0.0.0.0:<PORT>` |
+| `DB_PATH` | `rux_cloud_presets.db` | SQLite database path for cloud presets (falls back to in-memory if opening fails) |
+
+Exposed HTTP and WebSocket endpoints:
+
+- `GET /health` — Returns `{"status":"ok","service":"rux-sync-server","version":"0.1.0"}`
+- `GET /ws?room=<id>&user=<name>&color=<hex>` — Binary Yjs sync and awareness WebSocket (`MESSAGE_SYNC = 0`, `MESSAGE_AWARENESS = 1`)
+- `GET / POST /api/presets`, `GET / DELETE /api/presets/{id}` — Cloud preset CRUD API
+
+Point team clients to your hosted server by setting `ruxel.collaboration.serverUrl` in VS Code Settings (for example, `wss://sync.example.com/ws`) or entering it in the modal.
 
 ## Related Pages
 
-- [Multiplayer Port 4040](/ruxel-studio/docs/troubleshooting/#multiplayer-port-4040)
 - [Settings and Commands](/ruxel-studio/docs/reference/settings-and-commands/)
+- [Multiplayer Port 4040](/ruxel-studio/docs/troubleshooting/#multiplayer-port-4040)
+- [.rux Format Reference](/ruxel-studio/docs/reference/rux-format/)

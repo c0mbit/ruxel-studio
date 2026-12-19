@@ -1,17 +1,47 @@
 ---
 title: Interactions
-description: Wire button clicks, input updates, callbacks, and state transitions from the visual editor.
+description: Visually wire widget events to Rust handler methods with LSP discovery, custom handlers, navigate_to routing, and Event Flow inspection.
 ---
 
-Bind widget events to typed messages and callbacks so generated Rust code connects cleanly to your application controller.
+Switch the workspace top bar from **Canvas** to **Interactions** to open the visual node graph editor (`InteractionNodeEditor`).
 
-## Key Topics
+## Interactive Widget Ports
 
-- Defining widget event handlers and action names.
-- Mapping interactions to Iced `Message` variants, Slint callbacks, and Dioxus events.
-- Preserving controller logic across repeated code exports.
+Interactive widgets automatically appear on the left side of the graph with typed output ports:
+
+| Widget(s) | Exposed Event Ports & Payload |
+| :--- | :--- |
+| `button`, `menu_item` | `on_click` (`()`), `on_hover` (`()`), `on_focus` (`()`) |
+| `text_input` | `on_change` (`String`), `on_submit` (`String`), `on_focus` (`()`) |
+| `checkbox`, `radio_button` | `on_change` (`bool`), `on_click` (`()`), `on_focus` (`()`) |
+| `slider` | `on_change` (`f64`), `on_focus` (`()`) |
+| `combo_box` | `on_change` (`String`), `on_focus` (`()`) |
+| Other wired nodes | `on_click`, `on_change`, `on_submit`, `on_hover`, `on_focus`, plus `custom_events` |
+
+`table_view`, `data_grid`, `tree_view`, and `tab_pane` are also listed automatically, along with any non-interactive widget that already has an event wired.
+
+## Wire Events to Handlers
+
+1. **Drag** a bezier wire from a widget port dot onto a handler card on the right—or **click** a port to enter pending mode and then click a handler card.
+2. To **remove** a wire, click `✕` on the port or select the edge and click **Remove Wire** in the bottom footer.
+3. To attach **screen navigation**, select any wire and enter a route name in the `navigate_to:` input (for example, `Settings` -> `AppScreen::Settings`).
+
+## LSP Handler Discovery vs Custom Handlers
+
+Handler cards display a badge indicating where the method came from:
+
+- **`LSP` (cyan)**: Discovered automatically from `rust-analyzer` via **Refresh LSP** (matches methods with `kind === "method"`, names starting with `on_` or `handle_`, or signatures containing `(`).
+- **`CUSTOM` (purple)**: Added manually via the `new_handler_fn` input and **+ Handler** button (`Enter` submits). Names are sanitized to valid Rust identifiers.
+- **`AST` (zinc)**: Already referenced by an existing `handler_name` inside the `.rux` document (upgraded to `LSP` if also discovered by `rust-analyzer`).
+
+## Inspecting in `Event Flow` and `Code`
+
+- Open Right Inspector **Event Flow** to inspect the end-to-end pipeline for **Selected** or **Entire App**:
+  `Trigger` -> `UiMessage::<Variant>(payload)` -> `Handler: fn <name>(&mut self, state: &mut AppState)` -> optional `State` binding -> editable `Route:` (`navigate_to`).
+- Use the empty-state shortcuts (`+ Attach Click Event`, `+ Attach Change Event`) to wire a selected widget directly from **Event Flow**.
+- Open Right Inspector **Code** under **Event Handlers** to edit `handler_fn`, `UiMessage`, **+ Suggest**, and `Custom Events` directly.
 
 ## Related Pages
 
-- [Quickstart](/ruxel-studio/docs/getting-started/quickstart/)
-- [Animation Timeline](/ruxel-studio/docs/workflows/animation-timeline/)
+- [Iced 0.14 Guide](/ruxel-studio/docs/frameworks/iced/)
+- [UI Atlas](/ruxel-studio/docs/reference/ui-atlas/)

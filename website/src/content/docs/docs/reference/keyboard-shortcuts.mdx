@@ -1,19 +1,50 @@
 ---
 title: Keyboard Shortcuts
-description: Quick reference for canvas navigation, editing, undo/redo, and documentation shortcuts.
+description: Complete table of Ruxel Studio global, canvas, hierarchy, autocomplete, and modal shortcuts, including physical e.code layout independence and input-focus rules.
 ---
 
-Use keyboard shortcuts inside the Ruxel Studio editor to navigate and edit layouts without leaving the canvas.
+All global shortcuts are implemented in `packages/webview/src/hooks/useKeyboardShortcuts.ts`. On macOS, `Cmd` (`metaKey`) substitutes for `Ctrl` (`ctrlKey`).
 
-## Common Shortcuts
+## Global Editor Shortcuts
 
-| Action | Windows / Linux | macOS |
-| --- | --- | --- |
-| Undo | `Ctrl+Z` | `Cmd+Z` |
-| Redo | `Ctrl+Y` | `Cmd+Shift+Z` |
-| Search Docs | `Ctrl+K` | `Cmd+K` |
+| Shortcut (Windows / Linux) | Shortcut (macOS) | Physical `e.code` | Action | Works Inside Inputs? |
+| :--- | :--- | :--- | :--- | :---: |
+| `Ctrl+S` | `Cmd+S` | `KeyS` | Save active `.rux` document | **Yes** |
+| `Ctrl+Z` | `Cmd+Z` | `KeyZ` | Undo last document mutation | No |
+| `Ctrl+Shift+Z` | `Cmd+Shift+Z` | `KeyZ` | Redo | No |
+| `Ctrl+Y` | `Cmd+Y` | `KeyY` | Redo (alternate) | No |
+| `Ctrl+C` | `Cmd+C` | `KeyC` | Copy selected widget (when no text selection is active) | No |
+| `Ctrl+V` | `Cmd+V` | `KeyV` | Paste widget into container/parent | No |
+| `Ctrl+D` | `Cmd+D` | `KeyD` | Duplicate selected non-root widget | No |
+| `Delete` / `Backspace` | `Delete` / `Backspace` | — | Delete selected non-root widget | No |
 
-## Related Pages
+## Canvas, Hierarchy, Autocomplete & Modal Shortcuts
 
-- [UI Atlas](/ruxel-studio/docs/reference/ui-atlas/)
-- [Settings and Commands](/ruxel-studio/docs/reference/settings-and-commands/)
+| Context | Shortcut | Action |
+| :--- | :--- | :--- |
+| **Canvas (`ViewportContainer`)** | `Space` + drag | Pan canvas viewport |
+| **Canvas (`ViewportContainer`)** | `Escape` | Close narrow-mode `View ▾` popover |
+| **Hierarchy row** | `Delete` / `Backspace` | Delete focused non-root node |
+| **Hierarchy row** | `Ctrl+D` / `Cmd+D` | Duplicate focused non-root node |
+| **Extract Component input** | `Enter` / `Escape` | Confirm extraction / cancel |
+| **`StateAutocompleteInput`** | `ArrowDown` / `ArrowUp` | Open dropdown and cycle suggestions |
+| **`StateAutocompleteInput`** | `Enter` / `Tab` | Accept highlighted suggestion (or commit draft on `Enter`) |
+| **`StateAutocompleteInput`** | `Escape` | Close autocomplete dropdown |
+| **`AiPromptModal`** | `Ctrl+Enter` / `Cmd+Enter` | Submit prompt generation |
+| **`AiPromptModal`** | `Escape` | Abort active request and close modal |
+| **`InteractionNodeEditor`** | `Enter` (custom handler input) | Add custom handler node |
+| **Modals & Drawers** | `Escape` | Close `ThemeEditor`, `MultiplayerModal`, `SharePreviewModal`, `FigmaImportModal`, `FrameworkSyncModal`, `SavePresetModal`, or `ValidationDrawer` |
+
+Canvas zoom is controlled via the top toolbar buttons (`-` for `0.8x`, `+` for `1.25x`, **Fit to Screen** / **Fit**, and **100%**).
+
+## Physical `e.code` Layout Independence
+
+`matchPhysicalKeyCode` checks `KeyboardEvent.code` first (`KeyS`, `KeyZ`, `KeyY`, `KeyC`, `KeyV`, `KeyD`, `Space`) and falls back to `e.key.toLowerCase()` only when `e.code` is unavailable. Shortcuts therefore fire consistently across **English QWERTY**, **Russian Cyrillic**, **Czech QWERTZ**, and other non-Latin keyboard layouts.
+
+## Input-Focus Exclusions
+
+`isEditableKeyboardTarget` identifies editable elements as `INPUT`, `TEXTAREA`, `SELECT`, or any element inside `[contenteditable="true"]`:
+
+- **`Ctrl+S` / `Cmd+S`** is evaluated **before** the exclusion check so saving always works while editing properties.
+- **All other global shortcuts** (`Undo`, `Redo`, `Copy`, `Paste`, `Duplicate`, `Delete`/`Backspace`, and `Space` pan) are suppressed while typing inside editable fields.
+- **`Ctrl+C` / `Cmd+C`** also skips widget copying when `window.getSelection()?.toString()` is non-empty so native text selection copy works normally.

@@ -1,33 +1,150 @@
 ---
 title: Slint
-description: Generate declarative Slint UI components from Ruxel Studio visual layouts.
+description: Target Slint 1.19.1 with declarative .slint generation, std-widgets imports, semantic theme:* resolution, animate blocks, and Rust host wiring.
 ---
 
-Ruxel Studio maps `.rux` trees, properties, and callbacks to declarative `.slint` components.
+import { Aside } from '@astrojs/starlight/components';
 
-## Example Snippet
+Ruxel Studio targets **Slint `1.19.1`** (`slint-ui/slint`), generating a declarative `ui_generated.slint` component alongside a typed Rust host module (`ui_generated.rs`) powered by `slint::include_modules!();`.
+
+## `Cargo.toml` and `build.rs` Setup
+
+```toml
+[package]
+name = "my-slint-app"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+slint = "1.19.1"
+serde = { version = "1.0", features = ["derive"] }
+
+[build-dependencies]
+slint-build = "1.19.1"
+```
+
+Create a `build.rs` at your crate root that compiles the exported `ui_generated.slint`:
+
+```rust
+fn main() {
+    slint_build::compile("src/ui_generated.slint").unwrap();
+}
+```
+
+## Generated Files
+
+| File | Contents |
+| :--- | :--- |
+| `ui_generated.slint` | `std-widgets.slint` imports, `export global ThemeTokens`, `export component MainWindow inherits Window`, `in-out property` bindings, `callback on_*`, and `animate` blocks |
+| `ui_generated.rs` | `slint::include_modules!();`, `AppState`, `UiMessage`, `UiHandler`, `WidgetIds`, and `pub fn setup_ui<H: UiHandler + 'static>(...)` |
+| `controller.rs` | `Controller` implementing `UiHandler` (merged non-destructively on export) |
+| `theme.rs` | `AppTheme`, `THEME`, and `slint_palette_tokens(&self) -> [(&'static str, &'static str); 8]` |
+| `animations.rs` | Easing curves, keyframe tables, and `sample_*` helpers (when animations are defined) |
+
+## Generated `.slint` Output
+
+`crates/rux-codegen/src/plugins/slint.rs` imports layout and control widgets from `"std-widgets.slint"` and resolves `theme:*` tokens directly against `doc.theme.color_palettes.{light,dark}` according to `active_scheme`:
 
 ```slint
-export component AppWindow inherits Window {
-    in-out property <int> counter: 0;
-    callback increment();
+import {
+    Button,
+    CheckBox,
+    HorizontalBox,
+    LineEdit,
+    ProgressIndicator,
+    ScrollView,
+    Slider,
+    VerticalBox,
+} from "std-widgets.slint";
 
-    width: 480px;
-    height: 320px;
+export global ThemeTokens {
+    out property <color> primary: #3b82f6;
+    out property <color> background: #0f172a;
+    out property <color> surface: #1e293b;
+    out property <length> spacing-md: 12px;
+    out property <length> radius-md: 8px;
+}
+
+export component MainWindow inherits Window {
+    width: 1200px;
+    height: 800px;
+    title: "Ruxel Studio App";
+
+    in-out property <string> name_value: "";
+    callback on_save_click();
 
     VerticalBox {
+        spacing: 8px;
+
         Text {
-            text: "Count: \{root.counter}";
+            text: "Welcome";
+            color: #f8fafc;
+            animate opacity {
+                duration: 600ms;
+                delay: 0ms;
+                easing: ease-in-out;
+            }
         }
-        Button {
-            text: "Increment";
-            clicked => { root.increment(); }
+
+        HorizontalBox {
+            LineEdit {
+                text <=> root.name_value;
+            }
+            Button {
+                text: "Save";
+                clicked => { root.on_save_click(); }
+            }
         }
     }
 }
 ```
 
+Key Slint mappings:
+
+- **Semantic `theme:*` resolution**: `resolve_slint_color` resolves `theme:primary`, `on_primary`, `secondary`, `on_secondary`, `tertiary`, `on_tertiary`, `background`, `on_background` (`text`), `surface`, `on_surface`, `surface_variant`, `on_surface_variant` (`text_muted` / `muted`), `outline` (`border`), `error`, and `on_error`.
+- **Declarative animations**: `generate_slint_animate_blocks` emits `animate <prop> { duration: <ms>ms; delay: <ms>ms; easing: <linear|ease-in|ease-out|ease-in-out>; }` on `Button`, `Text`, and `Rectangle` (`scale` and `rotation` fall back to `opacity`; `spring` and `bounce` map to `ease-in-out`).
+- **Images**: Emits `Image { source: @image-url("..."); }`.
+- **Rust host wiring**: `setup_ui(&window, state, handler)` takes `Rc<RefCell<AppState>>` and `Rc<RefCell<H>>`, initializes `window.set_<field>(...)`, and forwards `window.on_<handler>(...)` into `handler.borrow_mut().dispatch(...)`.
+
+## Rust Host Integration
+
+```rust
+mod controller;
+mod ui_generated;
+
+use std::cell::RefCell;
+use std::rc::Rc;
+use controller::Controller;
+use ui_generated::{setup_ui, AppState, MainWindow};
+
+fn main() -> Result<(), slint::PlatformError> {
+    let window = MainWindow::new()?;
+    let state = Rc::new(RefCell::new(AppState::default()));
+    let handler = Rc::new(RefCell::new(Controller::new()));
+    setup_ui(&window, state, handler);
+    window.run()
+}
+```
+
+## Preview Workflow
+
+- Edit layouts visually in **Scene Builder** with live token previews.
+- Toggle **Hot-Reload** in the canvas toolbar to run debounced `cargo check` feedback after edits (requires a trusted workspace; see [Hot Reload](/ruxel-studio/docs/workflows/hot-reload/)).
+- Run `cargo run` in your project directory to launch the native Slint window.
+
+## Reverse-Sync Behavior
+
+Saving edits to `ui_generated.slint` triggers Ruxel Studio's custom `SlintParser` (no `syn` dependency):
+
+- **Supported**: `VerticalBox`, `HorizontalBox`, `ScrollView`, `Button`, `Text`, `LineEdit`, `CheckBox`, `Slider`, `ProgressIndicator`, `Rectangle`, `Image` (including `@image-url(...)`), and custom tags (`generic_widget`). Reconciles `text`, `background_color`, `border_color`, `border_width`, `corner_radius`, `image_path`, and children.
+- **Current limitations**: `SlintParser` skips `in-out`/`in`/`out`/`property` declarations, `callback` definitions, `animate` blocks, and the `ThemeTokens` global; reconciliation is positional and does not propagate deletions, `layout`, `text_color`, or `font_size` back into `.rux`.
+
+<Aside type="note" title="Current Codegen Caveats">
+  Slint does not currently emit `locales/*`, `router.slint`, or `src/components/*`. `radio_button` and `combo_box` currently emit a `Button` placeholder in `.slint`, and `resolve_slint_color` is applied to `Label.text_color`, `Rectangle.background`, and `Rectangle.border_color`.
+</Aside>
+
 ## Related Pages
 
-- [Interactions](/ruxel-studio/docs/workflows/interactions/)
+- [Cargo Integration](/ruxel-studio/docs/getting-started/cargo-integration/)
+- [Design System](/ruxel-studio/docs/workflows/design-system/)
 - [Animation Timeline](/ruxel-studio/docs/workflows/animation-timeline/)

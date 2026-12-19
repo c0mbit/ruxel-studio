@@ -1,17 +1,75 @@
 ---
 title: Canvas and Layout
-description: Arrange widgets, containers, alignment, spacing, and responsive bounds on the Ruxel Studio canvas.
+description: Build responsive Rust UI trees using drag-and-drop palettes, layout containers, direct canvas handles, Hierarchy extraction, viewport presets, and the adaptive toolbar.
 ---
 
-Use the visual canvas to drag widgets into containers, inspect coordinates, toggle grid snapping, and switch responsive viewport presets.
+import { Aside } from '@astrojs/starlight/components';
 
-## Key Topics
+Use the **Canvas** workspace to assemble layouts visually while keeping your `.rux` file and generated source code synchronized in both directions.
 
-- Selecting, grouping, and nesting layout containers.
-- Adjusting alignment, padding, spacing, and sizing constraints.
-- Using the responsive top toolbar across narrow and wide VS Code editor panes.
+## Add Widgets & Manipulate Handles
 
-## Related Pages
+- **Drag from palette**: Open the left **Standard** tab, search by name, and drag any widget onto a container on the canvas. Clicking a widget row inserts it into the currently selected container (or its parent, or `root`).
+- **Direct canvas handles**: Selecting a widget reveals interactive handles:
+  - **East / South / SE handles**: Drag to resize `width` and `height`.
+  - **Top-right `↔ Pad`**: Drag to adjust uniform container/widget padding.
+  - **Bottom-right `↕ Gap`**: Appears on `v_box`, `h_box`, `grid`, `border_pane`, and `generic_widget` containers to drag spacing between children.
 
-- [UI Atlas](/ruxel-studio/docs/reference/ui-atlas/)
-- [Keyboard Shortcuts](/ruxel-studio/docs/reference/keyboard-shortcuts/)
+## Layout Containers
+
+Configure container layout rules in the Right Inspector **Layout** tab under **Container Layout**, and per-child placement under **Child Constraints**:
+
+| Container | Layout Type | Key Controls |
+| :--- | :--- | :--- |
+| `VBox` (`v_box`) | Flex column | `Direction`, `Wrap`, `Justify`, `Align`, `Gap` (`0..100px`) |
+| `HBox` (`h_box`) | Flex row | `Direction`, `Wrap`, `Justify`, `Align`, `Gap` (`0..100px`) |
+| `AnchorPane` (`anchor_pane`) | Anchor / absolute | Sets child `layout.absolute` (`x`, `y`, `z_index`) and `top`/`right`/`bottom`/`left` pin offsets |
+| `Grid` (`grid`) | CSS-style grid | Track units `fr`, `px`, `%`, `auto`, `min_max`; `Col Gap` / `Row Gap`; child `Col`, `Row`, `Col Span`, `Row Span` |
+| `BorderPane` (`border_pane`) | 5-region frame | Assign child `Slot` to `top`, `bottom`, `left`, `right`, or `center` |
+
+Additional scrolling and organizational containers include `ScrollPane`, `SplitPane`, `TabPane`, `Accordion`, `ConditionalNode`, and `GenericWidget`. See the full [Widgets Reference](/ruxel-studio/docs/reference/widgets/) for defaults.
+
+## Hierarchy Tree & Extract Component
+
+The **Hierarchy** pane sits beneath the palette:
+
+- **Reorder & reparent**: Drag rows using the visual `before`, `inside`, and `after` drop indicators.
+- **Row hover actions**:
+  - **Jump to Code**: Opens the matching widget line in `ui_generated.rs` or `controller.rs`.
+  - **Show / Hide**: Toggles `properties.visible`.
+  - **Duplicate (`Ctrl+D`)**: Clones non-root nodes.
+  - **Extract to Component**: Opens an inline prompt (`Extract #<id> to Component`, default `Custom<NodeId>`) that moves the subtree into `document.components` and lists it under **Extracted Components** (`src/components/<snake>.rs` on Iced/egui export).
+  - **Delete (`Del`)**: Removes non-root nodes.
+
+## Viewport Presets, Zoom & Pan
+
+Row 1 of the top canvas toolbar controls preview sizing:
+
+- **Device presets**: `Mobile` (`375×812`), `Tablet` (`768×1024`), `Desktop` (`1440×900`), and `Responsive / Custom` (`W` `280..3840` × `H` `200..2560`, with **Reset** restoring `1200×800`).
+- **Orientation**: Toggle between `portrait` and `landscape` on preset modes.
+- **Auto-Fit & scale badge**: Automatically scales large frames to fit the editor pane and displays `Scaled: <pct>%` when scaled below 100%.
+
+Row 2 provides canvas navigation:
+
+- **Undo / Redo**, zoom out (`-`, `0.8x`), current zoom percentage, zoom in (`+`, `1.25x`), **Fit to Screen** (`Fit`), and **100%**.
+- **Space + drag** anywhere on the canvas to pan smoothly.
+
+## Snapping, Guides & Responsive Toolbar
+
+Guide toggles let you enable **Grid**, **Snap Grid**, **Snap Objects**, and **Rulers**. The canvas toolbar adapts automatically via CSS container queries (`canvas-toolbar`):
+
+| Width Tier | Breakpoint | Behavior |
+| :--- | :--- | :--- |
+| **Wide** | `>= 1080px` | Full labels, preset dimensions, inline guides, cursor readout (`X: ... Y: ...`) |
+| **Medium** | `760px – 1079px` | Compact labels (`Custom`, `Fit`, `Snap`, `Objects`, `Wasm`, `Share`, `Reload`); hides preset dimensions & coords bar |
+| **Narrow** | `< 760px` | Collapses `Grid`, `Snap Grid`, `Snap Objects`, `Rulers`, and cursor coords into the **`View ▾`** popover |
+
+Press `Escape` or click outside to close the `View ▾` popover.
+
+## Two-Way Sync: Scene Builder & Code
+
+Toggle **Scene Builder** and **Code** at the left end of the Bottom Bar to inspect or edit the underlying `.rux` JSON at any time. External file edits debounce for 300ms before updating the canvas, and visual mutations cancel stale debouncers and suppress echo loops automatically. Saving changes in `ui_generated.rs` or `ui_generated.slint` triggers a 350ms debounced reverse parse when the `.rux` document has no unsaved edits.
+
+<Aside type="tip">
+  Browse every control across all panels in the [UI Atlas](/ruxel-studio/docs/reference/ui-atlas/) or check layout-independent [Keyboard Shortcuts](/ruxel-studio/docs/reference/keyboard-shortcuts/).
+</Aside>

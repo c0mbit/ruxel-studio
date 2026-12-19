@@ -1,17 +1,36 @@
 ---
 title: Hot Reload
-description: Keep generated Rust code and running desktop previews synchronized during visual editing.
+description: Run debounced cargo check and cargo run feedback directly from the canvas toolbar with concise compiler error extraction and Workspace Trust protection.
 ---
 
-When working inside a trusted workspace, Ruxel Studio coordinates AST updates with Cargo rebuilds so visual changes appear quickly.
+import { Aside } from '@astrojs/starlight/components';
 
-## Key Topics
+Toggle **Hot-Reload** (`Reload`) in the top canvas toolbar to get continuous Rust compiler feedback while editing your project. A compact `? Docs ↗` button right next to the toggle jumps directly back to this page.
 
-- Requirements for workspace trust and local binary execution.
-- Coordinating `ui_generated.rs` exports with `controller.rs`.
-- Restarting the daemon if a session stalls.
+## How It Works
+
+1. **Project discovery**: `findCargoProjectRoot` walks upward from your `.rux` file's directory until it locates the nearest `Cargo.toml`.
+2. **File watching**: Watches `.rs` files inside that crate root (ignoring `target/`) with a `350ms` debounce.
+3. **Command execution**:
+   - **`check` mode (default from toolbar)**: Runs `cargo check --message-format=short`.
+   - **`run` mode**: Runs `cargo run`.
+4. **Concise diagnostics**: Buffers up to 16 KB of stdout/stderr, filters lines containing `error` / `Error`, surfaces the first error headline (up to 140 chars) plus up to 8 detail lines (up to 1,200 chars).
+
+## Status States
+
+| Status | Meaning |
+| :--- | :--- |
+| `idle` | Hot-Reload watcher is stopped or waiting for changes |
+| `compiling` | `cargo check` or `cargo run` is currently executing |
+| `running` | Build succeeded (or the launched app process is active) |
+| `error` | Cargo exited with errors; inspect the concise diagnostic message |
+
+<Aside type="caution" title="Workspace Trust Required">
+  Hot-Reload runs Cargo commands in your workspace and is disabled in VS Code Restricted Mode. If workspace trust is revoked while a build is active, Ruxel Studio halts it immediately. See [Workspace Trust](/ruxel-studio/docs/troubleshooting/#workspace-trust).
+</Aside>
 
 ## Related Pages
 
-- [Workspace Trust](/ruxel-studio/docs/troubleshooting/#workspace-trust)
-- [Daemon Offline](/ruxel-studio/docs/troubleshooting/#daemon-offline)
+- [Cargo Integration](/ruxel-studio/docs/getting-started/cargo-integration/)
+- [WASM Preview](/ruxel-studio/docs/workflows/wasm-preview/)
+- [Troubleshooting](/ruxel-studio/docs/troubleshooting/)

@@ -40,7 +40,8 @@
       "current_version": "0.24.1",
       "target_crate": "flet",
       "plugin_path": "crates/rux-codegen/src/plugins/flet.rs",
-      "last_checked": "2026-12-19T00:00:00Z"
+      "last_checked": "2026-12-19T00:00:00Z",
+      "pinned": true
     }
   },
   "last_sync": "2026-12-19T00:00:00Z",

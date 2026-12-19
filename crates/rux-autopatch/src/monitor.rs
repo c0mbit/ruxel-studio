@@ -47,6 +47,10 @@ impl ReleaseMonitor {
         _framework_id: &str,
         meta: &FrameworkMeta,
     ) -> Result<Option<ReleaseInfo>, AutopatchError> {
+        if meta.pinned {
+            return Ok(None);
+        }
+
         let url = format!("https://api.github.com/repos/{}/releases/latest", meta.repo);
         let mut headers = vec![
             ("User-Agent", "rux-autopatch"),
@@ -92,6 +96,9 @@ impl ReleaseMonitor {
     ) -> Result<Vec<FrameworkUpdateCandidate>, AutopatchError> {
         let mut updates = Vec::new();
         for (framework_id, meta) in &config.frameworks {
+            if meta.pinned {
+                continue;
+            }
             if let Some(latest_release) = self.check_framework(framework_id, meta)? {
                 updates.push(FrameworkUpdateCandidate {
                     framework_id: framework_id.clone(),

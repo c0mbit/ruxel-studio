@@ -1,29 +1,72 @@
 ---
 title: Install Ruxel Studio
-description: Install the Ruxel Studio VS Code extension and verify local tooling for Rust visual UI editing.
+description: Install the Ruxel Studio VS Code extension, inspect supported prebuilt platforms, review Workspace Trust requirements, and set up optional toolchains.
 ---
 
-Install Ruxel Studio from the VS Code Marketplace to open and visually edit `.rux` layout files with the bundled `rux-daemon` and `rux-sync-server` binaries.
+import { Aside, Card, CardGrid, TabItem, Tabs } from '@astrojs/starlight/components';
 
-## Install from the Command Line
+Ruxel Studio runs inside VS Code (`^1.85.0`) as a custom editor (`ruxel.ruxEditor`) for `*.rux` files. Each Marketplace package bundles the native AST daemon and CRDT collaboration server for your platform so visual editing works immediately after install.
 
-```bash
-code --install-extension c0mbit.ruxel-studio
-```
+## Install the Extension
 
-```powershell
-code --install-extension c0mbit.ruxel-studio
-```
+Install **Ruxel Studio** (`c0mbit.ruxel-studio`) from the VS Code Extensions view, or install it from your terminal:
 
-## Verify Rust Tooling
+<Tabs>
+  <TabItem label="VS Code">
+    ```bash
+    code --install-extension c0mbit.ruxel-studio
+    ```
+  </TabItem>
+  <TabItem label="VS Code Insiders">
+    ```bash
+    code-insiders --install-extension c0mbit.ruxel-studio
+    ```
+  </TabItem>
+</Tabs>
 
-```bash
-rustc --version
-cargo --version
-```
+## Supported Prebuilt Platforms
+
+Every release packages prebuilt binaries under `packages/extension/bin/<platform>-<arch>/`:
+
+| Platform | Rust Target | Bundled Binaries |
+| :--- | :--- | :--- |
+| `win32-x64` | `x86_64-pc-windows-msvc` | `rux-daemon.exe`, `rux-sync-server.exe` |
+| `linux-x64` | `x86_64-unknown-linux-gnu` | `rux-daemon`, `rux-sync-server` |
+| `darwin-arm64` | `aarch64-apple-darwin` | `rux-daemon`, `rux-sync-server` |
+| `darwin-x64` | `x86_64-apple-darwin` | `rux-daemon`, `rux-sync-server` |
+
+- **`rux-daemon`** handles `.rux` validation, formatting, multi-framework code generation, reverse AST parsing, theme export, Figma import, and the ephemeral WASM preview server over stdio JSON-RPC.
+- **`rux-sync-server`** powers real-time Yjs CRDT multiplayer editing and local cloud preset storage over WebSocket and HTTP.
+
+<Aside type="note" title="Workspace Trust">
+  Visual editing with the bundled `rux-daemon` works in VS Code Restricted Mode. Custom binary overrides (`ruxel.daemonPath`, `ruxel.syncServerPath`), launching the local `rux-sync-server`, WASM compilation, and Cargo Hot-Reload stay disabled until you trust the workspace. See [Workspace Trust](/ruxel-studio/docs/troubleshooting/#workspace-trust) for details.
+</Aside>
+
+## Optional Local Toolchains
+
+You only need external tools when compiling, previewing, or using local AI features:
+
+- **Rust (`rustup` & `cargo`)**: Required to compile generated UI code, run Hot-Reload, or execute `rust-analyzer` completion lookups.
+  ```bash
+  rustc --version
+  cargo --version
+  ```
+- **WebAssembly target**: Required for native **egui** or **Dioxus** WASM compilation.
+  ```bash
+  rustup target add wasm32-unknown-unknown
+  ```
+- **`rust-analyzer`**: Recommended for LSP-backed `AppState` binding autocomplete and handler discovery in the [Interactions](/ruxel-studio/docs/workflows/interactions/) editor.
+- **Ollama or `llama.cpp`**: Optional local OpenAI-compatible runtime for [AI Prompt to Canvas](/ruxel-studio/docs/workflows/ai-prompt-to-canvas/) at `http://127.0.0.1:11434/v1/chat/completions`.
+
+If `rux-daemon` does not come online automatically after installation, follow [Daemon Offline](/ruxel-studio/docs/troubleshooting/#daemon-offline).
 
 ## Next Steps
 
-- Continue to [Quickstart](/ruxel-studio/docs/getting-started/quickstart/) to create your first layout.
-- Review [Cargo Integration](/ruxel-studio/docs/getting-started/cargo-integration/) to wire generated code into a crate.
-- If the daemon fails to start, see [Daemon Offline](/ruxel-studio/docs/troubleshooting/#daemon-offline).
+<CardGrid>
+  <Card title="Quickstart" icon="rocket">
+    Create your first `.rux` file, pick a framework, bind a theme token, and export Rust code in 3 minutes. [Start Quickstart](/ruxel-studio/docs/getting-started/quickstart/)
+  </Card>
+  <Card title="Cargo Integration" icon="puzzle">
+    Wire `ui_generated.rs`, `controller.rs`, and `theme.rs` into an Iced, egui, Slint, or Dioxus crate. [View Cargo Integration](/ruxel-studio/docs/getting-started/cargo-integration/)
+  </Card>
+</CardGrid>

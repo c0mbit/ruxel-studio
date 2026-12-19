@@ -1,29 +1,46 @@
 ---
 title: Settings and Commands
-description: Complete index of VS Code configuration keys and command palette actions exposed by Ruxel Studio.
+description: Complete reference of every ruxel.* VS Code setting, Command Palette command, and codegen target version in framework_versions.json.
 ---
 
-Configure Ruxel Studio through VS Code settings or invoke extension commands directly from the Command Palette.
+All extension settings and commands are extracted directly from `packages/extension/package.json` and `packages/extension/src/extension.ts`.
 
-## Example `settings.json`
+## VS Code Settings (`ruxel.*`)
 
-```json
-{
-  "ruxel.defaultFramework": "iced",
-  "ruxel.wasmAutocompile": true,
-  "ruxel.collaboration.enabled": false,
-  "ruxel.collaboration.serverUrl": "ws://127.0.0.1:4040",
-  "ruxel.ai.provider": "local",
-  "ruxel.ai.endpoint": "http://127.0.0.1:11434/v1/chat/completions",
-  "ruxel.ai.model": "llama3.2"
-}
-```
+| Setting Key | Type | Default | Allowed Values / Notes |
+| :--- | :--- | :--- | :--- |
+| `ruxel.daemonPath` | `string \| null` | `null` | Custom path to `rux-daemon`. **Restricted in untrusted workspaces.** |
+| `ruxel.syncServerPath` | `string \| null` | `null` | Custom path to `rux-sync-server`. **Restricted in untrusted workspaces.** |
+| `ruxel.defaultFramework` | `string` | `"iced"` | `"iced"`, `"egui"`, `"slint"`, `"dioxus"`, `"fyne"`, `"flet"`. Used for empty-file onboarding and fallback when `metadata.target_frameworks` is omitted. |
+| `ruxel.wasmAutocompile` | `boolean` | `true` | Declared schema option for background WASM compilation. Currently WASM builds are triggered manually from the toolbar or `SharePreviewModal`. |
+| `ruxel.collaboration.enabled` | `boolean` | `false` | Enables real-time CRDT multiplayer status in the Bottom Bar (`Collab: Local` vs `Collab: Offline`). |
+| `ruxel.collaboration.serverUrl` | `string` | `"ws://127.0.0.1:4040"` | WebSocket server endpoint allowed in webview CSP and mapped to `http(s)://<host>/api/presets` for cloud presets. |
+| `ruxel.figma.defaultToken` | `string` | `""` | Declared schema option for a default Figma PAT. Currently enter tokens directly inside `FigmaImportModal`. |
+| `ruxel.telemetry.enabled` | `boolean` | `false` | Opt-in GDPR-compliant anonymous crash reporting synced to `rux-daemon` via `rux/setTelemetryOptIn`. |
+| `ruxel.ai.provider` | `string` | `"local"` | `"local"`, `"openai"`, `"anthropic"`, `"gemini"`. Selects provider in `AiUiGeneratorService`. |
+| `ruxel.ai.endpoint` | `string` | `"http://127.0.0.1:11434/v1/chat/completions"` | OpenAI-compatible URL for Ollama / `llama.cpp` when `"local"`; custom proxy override only if URL contains the matching cloud domain. |
+| `ruxel.ai.model` | `string` | `"llama3.2"` | Model name sent to the active AI provider. Use `"gemini-3.5-flash-lite"` for Gemini (matching `rux-autopatch`). |
 
-## Registered Commands
+## Command Palette Commands
 
-- `ruxel.restartDaemon` — Ruxel: Restart AST Daemon
-- `ruxel.validateCurrentDocument` — Ruxel: Validate Active Document
-- `ruxel.formatCurrentDocument` — Ruxel: Format Active Document
-- `ruxel.generateCode` — Ruxel: Generate & Export Rust Code (`ui_generated.rs` & `controller.rs`)
-- `ruxel.setAiApiKey` — Ruxel Studio: Set AI Provider API Key
-- `ruxel.openDocumentation` — Ruxel Studio: Open Documentation
+| Command ID | Title | Behavior |
+| :--- | :--- | :--- |
+| `ruxel.restartDaemon` | `Ruxel: Restart AST Daemon` | Restarts `rux-daemon` and confirms via notification |
+| `ruxel.validateCurrentDocument` | `Ruxel: Validate Active Document` | Runs AST validation and updates VS Code `ruxel` diagnostics and webview badges |
+| `ruxel.formatCurrentDocument` | `Ruxel: Format Active Document` | Formats the active `.rux` JSON via `rux-daemon` |
+| `ruxel.generateCode` | `Ruxel: Generate & Export Rust Code (ui_generated.rs & controller.rs)` | Exports UI, controller, and auxiliary files to disk next to the `.rux` file |
+| `ruxel.setAiApiKey` | `Ruxel Studio: Set AI Provider API Key` | Prompts for provider and masked key; saves or deletes `ruxel.ai.apiKey.<provider>` in VS Code `SecretStorage` |
+| `ruxel.openDocumentation` | `Ruxel Studio: Open Documentation` | Opens `https://c0mbit.github.io/ruxel-studio/` in the default external browser |
+
+An additional internal command (`ruxel.toggleTelemetry`) is registered in `extension.ts` to toggle `ruxel.telemetry.enabled` globally.
+
+## Codegen Target Versions (`framework_versions.json`)
+
+| Target ID | Framework | Repository | Version | Sync Status |
+| :--- | :--- | :--- | :--- | :--- |
+| `iced` | Iced (Rust) | `iced-rs/iced` | `0.14.0` | Active |
+| `egui` | egui / eframe (Rust) | `emilk/egui` | `0.38.1` (`egui_plot` `0.39.0`) | Active |
+| `slint` | Slint (Rust) | `slint-ui/slint` | `1.19.1` | Active |
+| `dioxus` | Dioxus (Rust) | `DioxusLabs/dioxus` | `0.7.10` | Active |
+| `fyne` | Go (Fyne) | `fyne-io/fyne` | `v2.8.5` | Active |
+| `flet` | Python (Flet) | `flet-dev/flet` | `0.24.1` | Pinned (`pinned: true`) |

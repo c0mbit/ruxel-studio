@@ -1,19 +1,81 @@
 ---
 title: UI Atlas
-description: Reference map of every toolbar, panel, inspector, modal, and status indicator in Ruxel Studio.
+description: Complete structural map of every Ruxel Studio panel, tab, toolbar breakpoint, inspector section, Bottom Bar pill, and contextual Docs link.
 ---
 
-The UI Atlas maps each region of the Ruxel Studio visual editor to its corresponding workflow guide and documentation link.
+Use this atlas to locate any control inside the Ruxel Studio VS Code custom editor.
 
-## Editor Regions
+## Workspace Top Bar
 
-- Top Canvas Toolbar (framework target, zoom, viewport presets, overflow view menu, undo/redo, docs link).
-- Left Palette & Layer Tree.
-- Center Visual Canvas & Preview Surface.
-- Right Properties Inspector & Design System Controls.
-- Bottom Animation Timeline & Diagnostics Drawer.
+| Control | Description |
+| :--- | :--- |
+| **Canvas** / **Interactions** | Segmented switcher between visual layout canvas and the event node graph |
+| **✨ AI UI** | Opens the [AI Prompt to Canvas](/ruxel-studio/docs/workflows/ai-prompt-to-canvas/) modal |
+| Mode subtitle | Shows `Visual Layout & Live Preview` (Canvas) or `Visual Event Wiring -> Rust Mutators` (Interactions) |
 
-## Related Pages
+## Left Sidebar (`250px` default, `180px–420px`, collapsible)
 
-- [Canvas and Layout](/ruxel-studio/docs/workflows/canvas-and-layout/)
-- [Keyboard Shortcuts](/ruxel-studio/docs/reference/keyboard-shortcuts/)
+Vertically split between **Component Palette** (top) and **Hierarchy** (bottom).
+
+### Component Palette Tabs
+
+| Tab | Contents & Actions |
+| :--- | :--- |
+| **Standard** | Search input (`Search widgets...`), collapsible category accordions with counts, drag-or-click widget rows |
+| **☁️ Cloud** | Search cloud presets, **💾 Save Selection**, refresh button, preset cards (double-click/`Insert`/`Delete`) |
+| **📁 Assets** | **Smart Asset Pipeline**: `+ Import` (`.png`, `.jpg`, `.jpeg`, `.svg`, `.webp`, `.ttf`, `.otf`, `.woff`, `.woff2`), search, drag-and-drop dropzone, insertable asset rows centralized into `assets/` |
+| **🌐 i18n** | `+ Initialize i18n Dictionary` (seeds `en-US` and `cs-CZ`), locale pills with `DEF` badge, `+ New Locale`, **⚡ Scan Canvas**, search, default locale `<select>`, key editor with default-locale fallback |
+
+### Hierarchy Tree
+
+- Expand/collapse chevrons, widget icon/label, `node.id`, optional `node.slot` badge, optional `off` badge when `properties.disabled === true`.
+- Drag-and-drop drop indicators: `before`, `inside`, `after`.
+- Hover actions: **Jump to Code**, **Show** / **Hide**, **Duplicate (`Ctrl+D`)**, **Extract to Component**, **Delete (`Del`)**.
+- **Extracted Components** section displays reusable entries in `document.components` with `file_path`.
+
+## Top Canvas Toolbar
+
+Uses CSS container query `canvas-toolbar` with 3 breakpoints:
+
+- **Wide (`>= 1080px`)**: Full labels, preset dimensions, inline guides, cursor readout.
+- **Medium (`760px – 1079px`)**: Compact labels (`Custom`, `Fit`, `Snap`, `Objects`, `Wasm`, `Share`, `Reload`); hides preset dimensions, Undo/Redo text labels, and cursor readout.
+- **Narrow (`< 760px`)**: Collapses `Grid`, `Snap Grid`, `Snap Objects`, `Rulers`, and cursor coords into **`View ▾`**.
+
+| Row | Controls |
+| :--- | :--- |
+| **Row 1 (`ViewportControlsToolbar`)** | `Mobile` (`375×812`), `Tablet` (`768×1024`), `Desktop` (`1440×900`), `Responsive / Custom` (`280–3840` × `200–2560`), `portrait`/`landscape` toggle, `🔍 Auto-Fit: ON/OFF`, `Scaled: <pct>%` badge, `Reset` (`1200×800`) |
+| **Row 2 (`Canvas actions`)** | `Undo`, `Redo`, `-` (`0.8x`), zoom `%`, `+` (`1.25x`), `Fit to Screen` (`Fit`), `100%`, `Grid`, `Snap Grid`, `Snap Objects`, `Rulers` (or `View ▾` on Narrow), `Native Wasm`, `Rebuild` (when embedded), `🌐 Share Preview`, `Hot-Reload <status>` + `? Docs ↗`, `X: ... Y: ...` |
+
+## Right Inspector (`300px` default, `240px–480px`, collapsible)
+
+Header shows `{icon} {WidgetLabel} #{node.id}`, **`</> Code`** (`Jump to Code`), and **`☁️ Preset`** (`SavePresetModal`).
+
+| Tab | Sections |
+| :--- | :--- |
+| **Properties** | `Control Flow & Condition` (`conditional_node`), `Custom / Generic Widget` (`generic_widget`), `Text & Typography` (`Text`, `i18n Key`, `Placeholder`, `Type Token`, `Font`, `Size`, `Weight`, `Align`, `Wrap`), `Colors & Fill` (`Text Color`, `Background`, `Border Color` + theme token dropdown), `Visual & Effects` (`Opacity`, `Radius`, `Border W`, `Radius Token`, `Spacing Token`, `Padding Token`, `Shadow`), `Control Specifics` (`Visible`, `Disabled`, `Checked`, button `Default`/`Cancel`/`Theme Style`/`Theme`, slider/progress `Min`/`Max`/`Step`/`Current`, `table_view` `Columns`, `Custom Props`), `Image Asset` (`Asset Path`, `Alias`), `Accessibility (a11y)` (`ARIA Label`, `Role`, `Description`) |
+| **Layout** | `Spacing` (`Margin` and `Padding` T/R/B/L with lock-all toggle), `Dimensions` (`Px`/`%`/`Fill`/`Hug`/`Auto`, `Min W/H`, `Max W/H`, `Aspect`), `Child Constraints` (`X`, `Y`, `Z-Index`, `Anchor Pins`, `BorderPane Slot`, `Flex Item`, `Grid Placement`), `Container Layout` (`flex`, `grid`, `absolute`, `anchor`, `border`) |
+| **Code** | `Identity` (validated Variable ID), `Event Handlers` (`on_click`, `on_change`, `on_hover`, `on_submit`, `on_focus`, `+ Suggest`, `Custom Events`), `Data Bindings` (`value`, `items`, `selected`, `disabled`, `visible`, `Custom Bindings` with `StateAutocomplete`), `{Framework} Code Generation` (6 target buttons, `Generate Preview`, `Export to Disk`, file tabs, `Copy`, diagnostics, `CodeViewer`) |
+| **Event Flow** | `Event Data Flow Visualizer` (`Selected` / `Entire App`), filter input, pipeline cards (`Trigger` -> `UiMessage` -> `Handler` -> `State` -> `Route:`) |
+
+## Bottom Bar
+
+| Cluster | Controls |
+| :--- | :--- |
+| **Left** | **Scene Builder** / **Code** mode switcher, Undo icon, Redo icon |
+| **Center** | Node breadcrumbs (`{widgetType} {id} › ...`) or `No selection` |
+| **Right** | **⏱️ Timeline**, **🎨 Design System**, **F Figma**, **⚡ Frameworks**, Target Framework `<select>` (`ICED`, `EGUI`, `SLINT`, `DIOXUS`, `FYNE`, `FLET`), **EXPORT**, `Collab` pill (`Local` / `Connecting` / `Synced (N)` / `Offline`), Validation badge (`✓ Valid` / `N error(s)`), `Daemon` pill (`Online` / `Validating` / `Error` / `Offline`) |
+
+## Contextual `? Docs ↗` Map
+
+| Component | Target Page / Anchor |
+| :--- | :--- |
+| Empty `.rux` onboarding (`New Ruxel Layout`) | [Quickstart](/ruxel-studio/docs/getting-started/quickstart/) |
+| Canvas toolbar next to `Hot-Reload` | [Hot Reload](/ruxel-studio/docs/workflows/hot-reload/) |
+| Bottom Bar next to `Daemon: Offline` / `Error` | [Daemon Offline](/ruxel-studio/docs/troubleshooting/#daemon-offline) |
+| `ThemeEditor` header | [Design System](/ruxel-studio/docs/workflows/design-system/) |
+| `InteractionNodeEditor` toolbar | [Interactions](/ruxel-studio/docs/workflows/interactions/) |
+| `AnimationTimeline` header | [Animation Timeline](/ruxel-studio/docs/workflows/animation-timeline/) |
+| `AiPromptModal` header & error banner | [AI Prompt to Canvas](/ruxel-studio/docs/workflows/ai-prompt-to-canvas/) & [AI Provider Setup](/ruxel-studio/docs/troubleshooting/#ai-provider-setup) |
+| `SharePreviewModal` header & error banner | [WASM Preview](/ruxel-studio/docs/workflows/wasm-preview/) & [WASM Target Missing](/ruxel-studio/docs/troubleshooting/#wasm-target-missing) |
+| `MultiplayerModal` header & error banner | [Multiplayer](/ruxel-studio/docs/workflows/multiplayer/) & [Multiplayer Port 4040](/ruxel-studio/docs/troubleshooting/#multiplayer-port-4040) |
+| `FigmaImportModal` header | [Figma Import](/ruxel-studio/docs/workflows/figma-import/) |

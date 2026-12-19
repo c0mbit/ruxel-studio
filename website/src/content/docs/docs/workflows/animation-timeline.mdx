@@ -1,17 +1,51 @@
 ---
 title: Animation Timeline
-description: Author keyframes, easing curves, and motion previews in the Ruxel Studio timeline.
+description: Create keyframe animation tracks, scrub and preview motion on canvas without mutating layout geometry, and export animations.rs, Slint animate blocks, or Dioxus CSS.
 ---
 
-Inspect and tune property keyframes, durations, and easing functions on the integrated timeline panel.
+import { Aside } from '@astrojs/starlight/components';
 
-## Key Topics
+Click **⏱️ Timeline** in the Bottom Bar to toggle the Animation Timeline drawer (`AnimationTimeline`) beneath the canvas.
 
-- Creating tracks for opacity, position, scale, and color properties.
-- Scrubbing and previewing transitions directly on the canvas.
-- Exporting animation metadata cleanly into `.rux` documents.
+## Create Tracks & Keyframes
+
+Select any widget and click **+ Track** to add an animation track (`AnimationDefinition`):
+
+- **Animatable properties**: `opacity`, `scale`, `translation_x`, `translation_y`, `rotation`, `width`, `height`, and `background_color`.
+- **Triggers**: `on_mount`, `on_hover`, `on_click`, and `state_change`.
+- **Easing curves**: `linear`, `ease_in`, `ease_out`, `ease_in_out`, `spring`, and `bounce`.
+- **Loop modes**: `once`, `loop`, and `ping_pong`.
+- **Duration presets**: `1000ms`, `1500ms`, `3000ms`, and `5000ms`.
+
+Working with keyframes:
+
+- Double-click a track lane or click **+ Keyframe** to insert a keyframe sampling the current interpolated value.
+- Drag diamond keyframe handles horizontally along the track (snaps to `10ms` increments).
+- Edit **Time (ms)**, **Value** (numeric or color input for `background_color`), and per-keyframe **Easing** in the keyframe inspector.
+- Click **Delete** to remove a keyframe when more than two keyframes exist on the track.
+
+## Scrubbing & Non-Destructive Live Preview
+
+- Click or drag the timeline ruler to scrub in `10ms` steps.
+- Click **▶ Play** / **⏸ Pause** to advance playback on a `30ms` interval, or **↺ Reset** to return to `0ms` and stop preview.
+
+<Aside type="note" title="Preview Does Not Mutate Layout Geometry">
+  When **Canvas Preview: ON** is active, `evaluateNodeAnimatedStyles` applies transient CSS transforms (`opacity`, `width`, `height`, `backgroundColor`, `translate3d`, `scale`, `rotate`) in memory only. Your widget's persisted `properties` and `layout` in `.rux` remain untouched. Only adding, editing, or deleting tracks and keyframes persists inside `node.animations`.
+</Aside>
+
+## Exported Animation Code
+
+When at least one widget has animations, exporting generates target-native artifacts automatically:
+
+| Framework | Exported Output |
+| :--- | :--- |
+| **Iced, egui, Slint, Dioxus** | `animations.rs` with `EasingCurve`, `LoopMode`, `Keyframe`, `evaluate_easing`, `interpolate_keyframes`, `<NODE>_<ANIM>_<IDX>_KEYFRAMES`, and `sample_<node>_<anim>_<idx>(elapsed_ms: f32) -> f32` |
+| **egui** | Additional `ui.ctx().animate_value_with_time(...)` hooks inside `render_ui` |
+| **Slint** | Declarative `animate <prop> { duration: <ms>ms; delay: <ms>ms; easing: ...; }` blocks inside `ui_generated.slint` |
+| **Dioxus** | Auxiliary `animations.css` with `@keyframes rux_<node>_<anim>` definitions and inline `animation:` styles |
 
 ## Related Pages
 
-- [Interactions](/ruxel-studio/docs/workflows/interactions/)
-- [UI Atlas](/ruxel-studio/docs/reference/ui-atlas/)
+- [Slint 1.19 Guide](/ruxel-studio/docs/frameworks/slint/)
+- [Dioxus 0.7 Guide](/ruxel-studio/docs/frameworks/dioxus/)
+- [.rux Format Reference](/ruxel-studio/docs/reference/rux-format/)

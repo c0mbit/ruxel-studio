@@ -1,10 +1,13 @@
 use std::env;
 use std::sync::Arc;
+use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use crate::analyzer::DiffAnalysisReport;
 use crate::error::AutopatchError;
-use crate::http::HttpTransport;
+use crate::http::{HttpResponse, HttpTransport};
+
+const DEFAULT_RETRY_DELAYS_SECS: [u64; 3] = [2, 5, 10];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum LlmProvider {
@@ -76,6 +79,7 @@ pub struct LlmPatchEngine {
     api_key: String,
     model: String,
     transport: Arc<dyn HttpTransport>,
+    retry_delays: Vec<Duration>,
 }
 
 impl LlmPatchEngine {
@@ -86,12 +90,48 @@ impl LlmPatchEngine {
         transport: Arc<dyn HttpTransport>,
     ) -> Self {
         let model = normalize_model(provider, model);
+        let retry_delays = DEFAULT_RETRY_DELAYS_SECS
+            .iter()
+            .map(|&secs| Duration::from_secs(secs))
+            .collect();
         Self {
             provider,
             api_key,
             model,
             transport,
+            retry_delays,
         }
+    }
+
+    pub fn with_retry_delays(mut self, retry_delays: Vec<Duration>) -> Self {
+        self.retry_delays = retry_delays;
+        self
+    }
+
+    fn is_retryable_status(status_code: u16) -> bool {
+        status_code == 429 || status_code == 503
+    }
+
+    fn post_with_retry(
+        &self,
+        url: &str,
+        headers: &[(&str, &str)],
+        body: &str,
+    ) -> Result<HttpResponse, AutopatchError> {
+        let total_attempts = self.retry_delays.len() + 1;
+        let mut last_response = None;
+        for attempt in 0..total_attempts {
+            let response = self.transport.post(url, headers, body)?;
+            if !Self::is_retryable_status(response.status_code) || attempt + 1 == total_attempts {
+                return Ok(response);
+            }
+            let delay = self.retry_delays[attempt];
+            if !delay.is_zero() {
+                std::thread::sleep(delay);
+            }
+            last_response = Some(response);
+        }
+        Ok(last_response.unwrap())
     }
 
     pub fn resolve_from_values(
@@ -236,7 +276,7 @@ impl LlmPatchEngine {
         });
 
         let body = serde_json::to_string(&payload)?;
-        let response = self.transport.post(&url, &headers, &body)?;
+        let response = self.post_with_retry(&url, &headers, &body)?;
 
         if response.status_code != 200 {
             return Err(AutopatchError::Llm(Self::format_http_error(
@@ -282,7 +322,7 @@ impl LlmPatchEngine {
         });
 
         let body = serde_json::to_string(&payload)?;
-        let response = self.transport.post(url, &headers, &body)?;
+        let response = self.post_with_retry(url, &headers, &body)?;
 
         if response.status_code != 200 {
             return Err(AutopatchError::Llm(Self::format_http_error(
@@ -325,7 +365,7 @@ impl LlmPatchEngine {
         });
 
         let body = serde_json::to_string(&payload)?;
-        let response = self.transport.post(url, &headers, &body)?;
+        let response = self.post_with_retry(url, &headers, &body)?;
 
         if response.status_code != 200 {
             return Err(AutopatchError::Llm(Self::format_http_error(

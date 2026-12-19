@@ -39,10 +39,6 @@ function parseDocsRegistry(source) {
   return { baseUrl, entries };
 }
 
-function escapeRegExp(value) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-}
-
 function collectHtmlFiles(dir) {
   const results = [];
   for (const name of readdirSync(dir)) {
@@ -55,6 +51,24 @@ function collectHtmlFiles(dir) {
     }
   }
   return results;
+}
+
+function resolveDistTarget(basePath, pathname) {
+  const rel = pathname.slice(basePath.length).replace(/^\/+|\/+$/g, "");
+  if (!rel) {
+    const indexPath = path.join(distDir, "index.html");
+    return existsSync(indexPath) ? indexPath : null;
+  }
+  const segments = rel.split("/").map((seg) => decodeURIComponent(seg));
+  const dirIndex = path.join(distDir, ...segments, "index.html");
+  if (existsSync(dirIndex)) {
+    return dirIndex;
+  }
+  const directFile = path.join(distDir, ...segments);
+  if (existsSync(directFile) && statSync(directFile).isFile()) {
+    return directFile;
+  }
+  return null;
 }
 
 function main() {
@@ -70,6 +84,30 @@ function main() {
   const source = readFileSync(docsTsPath, "utf8");
   const { baseUrl, entries } = parseDocsRegistry(source);
   const basePath = new URL(baseUrl).pathname.replace(/\/+$/, "");
+
+  const htmlCache = new Map();
+  const idsCache = new Map();
+
+  function getHtml(filePath) {
+    if (!htmlCache.has(filePath)) {
+      htmlCache.set(filePath, readFileSync(filePath, "utf8"));
+    }
+    return htmlCache.get(filePath);
+  }
+
+  function getElementIds(filePath) {
+    if (!idsCache.has(filePath)) {
+      const html = getHtml(filePath);
+      const ids = new Set();
+      const idPattern = /\bid=(?:"([^"]+)"|'([^']+)')/g;
+      let match;
+      while ((match = idPattern.exec(html)) !== null) {
+        ids.add(match[1] ?? match[2]);
+      }
+      idsCache.set(filePath, ids);
+    }
+    return idsCache.get(filePath);
+  }
 
   const failures = [];
   let verifiedCount = 0;
@@ -88,21 +126,16 @@ function main() {
       continue;
     }
 
-    const relativePath = parsed.pathname.slice(basePath.length).replace(/^\/+|\/+$/g, "");
-    const expectedHtml = relativePath
-      ? path.join(distDir, ...relativePath.split("/"), "index.html")
-      : path.join(distDir, "index.html");
-
-    if (!existsSync(expectedHtml)) {
-      failures.push(`[${key}] Missing built HTML file: ${path.relative(websiteDir, expectedHtml)} (${url})`);
+    const expectedHtml = resolveDistTarget(basePath, parsed.pathname);
+    if (!expectedHtml) {
+      failures.push(`[${key}] Missing built HTML file for ${url}`);
       continue;
     }
 
     if (parsed.hash.length > 1) {
       const fragment = decodeURIComponent(parsed.hash.slice(1));
-      const html = readFileSync(expectedHtml, "utf8");
-      const idPattern = new RegExp(`\\bid=(?:"${escapeRegExp(fragment)}"|'${escapeRegExp(fragment)}')`);
-      if (!idPattern.test(html)) {
+      const ids = getElementIds(expectedHtml);
+      if (!ids.has(fragment)) {
         failures.push(
           `[${key}] Missing anchor id="${fragment}" in ${path.relative(websiteDir, expectedHtml)}`,
         );
@@ -122,18 +155,82 @@ function main() {
 
   const htmlFiles = collectHtmlFiles(distDir);
   const badLinkPattern = /href=["']\/docs\//g;
+  const anchorHrefPattern = /<a\b[^>]*\bhref=(?:"([^"]+)"|'([^']+)')/gi;
+  let internalLinksChecked = 0;
+  let internalAnchorsChecked = 0;
+  let unprefixedCount = 0;
+
   for (const filePath of htmlFiles) {
-    const html = readFileSync(filePath, "utf8");
+    const html = getHtml(filePath);
+    const relSource = path.relative(websiteDir, filePath);
+
     if (badLinkPattern.test(html)) {
-      failures.push(
-        `Found unprefixed href="/docs/..." link in ${path.relative(websiteDir, filePath)}`,
-      );
+      unprefixedCount += 1;
+      failures.push(`Found unprefixed href="/docs/..." link in ${relSource}`);
     }
     badLinkPattern.lastIndex = 0;
+
+    let match;
+    while ((match = anchorHrefPattern.exec(html)) !== null) {
+      const rawHref = (match[1] ?? match[2]).trim();
+      if (
+        !rawHref ||
+        rawHref === "#" ||
+        rawHref.startsWith("http://") ||
+        rawHref.startsWith("https://") ||
+        rawHref.startsWith("mailto:") ||
+        rawHref.startsWith("tel:") ||
+        rawHref.startsWith("javascript:")
+      ) {
+        continue;
+      }
+
+      if (rawHref.startsWith("#")) {
+        const fragment = decodeURIComponent(rawHref.slice(1));
+        internalAnchorsChecked += 1;
+        if (!getElementIds(filePath).has(fragment)) {
+          failures.push(
+            `Broken same-page anchor "#${fragment}" in ${relSource}`,
+          );
+        }
+        continue;
+      }
+
+      if (
+        rawHref === basePath ||
+        rawHref.startsWith(`${basePath}/`) ||
+        rawHref.startsWith(`${basePath}#`) ||
+        rawHref.startsWith(`${basePath}?`)
+      ) {
+        const hashIdx = rawHref.indexOf("#");
+        const beforeHash = hashIdx >= 0 ? rawHref.slice(0, hashIdx) : rawHref;
+        const fragment = hashIdx >= 0 ? rawHref.slice(hashIdx + 1) : "";
+        const queryIdx = beforeHash.indexOf("?");
+        const pathname = queryIdx >= 0 ? beforeHash.slice(0, queryIdx) : beforeHash;
+
+        internalLinksChecked += 1;
+        const targetPath = resolveDistTarget(basePath, pathname);
+        if (!targetPath) {
+          failures.push(`Broken internal link "${rawHref}" in ${relSource}`);
+          continue;
+        }
+
+        if (fragment && targetPath.endsWith(".html")) {
+          const decodedFragment = decodeURIComponent(fragment);
+          internalAnchorsChecked += 1;
+          if (!getElementIds(targetPath).has(decodedFragment)) {
+            failures.push(
+              `Broken internal anchor "${rawHref}" (missing id="${decodedFragment}") in ${relSource}`,
+            );
+          }
+        }
+      }
+    }
+    anchorHrefPattern.lastIndex = 0;
   }
 
   if (failures.length > 0) {
-    console.error(`Route verification failed (${verifiedCount}/${entries.length} passed):`);
+    console.error(`Route verification failed (${verifiedCount}/${entries.length} registry passed):`);
     for (const failure of failures) {
       console.error(`- ${failure}`);
     }
@@ -142,9 +239,11 @@ function main() {
 
   console.log(`${verifiedCount}/${entries.length} routes & anchors verified`);
   console.log(
+    `Crawled ${htmlFiles.length} built HTML files: ${internalLinksChecked} internal links & ${internalAnchorsChecked} internal anchors verified (0 broken, ${unprefixedCount} unprefixed /docs/ links)`,
+  );
+  console.log(
     `Pagefind verified: ${existsSync(pagefindJs) ? "dist/pagefind/pagefind.js" : "dist/pagefind/pagefind-ui.js"}`,
   );
-  console.log(`Scanned ${htmlFiles.length} built HTML files: 0 unprefixed /docs/ links`);
 }
 
 main();

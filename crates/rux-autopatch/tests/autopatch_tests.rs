@@ -1,7 +1,9 @@
 use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 use rux_autopatch::analyzer::{ChangeCategory, DiffAnalyzer, DiffAnalysisReport};
 use rux_autopatch::http::{HttpResponse, MockHttpTransport};
 use rux_autopatch::llm::{
@@ -12,6 +14,7 @@ use rux_autopatch::monitor::{clean_semver, is_newer_version, ReleaseMonitor};
 use rux_autopatch::sandbox::{
     bump_patch_version, CommandOutput, MockCommandRunner, SandboxVerifier,
 };
+use rux_autopatch::sync::SyncEngine;
 use rux_autopatch::version_config::{
     AutopatchReport, FrameworkMeta, FrameworkVersionsConfig,
 };
@@ -55,6 +58,7 @@ fn test_github_release_monitor_detection() {
         target_crate: "iced".to_string(),
         plugin_path: "crates/rux-codegen/src/plugins/iced.rs".to_string(),
         last_checked: "2026-11-05T00:00:00Z".to_string(),
+        pinned: false,
     };
 
     let result = monitor.check_framework("iced", &meta).unwrap();
@@ -236,6 +240,7 @@ fn test_version_config_persistence_and_reporting() {
             target_crate: "iced".to_string(),
             plugin_path: "crates/rux-codegen/src/plugins/iced.rs".to_string(),
             last_checked: "2026-11-05T00:00:00Z".to_string(),
+            pinned: false,
         },
     );
 
@@ -381,4 +386,250 @@ fn test_llm_http_error_body_formatting() {
     let err = engine.generate_patch(&ctx).unwrap_err().to_string();
     assert!(err.contains("status 404"));
     assert!(err.contains("model unavailable"));
+}
+
+#[test]
+fn test_llm_retries_on_503_and_recovers() {
+    let attempts = Arc::new(AtomicUsize::new(0));
+    let attempts_clone = attempts.clone();
+    let transport = Arc::new(MockHttpTransport::new());
+    transport.add_handler(move |_method, _url, _body| {
+        let current = attempts_clone.fetch_add(1, Ordering::SeqCst);
+        if current < 2 {
+            Ok(HttpResponse::new(503, "{\"error\":{\"status\":\"UNAVAILABLE\"}}"))
+        } else {
+            let ok_json = serde_json::json!({
+                "candidates": [
+                    {
+                        "content": {
+                            "parts": [
+                                {
+                                    "text": "```rust\npub fn recovered() -> bool { true }\n```"
+                                }
+                            ]
+                        }
+                    }
+                ]
+            });
+            Ok(HttpResponse::ok(serde_json::to_string(&ok_json).unwrap()))
+        }
+    });
+
+    let engine = LlmPatchEngine::new(
+        LlmProvider::Gemini,
+        "AIzaMockKey".to_string(),
+        None,
+        transport,
+    )
+    .with_retry_delays(vec![Duration::ZERO; 3]);
+
+    let ctx = PatchPromptContext {
+        framework_id: "iced".to_string(),
+        from_version: "0.13.1".to_string(),
+        to_version: "0.14.0".to_string(),
+        current_plugin_code: "pub struct IcedPlugin;".to_string(),
+        analysis: DiffAnalysisReport {
+            framework_id: "iced".to_string(),
+            from_version: "0.13.1".to_string(),
+            to_version: "0.14.0".to_string(),
+            breaking_changes: Vec::new(),
+            raw_changelog: String::new(),
+        },
+    };
+
+    let code = engine.generate_patch(&ctx).unwrap();
+    assert!(code.contains("pub fn recovered()"));
+    assert_eq!(attempts.load(Ordering::SeqCst), 3);
+}
+
+#[test]
+fn test_llm_retries_on_429_and_exhausts_503() {
+    let attempts_429 = Arc::new(AtomicUsize::new(0));
+    let attempts_429_clone = attempts_429.clone();
+    let transport_429 = Arc::new(MockHttpTransport::new());
+    transport_429.add_handler(move |_method, _url, _body| {
+        let current = attempts_429_clone.fetch_add(1, Ordering::SeqCst);
+        if current == 0 {
+            Ok(HttpResponse::new(429, "{\"error\":{\"status\":\"RESOURCE_EXHAUSTED\"}}"))
+        } else {
+            let ok_json = serde_json::json!({
+                "candidates": [
+                    {
+                        "content": {
+                            "parts": [
+                                {
+                                    "text": "```rust\npub fn recovered_429() -> bool { true }\n```"
+                                }
+                            ]
+                        }
+                    }
+                ]
+            });
+            Ok(HttpResponse::ok(serde_json::to_string(&ok_json).unwrap()))
+        }
+    });
+
+    let engine_429 = LlmPatchEngine::new(
+        LlmProvider::Gemini,
+        "AIzaMockKey".to_string(),
+        None,
+        transport_429,
+    )
+    .with_retry_delays(vec![Duration::ZERO; 3]);
+
+    let ctx = PatchPromptContext {
+        framework_id: "iced".to_string(),
+        from_version: "0.13.1".to_string(),
+        to_version: "0.14.0".to_string(),
+        current_plugin_code: "pub struct IcedPlugin;".to_string(),
+        analysis: DiffAnalysisReport {
+            framework_id: "iced".to_string(),
+            from_version: "0.13.1".to_string(),
+            to_version: "0.14.0".to_string(),
+            breaking_changes: Vec::new(),
+            raw_changelog: String::new(),
+        },
+    };
+
+    let code_429 = engine_429.generate_patch(&ctx).unwrap();
+    assert!(code_429.contains("pub fn recovered_429()"));
+    assert_eq!(attempts_429.load(Ordering::SeqCst), 2);
+
+    let attempts_503 = Arc::new(AtomicUsize::new(0));
+    let attempts_503_clone = attempts_503.clone();
+    let transport_503 = Arc::new(MockHttpTransport::new());
+    transport_503.add_handler(move |_method, _url, _body| {
+        attempts_503_clone.fetch_add(1, Ordering::SeqCst);
+        Ok(HttpResponse::new(503, "{\"error\":{\"status\":\"UNAVAILABLE\"}}"))
+    });
+
+    let engine_503 = LlmPatchEngine::new(
+        LlmProvider::Gemini,
+        "AIzaMockKey".to_string(),
+        None,
+        transport_503,
+    )
+    .with_retry_delays(vec![Duration::ZERO; 3]);
+
+    let err = engine_503.generate_patch(&ctx).unwrap_err().to_string();
+    assert!(err.contains("status 503"));
+    assert_eq!(attempts_503.load(Ordering::SeqCst), 4);
+}
+
+#[test]
+fn test_pinned_framework_skipped_by_monitor_and_sync() {
+    let temp_dir = std::env::temp_dir().join("rux_autopatch_test_pinned");
+    if temp_dir.exists() {
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
+    fs::create_dir_all(&temp_dir).unwrap();
+
+    let mut frameworks = HashMap::new();
+    frameworks.insert(
+        "flet".to_string(),
+        FrameworkMeta {
+            repo: "flet-dev/flet".to_string(),
+            current_version: "0.24.1".to_string(),
+            target_crate: "flet".to_string(),
+            plugin_path: "crates/rux-codegen/src/plugins/flet.rs".to_string(),
+            last_checked: "2026-12-19T00:00:00Z".to_string(),
+            pinned: true,
+        },
+    );
+    frameworks.insert(
+        "iced".to_string(),
+        FrameworkMeta {
+            repo: "iced-rs/iced".to_string(),
+            current_version: "0.14.0".to_string(),
+            target_crate: "iced".to_string(),
+            plugin_path: "crates/rux-codegen/src/plugins/iced.rs".to_string(),
+            last_checked: "2026-12-19T00:00:00Z".to_string(),
+            pinned: false,
+        },
+    );
+
+    let config = FrameworkVersionsConfig {
+        frameworks,
+        last_sync: "2026-12-19T00:00:00Z".to_string(),
+        recent_reports: Vec::new(),
+    };
+    let config_path = temp_dir.join("framework_versions.json");
+    config.save_to_path(&config_path).unwrap();
+
+    let monitor_transport = Arc::new(MockHttpTransport::new());
+    monitor_transport.set_response(
+        "https://api.github.com/repos/iced-rs/iced/releases/latest",
+        HttpResponse::ok(
+            serde_json::json!({
+                "tag_name": "v0.14.0",
+                "body": "current"
+            })
+            .to_string(),
+        ),
+    );
+    let monitor = ReleaseMonitor::new(monitor_transport.clone(), None);
+    let flet_meta = config.frameworks.get("flet").unwrap();
+    assert!(monitor.check_framework("flet", flet_meta).unwrap().is_none());
+    assert!(monitor.check_all(&config).unwrap().is_empty());
+
+    let llm_calls = Arc::new(AtomicUsize::new(0));
+    let llm_calls_clone = llm_calls.clone();
+    let sync_transport = Arc::new(MockHttpTransport::new());
+    sync_transport.set_response(
+        "https://api.github.com/repos/iced-rs/iced/releases/latest",
+        HttpResponse::ok(
+            serde_json::json!({
+                "tag_name": "v0.14.0",
+                "body": "current"
+            })
+            .to_string(),
+        ),
+    );
+    sync_transport.add_handler(move |method, _url, _body| {
+        if method == "POST" {
+            llm_calls_clone.fetch_add(1, Ordering::SeqCst);
+        }
+        Err(rux_autopatch::error::AutopatchError::Http("unexpected call".to_string()))
+    });
+
+    let llm_engine = Arc::new(
+        LlmPatchEngine::new(
+            LlmProvider::Gemini,
+            "AIzaMockKey".to_string(),
+            None,
+            sync_transport.clone(),
+        )
+        .with_retry_delays(vec![Duration::ZERO; 3]),
+    );
+    let runner = Arc::new(MockCommandRunner::new(Vec::new(), Vec::new()));
+    let sync_engine = SyncEngine::new(temp_dir.clone(), sync_transport, runner, None, llm_engine);
+
+    let flet_res = sync_engine.sync_framework("flet", false).unwrap();
+    assert_eq!(flet_res.status, "pinned");
+    assert_eq!(flet_res.attempts, 0);
+    assert!(!flet_res.applied);
+
+    let summary = sync_engine.sync_all(false).unwrap();
+    assert_eq!(summary.checked_count, 1);
+    assert_eq!(summary.updated_count, 0);
+    assert!(summary.items.is_empty());
+    assert_eq!(llm_calls.load(Ordering::SeqCst), 0);
+
+    let outdated_monitor_transport = Arc::new(MockHttpTransport::new());
+    outdated_monitor_transport.set_response(
+        "https://api.github.com/repos/iced-rs/iced/releases/latest",
+        HttpResponse::ok(
+            serde_json::json!({
+                "tag_name": "v0.15.0",
+                "body": "new"
+            })
+            .to_string(),
+        ),
+    );
+    let outdated_monitor = ReleaseMonitor::new(outdated_monitor_transport, None);
+    let updates = outdated_monitor.check_all(&config).unwrap();
+    assert_eq!(updates.len(), 1);
+    assert_eq!(updates[0].framework_id, "iced");
+
+    let _ = fs::remove_dir_all(&temp_dir);
 }

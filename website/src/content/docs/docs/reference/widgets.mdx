@@ -1,17 +1,99 @@
 ---
 title: Widgets
-description: Catalog of core layout containers and interactive widgets supported in Ruxel Studio.
+description: Exhaustive catalog of all 40 Ruxel Studio widget types, categories, defaults, container capabilities, events, theme tokens, and accessibility attributes.
 ---
 
-Browse the starter catalog of widget primitives supported across Iced, egui, Slint, and Dioxus code generators.
+All 40 `WidgetType` values extracted directly from `packages/webview/src/components/widgetFactory.ts` and `packages/shared-types/src/widget.ts`. Note that the **Enterprise & Advanced** palette category highlights `data_grid`, `chart`, `tree_view`, and `viewport3_d` alongside their domain categories.
 
-## Core Categories
+## Containers
 
-- Layout: `Row`, `Column`, `Container`, `Scrollable`, `Stack`.
-- Input & Controls: `Button`, `TextInput`, `Checkbox`, `Slider`, `PickList`.
-- Display: `Text`, `Image`, `ProgressBar`, `Icon`, `Divider`.
+| `widget_type` | Label | Container | Default W×H | Default Properties / Layout |
+| :--- | :--- | :---: | :--- | :--- |
+| `v_box` | `VBox` | Yes | `200×300` | `container: { type: "flex", direction: "column", gap: 8 }` |
+| `h_box` | `HBox` | Yes | `400×60` | `container: { type: "flex", direction: "row", gap: 8 }` |
+| `anchor_pane` | `AnchorPane` | Yes | `400×300` | `container: { type: "anchor" }` |
+| `border_pane` | `BorderPane` | Yes | `400×300` | `container: { type: "border" }` |
+| `grid` | `Grid` | Yes | `400×300` | `container: { type: "grid", rows: 3×(1fr), columns: 3×(1fr), row_gap: 8, column_gap: 8 }` |
+| `scroll_pane` | `ScrollPane` | Yes | `300×200` | `container: { type: "flex", direction: "column" }` |
+| `split_pane` | `SplitPane` | Yes | `400×300` | `container: { type: "flex", direction: "row" }` |
+| `tab_pane` | `TabPane` | Yes | `400×300` | `container: { type: "flex", direction: "column" }` |
+| `accordion` | `Accordion` | Yes | `300×400` | `{}` |
 
-## Related Pages
+## Controls
 
-- [Canvas and Layout](/ruxel-studio/docs/workflows/canvas-and-layout/)
-- [.rux Format](/ruxel-studio/docs/reference/rux-format/)
+| `widget_type` | Label | Container | Default W×H | Default Properties |
+| :--- | :--- | :---: | :--- | :--- |
+| `button` | `Button` | No | `120×36` | `text: "Button"` |
+| `label` | `Label` | No | `100×24` | `text: "Label"` |
+| `text_input` | `TextInput` | No | `200×32` | `placeholder: "Enter text..."` |
+| `checkbox` | `CheckBox` | No | `120×24` | `text: "Checkbox"`, `checked: false` |
+| `radio_button` | `RadioButton` | No | `120×24` | `text: "RadioButton"`, `checked: false` |
+| `slider` | `Slider` | No | `200×24` | `min_value: 0`, `max_value: 100`, `current_value: 50` |
+| `progress_bar` | `ProgressBar` | No | `200×16` | `min_value: 0`, `max_value: 100`, `current_value: 40` |
+| `combo_box` | `ComboBox` | No | `160×32` | `text: "Select option"`, `options: ["Option 1", "Option 2", "Option 3"]` |
+| `table_view` | `TableView` | No | `400×250` | `columns: [{ id: "col_1", title: "Column 1", width: 150 }, { id: "col_2", title: "Column 2", width: 150 }]` |
+| `data_grid` | `DataGrid` | No | `480×260` | `grid_virtualized: true`, `row_height: 28`, `total_rows: 100000`, `columns: [col_id, col_name, col_role, col_status]` |
+| `tree_view` | `TreeView` | Yes | `240×280` | `tree_expand_all: false`, `tree_show_root: true`, `text: "Workspace Root"` |
+
+## Menu
+
+| `widget_type` | Label | Container | Default W×H | Default Properties |
+| :--- | :--- | :---: | :--- | :--- |
+| `menu_bar` | `MenuBar` | Yes | `400×30` | `{}` |
+| `menu` | `Menu` | Yes | `120×30` | `text: "Menu"` |
+| `menu_item` | `MenuItem` | No | `150×28` | `text: "Menu Item"` |
+| `menu_separator` | `MenuSeparator` | No | `150×2` | `{}` |
+
+## Media
+
+| `widget_type` | Label | Container | Default W×H | Default Properties |
+| :--- | :--- | :---: | :--- | :--- |
+| `image` | `Image` | No | `200×150` | `background_color: "#27272a"`, `corner_radius: 6` |
+
+## Shapes
+
+| `widget_type` | Label | Container | Default W×H | Default Properties |
+| :--- | :--- | :---: | :--- | :--- |
+| `rectangle` | `Rectangle` | No | `100×80` | `background_color: "#3b82f6"`, `corner_radius: 4` |
+| `circle` | `Circle` | No | `80×80` | `background_color: "#8b5cf6"` |
+| `ellipse` | `Ellipse` | No | `120×80` | `background_color: "#06b6d4"` |
+| `line` | `Line` | No | `150×2` | `border_color: "#71717a"`, `border_width: 2` |
+| `path` | `Path` | No | `100×100` | `border_color: "#71717a"`, `border_width: 1` |
+
+## Charts
+
+| `widget_type` | Label | Container | Default W×H | Default Properties |
+| :--- | :--- | :---: | :--- | :--- |
+| `chart` | `Chart` | No | `440×260` | `chart_type: "line"`, `chart_show_legend: true`, `chart_show_grid: true`, `chart_x_axis: "Quarter"`, `chart_y_axis: "Revenue ($M)"`, `chart_series: [s1, s2]` |
+| `line_chart` | `LineChart` | No | `400×250` | `{}` |
+| `bar_chart` | `BarChart` | No | `400×250` | `{}` |
+| `pie_chart` | `PieChart` | No | `300×300` | `{}` |
+| `scatter_chart` | `ScatterChart` | No | `400×250` | `{}` |
+
+## 3D
+
+| `widget_type` | Label | Container | Default W×H | Default Properties |
+| :--- | :--- | :---: | :--- | :--- |
+| `viewport3_d` | `Viewport3D` | No | `380×260` | `model_3d_path: "assets/mesh_model.gltf"`, `camera_fov: 60`, `auto_rotate: true` |
+| `canvas3_d` | `Canvas3D` | No | `400×300` | `{}` |
+
+## Custom
+
+| `widget_type` | Label | Container | Default W×H | Default Properties |
+| :--- | :--- | :---: | :--- | :--- |
+| `custom_component` | `CustomComponent` | No | `200×200` | `{}` |
+| `conditional_node` | `Condition Switcher` | Yes | `250×120` | `condition: "if condition"` |
+| `generic_widget` | `Generic Widget` | Yes | `200×80` | `custom_type: "CustomWidget"`, `raw_args: ""` |
+
+## Container & Layout Capabilities
+
+- **`VBox` / `HBox`**: Flex column/row supporting `direction`, `wrap`, `justify_content`, `align_items`, and `gap`. Children accept `flex_item` (`grow`, `shrink`, `basis`, `align_self`).
+- **`Grid`**: Track arrays (`columns`, `rows`) supporting units `fr`, `fixed` (`px`), `percentage` (`%`), `auto`, and `min_max`, plus `column_gap` and `row_gap`. Children accept `grid` (`column`, `column_span`, `row`, `row_span`).
+- **`BorderPane`**: 5-slot layout using child `node.slot` (`top`, `bottom`, `left`, `right`, `center`). Unslotted children default to `center`.
+- **`AnchorPane`**: Absolute/pinned layout storing child `layout.absolute` (`x`, `y`, `z_index`) and `layout.anchor` (`top`, `right`, `bottom`, `left`).
+
+## Events, Theme Bindings & Accessibility Attributes
+
+- **Events (`WidgetEvents`)**: `on_click`, `on_change`, `on_hover`, `on_submit`, `on_focus`, `navigate`, and `custom_events`. Each `EventHandler` stores `{ handler_name, message?, navigate_to? }`.
+- **Theme Token Bindings**: Color properties (`background_color`, `text_color`, `border_color`) accept `theme:<token>` strings (including aliases `text`, `text_muted`/`muted`, `border`, `accent`, `on_accent`). Scale/style tokens use `spacing_token`, `padding_token`, `radius_token`, `typography_token`, and `shadow_ref`.
+- **Accessibility (`a11y`)**: Every widget supports `aria_label`, `aria_role`, and `aria_description` in Right Inspector **Properties** -> **Accessibility (a11y)**.

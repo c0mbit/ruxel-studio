@@ -1,17 +1,72 @@
 ---
 title: AI Prompt to Canvas
-description: Generate and iterate on .rux UI layouts using local or cloud LLM providers.
+description: Generate or extend .rux layouts from natural language using local Ollama/llama.cpp or cloud OpenAI, Anthropic, and Gemini (gemini-3.5-flash-lite) models.
 ---
 
-Configure an AI provider in VS Code settings and store API keys securely through the `Ruxel Studio: Set AI Provider API Key` command.
+import { Aside, TabItem, Tabs } from '@astrojs/starlight/components';
 
-## Key Topics
+Click **✨ AI UI** in the workspace top bar to open **AI Prompt-to-Canvas**. Requests run strictly inside the VS Code Extension Host (`AiUiGeneratorService`), keeping credentials isolated from the webview.
 
-- Supported providers: `local` (Ollama / llama.cpp), `openai`, `anthropic`, and `gemini`.
-- Generating starter screens from natural language prompts.
-- Reviewing and refining generated nodes on the canvas.
+## Configure a Provider
 
-## Related Pages
+Set `ruxel.ai.provider`, `ruxel.ai.endpoint`, and `ruxel.ai.model` in VS Code Settings (or click **AI Settings** inside the modal):
 
-- [Settings and Commands](/ruxel-studio/docs/reference/settings-and-commands/)
-- [AI Provider Setup](/ruxel-studio/docs/troubleshooting/#ai-provider-setup)
+<Tabs>
+  <TabItem label="Local (Ollama / llama.cpp)">
+    ```json
+    {
+      "ruxel.ai.provider": "local",
+      "ruxel.ai.endpoint": "http://127.0.0.1:11434/v1/chat/completions",
+      "ruxel.ai.model": "llama3.2"
+    }
+    ```
+    No API key is required for local OpenAI-compatible servers. Start Ollama or `llama.cpp` before generating.
+  </TabItem>
+  <TabItem label="Gemini">
+    ```json
+    {
+      "ruxel.ai.provider": "gemini",
+      "ruxel.ai.model": "gemini-3.5-flash-lite"
+    }
+    ```
+    Use `gemini-3.5-flash-lite` as the recommended default Gemini model (matching Ruxel Studio's `rux-autopatch` default).
+  </TabItem>
+  <TabItem label="OpenAI">
+    ```json
+    {
+      "ruxel.ai.provider": "openai",
+      "ruxel.ai.model": "gpt-4o"
+    }
+    ```
+  </TabItem>
+  <TabItem label="Anthropic">
+    ```json
+    {
+      "ruxel.ai.provider": "anthropic",
+      "ruxel.ai.model": "claude-3-5-sonnet-20241022"
+    }
+    ```
+  </TabItem>
+</Tabs>
+
+## Store API Keys Securely (`SecretStorage`)
+
+Cloud providers require an API key stored in VS Code `SecretStorage`—never put keys in `settings.json` or `.rux` files:
+
+1. Click **Set API Key** in the modal header, or run `Ruxel Studio: Set AI Provider API Key` from the Command Palette.
+2. Select `gemini`, `openai`, `anthropic`, or `local`.
+3. Paste your key in the masked password box. It is stored under `ruxel.ai.apiKey.<provider>` in `context.secrets`, never passed to the webview, and redacted from error messages.
+
+## Insert vs Replace, Cancel & Undo
+
+- **Mode switcher**:
+  - **Insert into `#<selected>`**: Appends generated widgets inside the selected node (or `root`).
+  - **Replace Entire Canvas**: Replaces the active layout tree with the generated result.
+- **Submit**: Press `Ctrl+Enter` (`Cmd+Enter` on macOS) or click **Generate UI**. Click any starter prompt pill to test quickly.
+- **Safety bounds**: Responses are parsed as JSON, stripped of prototype-pollution and `_order` keys, and clamped to `MAX_DEPTH = 20` and `MAX_NODES = 500`.
+- **Cancel**: Click **Abort** (or press `Escape`) while generating to abort the in-flight `AbortController`. Requests also auto-abort after 60 seconds.
+- **Single-step Undo**: Every generation runs through `DocumentMutationCommand`, so pressing `Ctrl+Z` (`Cmd+Z` on macOS) cleanly reverts the entire AI change.
+
+<Aside type="note" title="Need Help Connecting?">
+  If requests time out or return auth errors, see [AI Provider Setup](/ruxel-studio/docs/troubleshooting/#ai-provider-setup).
+</Aside>

@@ -38,18 +38,12 @@ jobs:
 
       - name: Execute Autonomous Framework Sync
         env:
-          TARGET_FRAMEWORK: ${{ inputs.target_framework }}
-          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          TARGET_FRAMEWORK: ${{ inputs.target_framework || '' }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          LLM_PROVIDER: ${{ secrets.LLM_PROVIDER }}
-          LLM_MODEL: ${{ secrets.LLM_MODEL }}
-          GEMINI_MODEL: ${{ secrets.GEMINI_MODEL }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if [ -z "$LLM_API_KEY" ] && [ -z "$GEMINI_API_KEY" ] && [ -z "$OPENAI_API_KEY" ] && [ -z "$ANTHROPIC_API_KEY" ]; then
-            echo "No LLM API key secret configured (GEMINI_API_KEY, LLM_API_KEY, OPENAI_API_KEY, or ANTHROPIC_API_KEY). Running read-only framework check instead."
+          if [ -z "$GEMINI_API_KEY" ]; then
+            echo "No GEMINI_API_KEY secret configured. Running read-only framework check instead."
             cargo run --bin rux-autopatch -- check
           elif [ -n "$TARGET_FRAMEWORK" ]; then
             cargo run --bin rux-autopatch -- sync --apply --framework "$TARGET_FRAMEWORK"

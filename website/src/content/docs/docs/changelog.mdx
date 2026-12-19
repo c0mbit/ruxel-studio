@@ -1,15 +1,27 @@
 ---
 title: Changelog
-description: Release history and upcoming documentation milestones for Ruxel Studio.
+description: Release history for Ruxel Studio including upcoming v0.7.0 documentation and UX upgrades, v0.6.1 stabilization, and v0.6.0 feature milestones.
 ---
 
-Track Ruxel Studio releases and v0.7.0 documentation site milestones.
+Track Ruxel Studio releases and download VSIX artifacts from [GitHub Releases](https://github.com/c0mbit/ruxel-studio/releases).
 
-## v0.7.0 (In Progress)
+## v0.7.0 (Upcoming)
 
-- Stage 1: Unified `DOCS_URLS` registry, built-in local sync server manager, contextual docs links, and responsive canvas top toolbar.
-- Stage 2: Standalone Astro + Starlight documentation site scaffold, exact route and anchor verification, and isolated GitHub Pages deployment workflow.
+- **1-Click Local Sync Server**: Added **Start Local Sync Server** / **Stop Server** directly inside `MultiplayerModal` with automatic health-endpoint adoption and clean shutdown (`SyncServerManager`).
+- **Contextual Docs & Tooltips**: Added the unified `DOCS_URLS` registry (`packages/shared-types/src/docs.ts`), contextual `? Docs ↗` buttons across onboarding, modals, toolbar, and status pills, and the `Ruxel Studio: Open Documentation` Command Palette command.
+- **Responsive Canvas Toolbar**: Added container-query breakpoints (`Wide`, `Medium`, `Narrow`) with a **`View ▾`** overflow popover collapsing guides and cursor coordinates on narrow panels.
+- **Framework Codegen & Autopatch Sync**: Updated targets to **Iced `0.14.0`**, **egui / eframe `0.38.1`** (`egui_plot` `0.39.0`), **Slint `1.19.1`**, **Dioxus `0.7.10`**, and **Go Fyne `v2.8.5`** (Python Flet pinned at `0.24.1`). Switched `rux-autopatch` Gemini default to `gemini-3.5-flash-lite` with `429`/`503` exponential backoff retries and `pinned: true` framework skipping.
+- **Official Documentation Site**: Launched this standalone Astro + Starlight site with 23 code-verified guides and reference pages, Pagefind search, automated route/anchor/cross-link verification, and isolated GitHub Pages deployment.
 
 ## v0.6.1 (Current Extension Release)
 
-- Current packaged extension and workspace crate version remains `0.6.1`.
+- Hardened webview IPC with `READY` handshake retries/timeout recovery, iframe origin checks, and shared `Ruxel Studio` Output channel logging.
+- Added empty-file onboarding (**New Ruxel Layout** with Welcome Template and Blank Canvas actions) and JSON syntax error recovery screens.
+- Stabilized Undo/Redo, persistence, and CRDT `_order` key stripping across saves.
+- Added `rux-daemon` status/restart/logs controls, Light Theme and Slint codegen fixes, and single-ephemeral-port WASM server reuse with dynamic CSP refresh.
+
+## v0.6.0
+
+- Security & hardening: Workspace Trust gating (`BinaryResolver`), asset path/symlink containment (`AssetResolver`), explicit `WebviewCsp`, `AsyncEditQueue`, and `ActiveEditorTracker`.
+- DX Trio: Jump-to-Code (`CodeJumpResolver`), `rust-analyzer` LSP binding autocomplete, and background Cargo Hot-Reload.
+- Added Global Design System & `theme.rs` export, Visual Interactions Node Editor, Animation Timeline & `animations.rs`, AI Prompt-to-Canvas with `SecretStorage`, and Instant WASM Preview with standalone static web bundle export.

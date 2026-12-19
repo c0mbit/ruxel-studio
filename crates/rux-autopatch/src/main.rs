@@ -19,7 +19,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let config = FrameworkVersionsConfig::load_from_path(&config_path)?;
             println!("Framework Versions Configuration (Ruxel Studio):");
             for (id, meta) in &config.frameworks {
-                println!("- {}: current={} (repo: {})", id, meta.current_version, meta.repo);
+                let pinned_label = if meta.pinned { " [pinned]" } else { "" };
+                println!(
+                    "- {}: current={} (repo: {}){}",
+                    id, meta.current_version, meta.repo, pinned_label
+                );
             }
 
             let transport = Arc::new(UreqHttpTransport::new());

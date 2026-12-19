@@ -1,37 +1,107 @@
 ---
 title: .rux Format
-description: Schema overview for Ruxel Studio .rux visual layout documents.
+description: Complete .rux JSON document schema reference and Ruxel Studio runtime IPC architecture across Webview, Extension Host, rux-daemon, and rux-sync-server.
 ---
 
-`.rux` files store structured UI trees, design tokens, interactions, and animation metadata so layouts round-trip deterministically between the visual editor and the AST daemon.
+The `.rux` format is a strict, human-readable JSON AST defined in `packages/shared-types/src/document.ts` and mirrored by `crates/rux-ast`.
 
-## Minimal Document Example
+## Minimal Valid `.rux` Document
 
 ```json
 {
-  "schemaVersion": "1.0",
-  "framework": "iced",
+  "$schema": "https://ruxel.dev/schemas/rux-document.schema.json",
+  "schema_version": "1.0.0",
+  "version": "0.1.0",
+  "metadata": {
+    "schema_version": "1.0.0",
+    "app_name": "HelloRuxel",
+    "app_version": "0.1.0",
+    "target_frameworks": ["iced"]
+  },
+  "window": {
+    "title": "Hello Ruxel",
+    "initial_width": 1200,
+    "initial_height": 800,
+    "resizable": true,
+    "scale_mode": "logical",
+    "transparent": false,
+    "decorations": true,
+    "always_on_top": false,
+    "fullscreen": false
+  },
+  "assets": {
+    "fonts": [],
+    "icons": [],
+    "images": []
+  },
+  "theme": {
+    "active_scheme": "dark",
+    "color_palettes": { "light": {}, "dark": {} },
+    "typography": {},
+    "border_radii": { "none": 0, "sm": 4, "md": 8, "lg": 12, "xl": 16, "full": 9999 },
+    "shadows": [],
+    "spacing": { "none": 0, "xs": 4, "sm": 8, "md": 12, "lg": 16, "xl": 24, "xxl": 32 }
+  },
   "root": {
-    "id": "root-column",
-    "type": "Column",
-    "props": {
-      "spacing": 12,
-      "padding": 16
+    "id": "root",
+    "widget_type": "v_box",
+    "properties": {
+      "background_color": "theme:background"
     },
-    "children": [
-      {
-        "id": "title-text",
-        "type": "Text",
-        "props": {
-          "value": "Hello, Ruxel Studio"
-        }
-      }
-    ]
+    "layout": {
+      "container": { "type": "flex", "direction": "column", "gap": 8 }
+    },
+    "children": []
   }
 }
 ```
 
-## Related Pages
+## Top-Level `RuxDocument` Fields
 
-- [Widgets](/ruxel-studio/docs/reference/widgets/)
-- [Design System](/ruxel-studio/docs/workflows/design-system/)
+| Field | Type | Description |
+| :--- | :--- | :--- |
+| `$schema` | `string?` | JSON Schema URI (`https://ruxel.dev/schemas/rux-document.schema.json`) |
+| `schema_version` | `string?` | Schema version (default `"1.0.0"`) |
+| `version` | `string?` | Document version (default `"0.1.0"`) |
+| `metadata` | `ProjectMetadata` | `schema_version`, `app_name`, `app_version`, `target_frameworks` (`iced`, `egui`, `slint`, `dioxus`, `fyne`, `flet`), optional `description`, `authors`, `license`, timestamps |
+| `window` | `WindowConfig` | `title`, `initial_width`, `initial_height`, min/max bounds, `resizable`, `scale_mode` (`logical`/`physical`/`scaled`), `transparent`, `decorations`, `always_on_top`, `fullscreen`, `position_x/y` |
+| `assets` | `AssetRegistry` | `fonts` (`alias`, `path`, `weight`, `style`), `icons` (`svg`/`png`), `images` (`svg`/`png`/`jpg`/`webp`) |
+| `i18n` | `I18nConfig?` | `default_locale` and `locales: Record<locale, Record<key, value>>` |
+| `theme` | `ThemeConfig` | `active_scheme` (`light`/`dark`/`system`), `color_palettes` (29 Material-3 tokens each for `light` and `dark`), `typography` (15 `TypeStyle` entries), `border_radii`, `shadows`, `spacing` |
+| `root` | `WidgetNode` | Root widget node of the UI tree |
+| `components` | `Record<string, ComponentDefinition>?` | Reusable extracted components (`{ name, root, file_path? }`) |
+
+## `WidgetNode` Schema
+
+| Field | Type | Description |
+| :--- | :--- | :--- |
+| `id` | `string` | Unique identifier matching `/^[a-zA-Z_][a-zA-Z0-9_]*$/` (non-reserved) |
+| `widget_type` | `WidgetType` | One of the 40 types listed in [Widgets Reference](/ruxel-studio/docs/reference/widgets/) |
+| `slot` | `string?` | `BorderPane` region (`top`, `bottom`, `left`, `right`, `center`) |
+| `properties` | `WidgetProperties?` | Style, typography (`PropertyValue`: static string or `{ type: "binding", value }`), state/control values, `columns`, `chart_*`, `model_3d_path`, `image_*`, `condition`, `custom_type`, `custom_properties`, design tokens, and `a11y` (`aria_label`, `aria_role`, `aria_description`) |
+| `layout` | `WidgetLayout?` | `container` (`flex`, `grid`, `absolute`, `anchor`, `border`), `dimensions` (`fixed`/`percentage`/`fill`/`hug_content`/`auto`, min/max, `aspect_ratio`), `spacing` (`padding`/`margin` T/R/B/L), `absolute` (`x`/`y`/`z_index`), `anchor`, `border`, `grid`, `flex_item` |
+| `events` | `WidgetEvents?` | `on_click`, `on_change`, `on_hover`, `on_submit`, `on_focus` (`{ handler_name, message?, navigate_to? }`), `navigate`, `custom_events` |
+| `bindings` | `WidgetBindings?` | `value`, `items`, `selected`, `disabled`, `visible`, `custom_bindings` |
+| `animations` | `AnimationDefinition[]?` | `id`, `trigger`, `property`, `from_value`, `to_value`, `duration_ms`, `delay_ms`, `curve`, `spring_stiffness`, `spring_damping`, `iterations`, `auto_reverse`, `loop_mode`, `keyframes` (`{ id, time_ms, value, easing? }`) |
+| `children` | `WidgetNode[]?` | Nested child widgets |
+
+## Serialization Hygiene
+
+`parseRuxDocumentNormalized` accepts legacy aliases (`type` -> `widget_type`, `props` -> `properties`) and strips internal CRDT `_order` keys. On save, `cleanDocumentForSerialization` removes legacy aliases and `_order` while preserving unknown custom keys.
+
+## Runtime Architecture
+
+```text
+VS Code Webview (React + Zustand + Yjs)
+  <-- postMessage (READY handshake, origin check, 31 typed messages) -->
+VS Code Extension Host (RuxDocumentManager, AsyncEditQueue, SecretStorage)
+  <-- stdio JSON-RPC 2.0 (10s timeout, 3s auto-restart) --> rux-daemon
+        - validation, formatting, codegen, reverse AST parsing
+        - DebouncedFileWatcher (350ms), theme/Figma import
+        - ephemeral HTTP WASM preview server (127.0.0.1:<port>)
+VS Code Webview
+  <-- binary WebSocket (Yjs sync & awareness) --> rux-sync-server (/ws, /health, /api/presets)
+```
+
+- **Echo & race suppression**: External file edits use a 300ms `SmartDebounceController`; visual edits cancel stale debouncers, serialize writes via `AsyncEditQueue`, and suppress echo loops with 1000ms CRLF-normalized write hashes.
+- **Diagnostics**: All daemon, sync-server, and IPC events log to the shared **`Ruxel Studio`** Output channel in VS Code.

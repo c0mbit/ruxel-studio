@@ -1,24 +1,228 @@
 ---
 title: Cargo Integration
-description: Configure Cargo.toml dependencies and module layout for Ruxel Studio generated UI files.
+description: Wire exported ui_generated.rs, controller.rs, theme.rs, and animations.rs modules into an existing Iced, egui, Slint, or Dioxus Cargo project.
 ---
 
-Ruxel Studio exports generated UI modules (`ui_generated.rs` and `controller.rs`) into your Rust crate while keeping business logic separate from visual layout updates.
+import { Aside, TabItem, Tabs } from '@astrojs/starlight/components';
 
-## Example `Cargo.toml`
+Ruxel Studio generates plain, dependency-free source files into your target directory with no runtime SDK and no vendor lock-in.
 
-```toml
-[package]
-name = "ruxel-demo"
-version = "0.1.0"
-edition = "2021"
+## Generated File Layout
 
-[dependencies]
-iced = "0.13"
-```
+| File | Purpose | Regeneration Behavior |
+| :--- | :--- | :--- |
+| `ui_generated.rs` | `AppState`, `UiMessage`, `UiHandler`, `WidgetIds`, and view/render/setup entrypoint (`slint::include_modules!();` host for Slint) | Regenerated from the `.rux` layout |
+| `controller.rs` | `Controller` struct implementing `UiHandler` for your event handlers and application logic | Merged non-destructively so custom method bodies survive regeneration |
+| `theme.rs` | Typed `AppTheme` and `THEME` constant with Light/Dark palettes, spacing, radii, typography, and shadows | Regenerated from the Design System |
+| `animations.rs` | Easing curves, keyframe tables, and `sample_*` helpers (emitted only when at least one widget defines animations) | Regenerated from the Animation Timeline |
+| `ui_generated.slint` | Declarative Slint component tree, `ThemeTokens` global, and `animate` blocks (Slint only) | Regenerated from the `.rux` layout |
+| `animations.css` | `@keyframes rux_*` CSS animations (Dioxus only, emitted when animations exist) | Regenerated from the Animation Timeline |
+| `router.rs` | `AppScreen`, `NavigationMessage`, and `NavigationStack` (Iced and egui) | Regenerated from navigation routes |
+| `locales/<locale>.{ftl,json}` | Translation bundles sourced from `document.i18n` (Iced, egui, Fyne, Flet) | Regenerated from the i18n dictionary |
+| `src/components/<name>.rs` | Extracted reusable components (Iced and egui) | Regenerated from `document.components` |
 
-## Related Guides
+## Wire Into Your Crate
 
-- [Quickstart](/ruxel-studio/docs/getting-started/quickstart/)
-- [Hot Reload](/ruxel-studio/docs/workflows/hot-reload/)
-- [WASM Preview](/ruxel-studio/docs/workflows/wasm-preview/)
+Choose your target framework for exact `Cargo.toml` and `src/main.rs` integration grounded in Ruxel Studio's codegen plugins and example crates:
+
+<Tabs>
+  <TabItem label="Iced 0.14">
+    ```toml
+    [package]
+    name = "my-iced-app"
+    version = "0.1.0"
+    edition = "2021"
+
+    [dependencies]
+    iced = "0.14.0"
+    serde = { version = "1.0", features = ["derive"] }
+    ```
+
+    Add `features = ["image"]` to `iced` if your layout uses `Image` widgets, which emit `image::Handle::from_bytes(...)`.
+
+    ```rust
+    mod controller;
+    mod ui_generated;
+
+    use controller::Controller;
+    use ui_generated::{AppState, UiHandler, UiMessage};
+
+    struct App {
+        state: AppState,
+        controller: Controller,
+    }
+
+    impl Default for App {
+        fn default() -> Self {
+            Self {
+                state: AppState::default(),
+                controller: Controller::new(),
+            }
+        }
+    }
+
+    impl App {
+        fn update(&mut self, message: UiMessage) {
+            self.controller.dispatch(&mut self.state, message);
+        }
+
+        fn view(&self) -> iced::Element<'_, UiMessage> {
+            ui_generated::view(&self.state)
+        }
+    }
+
+    fn main() -> iced::Result {
+        iced::application(App::default, App::update, App::view)
+            .title("Ruxel Studio Iced App")
+            .run()
+    }
+    ```
+  </TabItem>
+  <TabItem label="egui 0.38">
+    ```toml
+    [package]
+    name = "my-egui-app"
+    version = "0.1.0"
+    edition = "2021"
+
+    [dependencies]
+    eframe = "0.38.1"
+    egui = "0.38.1"
+    serde = { version = "1.0", features = ["derive"] }
+    ```
+
+    Add `egui_plot = "0.39.0"` when using `Chart` widgets and `egui_extras = "0.38"` when using `DataGrid`.
+
+    ```rust
+    mod controller;
+    mod ui_generated;
+
+    use controller::Controller;
+    use eframe::egui;
+    use ui_generated::{render_ui, AppState};
+
+    struct App {
+        state: AppState,
+        controller: Controller,
+    }
+
+    impl Default for App {
+        fn default() -> Self {
+            Self {
+                state: AppState::default(),
+                controller: Controller::new(),
+            }
+        }
+    }
+
+    impl eframe::App for App {
+        fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+            egui::CentralPanel::default().show_inside(ui, |ui| {
+                render_ui(ui, &mut self.state, &mut self.controller);
+            });
+        }
+    }
+
+    fn main() -> eframe::Result<()> {
+        eframe::run_native(
+            "Ruxel Studio egui App",
+            eframe::NativeOptions::default(),
+            Box::new(|_cc| Ok(Box::new(App::default()))),
+        )
+    }
+    ```
+  </TabItem>
+  <TabItem label="Slint 1.19">
+    ```toml
+    [package]
+    name = "my-slint-app"
+    version = "0.1.0"
+    edition = "2021"
+
+    [dependencies]
+    slint = "1.19.1"
+    serde = { version = "1.0", features = ["derive"] }
+
+    [build-dependencies]
+    slint-build = "1.19.1"
+    ```
+
+    Add a `build.rs` pointing to your exported `ui_generated.slint` path:
+
+    ```rust
+    fn main() {
+        slint_build::compile("src/ui_generated.slint").unwrap();
+    }
+    ```
+
+    Wire `setup_ui` in `src/main.rs`:
+
+    ```rust
+    mod controller;
+    mod ui_generated;
+
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    use controller::Controller;
+    use ui_generated::{setup_ui, AppState, MainWindow};
+
+    fn main() -> Result<(), slint::PlatformError> {
+        let window = MainWindow::new()?;
+        let state = Rc::new(RefCell::new(AppState::default()));
+        let handler = Rc::new(RefCell::new(Controller::new()));
+        setup_ui(&window, state, handler);
+        window.run()
+    }
+    ```
+  </TabItem>
+  <TabItem label="Dioxus 0.7">
+    ```toml
+    [package]
+    name = "my-dioxus-app"
+    version = "0.1.0"
+    edition = "2021"
+
+    [dependencies]
+    dioxus = { version = "0.7.10", features = ["desktop"] }
+    serde = { version = "1.0", features = ["derive"] }
+    ```
+
+    Ensure `Controller` in `controller.rs` derives `Clone, Default, PartialEq` (required by the `AppUi` component bound):
+
+    ```rust
+    mod controller;
+    mod ui_generated;
+
+    use controller::Controller;
+    use dioxus::prelude::*;
+    use ui_generated::{AppState, AppUi};
+
+    fn main() {
+        LaunchBuilder::desktop().launch(App);
+    }
+
+    #[component]
+    fn App() -> Element {
+        let state = use_signal(AppState::default);
+        let handler = use_signal(Controller::new);
+        rsx! {
+            AppUi {
+                state: state(),
+                handler: handler(),
+            }
+        }
+    }
+    ```
+  </TabItem>
+</Tabs>
+
+<Aside type="note" title="Export Directory">
+  `rux-daemon` writes `ui_generated.rs`, `controller.rs`, `theme.rs`, `animations.rs`, `router.rs`, `ui_generated.slint`, and `animations.css` directly into the `.rux` file's directory (commonly `src/`). Extracted components are written to `src/components/<snake_name>.rs` unless overridden via `file_path`.
+</Aside>
+
+## Framework Deep Dives
+
+- [Iced 0.14 Guide](/ruxel-studio/docs/frameworks/iced/)
+- [egui 0.38 Guide](/ruxel-studio/docs/frameworks/egui/)
+- [Slint 1.19 Guide](/ruxel-studio/docs/frameworks/slint/)
+- [Dioxus 0.7 Guide](/ruxel-studio/docs/frameworks/dioxus/)

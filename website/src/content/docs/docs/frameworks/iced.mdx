@@ -1,23 +1,120 @@
 ---
 title: Iced
-description: Target Iced with Ruxel Studio visual layouts and Elm-style message bindings.
+description: Target Iced 0.14.0 with typed AppState, UiMessage enums, theme.rs tokens, LSP autocomplete, and syn-based two-way reverse sync.
 ---
 
-Ruxel Studio generates idiomatic Iced `view` functions, layout containers, and typed `Message` enums from `.rux` documents.
+import { Aside } from '@astrojs/starlight/components';
 
-## Example Snippet
+Ruxel Studio targets **Iced `0.14.0`** (`iced-rs/iced`), generating Elm-style `view`, `AppState`, `UiMessage`, and `UiHandler` code with `prettyplease` formatting.
+
+## `Cargo.toml` Setup
+
+```toml
+[dependencies]
+iced = "0.14.0"
+serde = { version = "1.0", features = ["derive"] }
+```
+
+Enable Iced's `image` feature when your layout contains `image` widgets because codegen emits `image::Handle::from_bytes(include_bytes!(...).as_slice())`:
+
+```toml
+[dependencies]
+iced = { version = "0.14.0", features = ["image"] }
+serde = { version = "1.0", features = ["derive"] }
+```
+
+## Generated Files
+
+| File | Contents |
+| :--- | :--- |
+| `ui_generated.rs` | `AppState`, `UiMessage`, `UiHandler`, `WidgetIds`, and `pub fn view<'a>(state: &'a AppState) -> iced::Element<'a, UiMessage>` |
+| `controller.rs` | `Controller` implementing `UiHandler` (merged non-destructively on export) |
+| `theme.rs` | `AppTheme`, `THEME`, `parse_hex_rgb(hex: &str) -> [f32; 3]`, and `iced_palette_rgb(&self)` |
+| `animations.rs` | Easing curves, keyframe tables, and `sample_*` helpers (when animations are defined) |
+| `router.rs` | `AppScreen`, `NavigationMessage`, `NavigationStack`, and `route_iced_screen` |
+| `locales/<locale>.{ftl,json}` | Translation bundles from `document.i18n` |
+| `src/components/<snake>.rs` | Reusable extracted components (`pub struct <Name>;`) |
+
+## Generated Iced 0.14 Patterns
+
+`ui_generated.rs` generates the Iced 0.14 builder API directly:
 
 ```rust
-use iced::widget::{container, text};
-use iced::Element;
+pub fn view<'a>(state: &'a AppState) -> iced::Element<'a, UiMessage> {
+    use iced::widget::{
+        button, checkbox, column, container, image, mouse_area, pick_list,
+        progress_bar, radio, row, scrollable, slider, text, text_input,
+    };
+    use iced::{Alignment, Length};
 
-pub fn header<'a, Message: 'a>(title: &'a str) -> Element<'a, Message> {
-    container(text(title)).padding(16).into()
+    column![
+        text("Welcome to Ruxel Studio").size(24.0),
+        text_input("Enter name...", &state.name_value)
+            .on_input(UiMessage::OnNameChange)
+            .on_submit(UiMessage::OnNameSubmit(state.name_value.to_string())),
+        checkbox(state.accept_terms)
+            .label("Accept terms")
+            .on_toggle(UiMessage::OnAcceptToggle),
+        row![
+            button(text("Save"))
+                .on_press(UiMessage::OnSaveClick)
+                .style(button::primary),
+            button(text("Delete"))
+                .on_press(UiMessage::OnDeleteClick)
+                .style(button::danger),
+        ]
+        .spacing(8.0),
+        image(image::Handle::from_bytes(
+            include_bytes!("assets/logo.png").as_slice()
+        )),
+    ]
+    .spacing(8.0)
+    .into()
 }
 ```
 
+Key Iced 0.14 mappings used by `crates/rux-codegen/src/plugins/iced.rs`:
+
+- **Application bootstrap**: Wire `iced::application(App::default, App::update, App::view).title("...").run()` in `src/main.rs` (see [Cargo Integration](/ruxel-studio/docs/getting-started/cargo-integration/)).
+- **Button styles**: Maps `properties.style` to `button::primary`, `button::secondary`, `button::success`, `button::danger`, and `button::text`.
+- **Checkbox**: Uses the Iced 0.14 chained builder `checkbox(state.<field>).label("...").on_toggle(UiMessage::...)`.
+- **Images**: Emits `image(image::Handle::from_bytes(include_bytes!("...").as_slice()))`.
+- **Hover & accessibility**: Wraps `on_hover` targets with `mouse_area(...).on_enter(UiMessage::...)` and attaches `.explain(...)` when `aria_label` is set.
+- **Controls**: Maps `combo_box` to `pick_list(&state.items[..], state.selected.clone(), UiMessage::...)`, `slider` to `slider(min..=max, state.f as f32, ...)`, `progress_bar` to `progress_bar(0.0..=1.0, state.f as f32)`, and `radio_button` to `radio(...)`.
+
+## `theme.rs` Design Tokens
+
+Exporting the [Design System](/ruxel-studio/docs/workflows/design-system/) emits `THEME: AppTheme` alongside Iced-specific RGB helpers (`[f32; 3]` channels normalized to `0.0..=1.0`):
+
+```rust
+use crate::theme::THEME;
+
+fn primary_color() -> iced::Color {
+    let (primary, _secondary, _background, _surface) = THEME.iced_palette_rgb();
+    iced::Color::from_rgb(primary[0], primary[1], primary[2])
+}
+```
+
+## Events, LSP Autocomplete & Jump to Code
+
+- **Event bindings**: Standard events (`on_click`, `on_change`, `on_hover`, `on_submit`, `on_focus`) compile into `UiMessage` variants and `UiHandler` trait methods dispatched by `Controller`.
+- **LSP `StateAutocomplete`**: In the Right Inspector **Code** tab (**Data Bindings** and **Event Handlers**) and in [Interactions](/ruxel-studio/docs/workflows/interactions/), Ruxel Studio queries `rust-analyzer` for `AppState` fields and `on_*` / `handle_*` methods.
+- **Jump to Code**: Click **Code** in the Inspector header or the **Jump to Code** icon on any **Hierarchy** row to jump straight to the matching line in `ui_generated.rs` or `controller.rs`.
+
+## Reverse-Sync Behavior
+
+When you edit `ui_generated.rs` in VS Code and save, `rux-daemon` runs a 350ms debounced `syn`-based reverse parser (`crates/rux-codegen/src/reverse_parser.rs`) over `fn view`:
+
+- **4-pass child correlation**: Matches by `UiMessage` variant first, then `widget_type` + text/placeholder/image, then `widget_type`, then 1:1 position, detecting both insertions and deletions.
+- **Supported reverse constructs**: `column!`, `row!`, `container`, `scrollable`, `button`, `text`, `text_input`, `checkbox` (both 0.14 `.label(...)` and legacy), `radio`, `slider`, `progress_bar`, `image` (`Handle::from_path` / `from_bytes`), `if`/`match` (`conditional_node`), unknown calls (`generic_widget`), `.style(button::*)`, `.background("#hex")`, and static vs bound strings.
+- **Current limitations**: `pick_list`, layout dimensions/padding/spacing, `aria_label`, and `animations` are not reverse-parsed from Rust back into `.rux`.
+
+<Aside type="note" title="Current Codegen Caveats">
+  Setting `navigate_to` on an Iced widget emits `UiMessage::Navigate(AppScreen::...)`; ensure `Navigate(AppScreen)` is added to `UiMessage` and imported from `router.rs` if you use automatic route transitions. Extracted components currently emit `Element<'a, ()>` and require manual message type adjustment when embedded inside `Element<'a, UiMessage>`.
+</Aside>
+
 ## Related Pages
 
-- [Quickstart](/ruxel-studio/docs/getting-started/quickstart/)
+- [Cargo Integration](/ruxel-studio/docs/getting-started/cargo-integration/)
 - [Interactions](/ruxel-studio/docs/workflows/interactions/)
 - [Widgets Reference](/ruxel-studio/docs/reference/widgets/)

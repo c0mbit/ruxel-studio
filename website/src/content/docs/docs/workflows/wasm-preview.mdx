@@ -1,17 +1,55 @@
 ---
 title: WASM Preview
-description: Compile and preview Rust UI layouts inside VS Code using WebAssembly.
+description: Build live WebAssembly previews for egui and Dioxus inside VS Code or a browser, sync dynamic ephemeral-port CSP rules, and export standalone static web bundles.
 ---
 
-Ruxel Studio supports optional background WebAssembly compilation when `ruxel.wasmAutocompile` is enabled.
+import { Aside } from '@astrojs/starlight/components';
 
-## Key Topics
+Ruxel Studio includes an integrated **Instant WASM Preview & Web Export** pipeline (`SharePreviewModal` + `WasmCompiler` inside `rux-daemon`) for **`egui`** and **`dioxus`** layouts.
 
-- Installing the `wasm32-unknown-unknown` Rust target.
-- Enabling or pausing automatic WASM recompilation.
-- Diagnosing missing target errors.
+## Prerequisites
 
-## Related Pages
+- A **trusted VS Code workspace** (WASM compilation is disabled in Restricted Mode; see [Workspace Trust](/ruxel-studio/docs/troubleshooting/#workspace-trust)).
+- The Rust `wasm32-unknown-unknown` target installed:
 
-- [Cargo Integration](/ruxel-studio/docs/getting-started/cargo-integration/)
-- [WASM Target Missing](/ruxel-studio/docs/troubleshooting/#wasm-target-missing)
+```bash
+rustup target add wasm32-unknown-unknown
+```
+
+If the target is missing or compilation fails, Ruxel Studio surfaces the error with a link to [WASM Target Missing](/ruxel-studio/docs/troubleshooting/#wasm-target-missing) and falls back to a minimal HTML5 canvas preview runner so you can still inspect light/dark theme tokens.
+
+## Build and Open a Preview
+
+1. Click **Native Wasm** in the canvas toolbar (or click **🌐 Share Preview** to open the modal).
+2. Select **`egui`** or **`dioxus`** as the WASM target and click **Build WASM Preview** (or **Rebuild** after edits).
+3. `rux-daemon` compiles a temporary crate in `<temp>/rux-wasm-cache/project/` with `cargo build --target wasm32-unknown-unknown --release` and serves it from a single ephemeral localhost server (`http://127.0.0.1:<port>/preview`).
+
+Choose where to view the preview:
+
+| Action | Behavior |
+| :--- | :--- |
+| **Embed in Canvas** | Renders a sandboxed `<iframe sandbox="allow-scripts allow-same-origin">` inside the visual canvas |
+| **Open in Browser** | Opens `http://127.0.0.1:<port>/preview` in your default system browser |
+| **Open in VS Code Simple Browser** | Opens the preview inside a VS Code editor tab |
+| **Copy Local URL** | Copies the active localhost preview URL to the clipboard |
+
+## Dynamic Ephemeral-Port CSP Sync
+
+The webview Content Security Policy permits explicit local preview origins (`frame-src`) without wildcard ports. Default allowed ports are `4040`, `8080`, `8787`, `3000`, `4173`, and `5173`. When `rux-daemon` binds an ephemeral port outside that list, `WasmPreviewCoordinator` automatically adds the new port, refreshes the webview HTML/CSP, replays the preview result, and displays a **CSP Synced** badge alongside build duration (`ms`) and bundle size (`KB`).
+
+## Export a Standalone Static Web Bundle
+
+Inside **Share Preview**, under **Export Standalone Static Web Bundle**:
+
+1. Set the output folder (defaults to `wasm-bundle`, validated to stay inside your workspace roots).
+2. Click **Export Web Bundle**.
+
+Ruxel Studio writes three static files ready for any HTTP host:
+
+- `index.html`
+- `wasm_runner.js`
+- `app.wasm`
+
+<Aside type="tip">
+  If you want automatic compile feedback on every Rust edit instead of WebAssembly builds, use [Hot Reload](/ruxel-studio/docs/workflows/hot-reload/).
+</Aside>

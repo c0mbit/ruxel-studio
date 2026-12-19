@@ -1,30 +1,91 @@
 ---
 title: Troubleshooting
-description: Solutions for common Ruxel Studio issues including daemon startup, port 4040, WASM targets, AI setup, and workspace trust.
+description: Step-by-step diagnostics for daemon startup, multiplayer port 4040, missing WASM targets, AI provider setup, Workspace Trust, JSON recovery, and IPC timeouts.
 ---
 
-Use the anchored sections below for quick diagnostics. Every link opened from the Ruxel Studio VS Code extension routes directly to the matching section.
+import { Aside } from '@astrojs/starlight/components';
+
+Every contextual `? Docs ↗` error link inside Ruxel Studio routes directly to one of the anchored sections below.
 
 ## Daemon Offline
 
-Check that the bundled `rux-daemon` binary is present or clear any stale `ruxel.daemonPath` override, then run `Ruxel: Restart AST Daemon` from the Command Palette.
+If the Bottom Bar displays **`Daemon: Offline`** or **`Daemon: Error`**:
+
+1. Open **Output** in VS Code (`View -> Output`) and select the **`Ruxel Studio`** channel to inspect `[daemon]` startup errors.
+2. Check VS Code Settings for a stale `ruxel.daemonPath` override and clear it so Ruxel Studio falls back to the bundled binary under `bin/<platform>-<arch>/rux-daemon`.
+3. Confirm the bundled binary exists for your platform (`win32-x64`, `linux-x64`, `darwin-arm64`, or `darwin-x64`).
+4. Click the `Daemon: Offline` / `Error` pill in the Bottom Bar—or run **`Ruxel: Restart AST Daemon`** from the Command Palette.
+
+`DaemonClient` also retries automatically after 3 seconds whenever `rux-daemon` exits unexpectedly.
 
 ## Multiplayer Port 4040
 
-The built-in local sync server binds to `ws://127.0.0.1:4040` by default. If port `4040` is already in use, stop the conflicting process or update `ruxel.collaboration.serverUrl`.
+The built-in local sync server binds to `ws://127.0.0.1:4040/ws` by default.
+
+1. Open the **Multiplayer Collaboration (CRDT)** modal from the Bottom Bar `Collab` pill and click **Start Local Sync Server**.
+2. If port `4040` is already open, `SyncServerManager` probes `GET http://127.0.0.1:4040/health`. If it sees a healthy `rux-sync-server` (`service: "rux-sync-server"`), Ruxel Studio adopts it automatically.
+3. If another process occupies port `4040`, stop the conflicting process:
+   - macOS / Linux: `lsof -i :4040`
+   - Windows PowerShell: `Get-NetTCPConnection -LocalPort 4040`
+4. Alternatively, run your own `rux-sync-server` with a different `PORT` environment variable and update `ruxel.collaboration.serverUrl` to match (for example, `ws://127.0.0.1:4045/ws`).
+
+See [Multiplayer](/ruxel-studio/docs/workflows/multiplayer/) for remote server setup and environment variables.
 
 ## WASM Target Missing
 
-Install the WebAssembly compilation target before running background WASM previews:
+Native **egui** and **Dioxus** WASM compilation requires the `wasm32-unknown-unknown` Rust target:
 
 ```bash
 rustup target add wasm32-unknown-unknown
+rustup target list --installed
 ```
+
+Additional checks if preview still fails:
+
+- Confirm **`egui`** or **`dioxus`** is selected as the target inside **Share Preview**.
+- Confirm the workspace is trusted ([Workspace Trust](#workspace-trust)).
+- If the embedded `<iframe>` appears blank after a rebuild, check for the **CSP Synced** badge in **Share Preview** or click **Rebuild** to refresh the dynamic ephemeral-port `frame-src` rule.
 
 ## AI Provider Setup
 
-Select your provider via `ruxel.ai.provider` (`local`, `openai`, `anthropic`, or `gemini`). For cloud providers, store your credential with the `Ruxel Studio: Set AI Provider API Key` command.
+Configure **AI Prompt-to-Canvas** using `ruxel.ai.provider`, `ruxel.ai.endpoint`, and `ruxel.ai.model`:
+
+- **Local (`"local"`, default)**: Start Ollama or `llama.cpp` so `http://127.0.0.1:11434/v1/chat/completions` responds, and keep `ruxel.ai.model` matched to a pulled model (default `llama3.2`).
+- **Gemini (`"gemini"`)**: Set `ruxel.ai.model` to **`gemini-3.5-flash-lite`**.
+- **OpenAI (`"openai"`) / Anthropic (`"anthropic"`)**: Set `ruxel.ai.model` to your desired model ID.
+- **API keys**: Run **`Ruxel Studio: Set AI Provider API Key`** from the Command Palette (or click **Set API Key** in the modal) to store keys inside VS Code `SecretStorage`.
+- **Timeouts**: In-flight requests automatically abort after 60 seconds; retry with a shorter prompt or check provider status.
 
 ## Workspace Trust
 
-Visual editing works with bundled binaries in Restricted Mode. Workspace-local binaries, `ruxel.daemonPath`, `ruxel.syncServerPath`, and Cargo hot-reload remain disabled until you trust the workspace.
+Ruxel Studio sets `capabilities.untrustedWorkspaces.supported: "limited"`.
+
+| Feature | Restricted Mode | Trusted Workspace |
+| :--- | :---: | :---: |
+| Visual editing with bundled `rux-daemon` | Allowed | Allowed |
+| Custom `ruxel.daemonPath` & `ruxel.syncServerPath` | Disabled | Allowed |
+| Local `rux-sync-server` launch | Disabled | Allowed |
+| Native WASM compilation & web bundle export | Disabled | Allowed |
+| Cargo Hot-Reload (`cargo check` / `cargo run`) | Disabled | Allowed |
+
+To enable full features, run **`Workspaces: Manage Workspace Trust`** from the Command Palette and trust the folder.
+
+## Corrupted `.rux` JSON Recovery
+
+If opening a `.rux` file shows **`Invalid .rux JSON Syntax`**:
+
+1. Click **Open in Code Tab to Fix** to switch to raw JSON editing and locate the syntax error.
+2. Run **`Ruxel: Validate Active Document`** or **`Ruxel: Format Active Document`** from the Command Palette to surface diagnostics and reformat once valid.
+3. If the file cannot be salvaged, click **Reset to Default Template** (or restore from Git).
+
+## Webview IPC Connection Timed Out
+
+During startup the webview retries the `READY` handshake 10 times at `350ms` intervals. If **`Extension Host Connection Timed Out`** appears:
+
+1. Click **Retry Connection**.
+2. Click **Show Logs** to inspect `[ipc]` entries in the **`Ruxel Studio`** Output channel.
+3. Reload the VS Code window if the webview host became unresponsive.
+
+<Aside type="tip">
+  Still stuck? Open an issue on [GitHub Issues](https://github.com/c0mbit/ruxel-studio/issues) with relevant lines from the `Ruxel Studio` Output channel.
+</Aside>

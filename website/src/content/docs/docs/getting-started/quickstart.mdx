@@ -1,36 +1,43 @@
 ---
 title: Quickstart
-description: Create your first .rux visual layout and export clean Rust UI code from VS Code.
+description: Create an empty .rux layout, choose a target framework, place widgets, bind semantic theme tokens, and export Rust code in three minutes.
 ---
 
-Open a `.rux` file in VS Code to launch the Ruxel Studio visual canvas. Changes synchronize through the local AST daemon and export directly to your target Rust framework.
+import { Aside, Steps } from '@astrojs/starlight/components';
 
-## Sample Generated Output
+Follow these steps to go from an empty `.rux` file to exported Rust UI code.
 
-```rust
-use iced::widget::{button, column, text};
-use iced::Element;
+<Steps>
 
-pub struct AppState {
-    pub count: i32,
-}
+1. **Create and open an empty `.rux` file**
 
-#[derive(Debug, Clone)]
-pub enum Message {
-    Increment,
-}
+   Create a file named `main.rux` inside your VS Code workspace and open it. Ruxel Studio activates automatically for `*.rux` files using the `Ruxel Visual Editor` custom editor.
 
-pub fn view(state: &AppState) -> Element<'_, Message> {
-    column![
-        text(format!("Count: {}", state.count)),
-        button("Increment").on_press(Message::Increment),
-    ]
-    .spacing(12)
-    .into()
-}
-```
+2. **Choose a framework on the New Ruxel Layout card**
 
-## Where to Go Next
+   Empty files open the **New Ruxel Layout** onboarding card. Under **Target Framework**, select **Iced**, **egui**, **Slint**, or **Dioxus**, then click:
 
-- Choose a framework guide: [Iced](/ruxel-studio/docs/frameworks/iced/), [egui](/ruxel-studio/docs/frameworks/egui/), [Slint](/ruxel-studio/docs/frameworks/slint/), or [Dioxus](/ruxel-studio/docs/frameworks/dioxus/).
-- Explore the [Widget Reference](/ruxel-studio/docs/reference/widgets/) and [.rux Format](/ruxel-studio/docs/reference/rux-format/).
+   - **Start with Welcome Template** to load a starter `VBox` containing `welcome_title`, `welcome_subtitle`, and `action_button`, or
+   - **Start with Blank Canvas** to start from an empty `root` `VBox` bound to `theme:background`.
+
+3. **Add and arrange widgets**
+
+   In the left **Standard** palette tab, drag a widget such as `Button` or `TextInput` onto the canvas (or click the widget row to insert it into the currently selected container). Use the **Hierarchy** tree below the palette to reorder items, toggle visibility, or duplicate nodes with `Ctrl+D` (`Cmd+D` on macOS).
+
+4. **Bind a semantic theme token**
+
+   Select a widget and open **Properties** in the right Inspector. Under **Colors & Fill**, open the `Bind theme token...` selector next to **Background** or **Text Color** and pick a token such as `theme:primary` or `theme:surface`. The canvas updates immediately and stays linked to your active Light or Dark scheme.
+
+5. **Inspect live generated code**
+
+   Open the **Code** tab in the right Inspector to preview generated `ui_generated.rs`, `controller.rs`, and auxiliary files (`theme.rs`, `animations.rs`, or `ui_generated.slint` for Slint). Use the Bottom Bar **Scene Builder** / **Code** switcher whenever you want to inspect or edit the raw `.rux` JSON directly.
+
+6. **Save and export to disk**
+
+   Press `Ctrl+S` (`Cmd+S` on macOS) to save `main.rux`. Click **EXPORT** in the Bottom Bar—or run `Ruxel: Generate & Export Rust Code (ui_generated.rs & controller.rs)` from the Command Palette—to write the generated modules next to your `.rux` file.
+
+</Steps>
+
+<Aside type="tip" title="Next Up">
+  Wire the exported modules into a Cargo project using [Cargo Integration](/ruxel-studio/docs/getting-started/cargo-integration/), or explore containers, snapping, and viewport presets in [Canvas and Layout](/ruxel-studio/docs/workflows/canvas-and-layout/).
+</Aside>

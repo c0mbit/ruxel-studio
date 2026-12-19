@@ -81,6 +81,17 @@ impl SyncEngine {
             .get(framework_id)
             .ok_or_else(|| AutopatchError::FrameworkNotFound(framework_id.to_string()))?;
 
+        if meta.pinned {
+            return Ok(SyncItemResult {
+                framework_id: framework_id.to_string(),
+                from_version: meta.current_version.clone(),
+                to_version: meta.current_version.clone(),
+                status: "pinned".to_string(),
+                attempts: 0,
+                applied: false,
+            });
+        }
+
         let latest_release = match self.monitor.check_framework(framework_id, meta)? {
             Some(rel) => rel,
             None => {
@@ -147,7 +158,9 @@ impl SyncEngine {
     }
 
     pub fn sync_all(&self, apply: bool) -> Result<SyncSummary, AutopatchError> {
-        let candidates = self.check_updates()?;
+        let config = FrameworkVersionsConfig::load_from_path(&self.config_path)?;
+        let checked_count = config.frameworks.values().filter(|m| !m.pinned).count();
+        let candidates = self.monitor.check_all(&config)?;
         let mut results = Vec::new();
         let mut updated_count = 0;
 
@@ -161,7 +174,7 @@ impl SyncEngine {
 
         Ok(SyncSummary {
             timestamp: "2026-11-05T22:00:00Z".to_string(),
-            checked_count: 6,
+            checked_count,
             updated_count,
             items: results,
         })
