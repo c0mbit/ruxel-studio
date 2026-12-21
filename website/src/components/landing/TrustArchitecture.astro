@@ -21,9 +21,9 @@ const base = "/ruxel-studio";
           </svg>
           <span class="mono" style="font-size:12px;">0 runtime crates</span>
         </div>
-        <h3>Zero runtime dependency</h3>
+        <h3>Zero vendor lock-in</h3>
         <p>
-          Ruxel emits standard framework source files you check into git. Uninstall the extension anytime and <code class="mono">cargo build</code> continues to compile untouched.
+          Ruxel Studio generates standard Rust and Slint source files with zero runtime crate dependency. If you uninstall the extension or delete every <code class="mono">.rux</code> file, your Cargo project still compiles cleanly with <code class="mono">cargo build</code>.
         </p>
         <p class="trust-code">ui_generated.rs · controller.rs · theme.rs · animations.rs</p>
       </div>
@@ -34,11 +34,11 @@ const base = "/ruxel-studio";
             <rect x="3" y="4" width="18" height="16" rx="2" />
             <path d="M3 10h18" />
           </svg>
-          <span class="mono" style="font-size:12px;">Workspace Trust</span>
+          <span class="mono" style="font-size:12px;">No runtime downloads</span>
         </div>
-        <h3>Local-first bundled binaries</h3>
+        <h3>No background binary downloads</h3>
         <p>
-          <code class="mono">rux-daemon</code> and <code class="mono">rux-sync-server</code> ship inside the extension and run strictly on localhost, respecting VS Code Workspace Trust before executing Cargo or builds.
+          <code class="mono">rux-daemon</code> and <code class="mono">rux-sync-server</code> are compiled transparently from open-source Rust code in public GitHub Actions CI and bundled directly inside the platform <code class="mono">.vsix</code> package. Nothing is downloaded in the background at runtime, and local Cargo or sync actions respect VS Code Workspace Trust.
         </p>
         <p class="trust-code">
           <a class="inline-link" href={`${base}/docs/troubleshooting/#workspace-trust`}>

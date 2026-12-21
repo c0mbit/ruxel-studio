@@ -16,6 +16,13 @@ const fileTabs: { id: FileTabId; label: string }[] = [
   { id: "theme", label: "theme.rs" },
   { id: "animations", label: "animations.rs" },
 ];
+
+const initialTokens = [
+  { key: "background", hex: "#0f0f10" },
+  { key: "surface", hex: "#19191b" },
+  { key: "primary", hex: "#3b82f6" },
+  { key: "outline", hex: "#2f2f33" },
+] as const;
 ---
 
 <section id="frameworks" class="section" aria-labelledby="switcher-heading">
@@ -62,28 +69,38 @@ const fileTabs: { id: FileTabId; label: string }[] = [
           </form>
         </div>
 
-        <div class="token-strip" aria-label="Active semantic tokens">
-          <div class="token-chip">
-            <span>background</span>
-            <span class="mono" data-token-hex="background">#0f0f10</span>
-            <span class="token-swatch" data-token-swatch="background" style="background:#0f0f10"></span>
-          </div>
-          <div class="token-chip">
-            <span>surface</span>
-            <span class="mono" data-token-hex="surface">#19191b</span>
-            <span class="token-swatch" data-token-swatch="surface" style="background:#19191b"></span>
-          </div>
-          <div class="token-chip">
-            <span>primary</span>
-            <span class="mono" data-token-hex="primary">#3b82f6</span>
-            <span class="token-swatch" data-token-swatch="primary" style="background:#3b82f6"></span>
-          </div>
-          <div class="token-chip">
-            <span>outline</span>
-            <span class="mono" data-token-hex="outline">#2f2f33</span>
-            <span class="token-swatch" data-token-swatch="outline" style="background:#2f2f33"></span>
-          </div>
+        <div class="token-strip" role="group" aria-label="Active semantic color tokens">
+          {initialTokens.map((token) => (
+            <button
+              type="button"
+              class="token-chip"
+              data-token-btn={token.key}
+              data-token-hex-value={token.hex}
+              aria-label={`Copy ${token.key} color token ${token.hex}`}
+            >
+              <span class="token-chip-main">
+                <span
+                  class="token-swatch"
+                  data-token-swatch={token.key}
+                  style={`background:${token.hex}`}
+                  aria-hidden="true"
+                />
+                <span class="token-name">{token.key}</span>
+              </span>
+              <span class="token-chip-meta">
+                <span class="token-hex mono" data-token-hex={token.key}>{token.hex}</span>
+                <svg class="icon token-icon-copy" viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="9" y="9" width="13" height="13" rx="2" />
+                  <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                </svg>
+                <svg class="icon token-icon-check" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M20 6 9 17l-5-5" />
+                </svg>
+              </span>
+            </button>
+          ))}
         </div>
+        <span class="sr-only" role="status" aria-live="polite" data-token-live></span>
       </div>
 
       <div class="panel-box">

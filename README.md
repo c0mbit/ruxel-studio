@@ -8,7 +8,7 @@
 [![License: MIT / Apache-2.0](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-blue.svg)](https://github.com/c0mbit/ruxel-studio/blob/main/LICENSE.md)
 [![Portfolio](https://img.shields.io/badge/Author-c0mbit.github.io-181717?logo=githubpages)](https://c0mbit.github.io/)
 
-**Ruxel Studio** is a visual drag-and-drop UI builder and Scene Builder for **Rust desktop applications**, built directly inside Visual Studio Code. Powered by a bundled local AST daemon (`rux-daemon`), it delivers lossless two-way synchronization between `.rux` layout files and idiomatic source code with zero runtime crates and zero vendor lock-in.
+**Ruxel Studio** is a visual drag-and-drop UI builder and Scene Builder for **Rust desktop applications**, built directly inside Visual Studio Code. Powered by a bundled local AST daemon (`rux-daemon`), it delivers lossless two-way synchronization between `.rux` layout files and standard Rust and Slint source code with **zero runtime crates**, **zero vendor lock-in**, and **no background binary downloads**.
 
 > **Official Documentation:** [c0mbit.github.io/ruxel-studio](https://c0mbit.github.io/ruxel-studio/)  
 > [Quickstart](https://c0mbit.github.io/ruxel-studio/docs/getting-started/quickstart/) · [Frameworks](https://c0mbit.github.io/ruxel-studio/docs/frameworks/iced/) · [Widget Catalog](https://c0mbit.github.io/ruxel-studio/docs/reference/widgets/) · [Keyboard Shortcuts](https://c0mbit.github.io/ruxel-studio/docs/reference/keyboard-shortcuts/) · [Troubleshooting](https://c0mbit.github.io/ruxel-studio/docs/troubleshooting/) · [Changelog](https://c0mbit.github.io/ruxel-studio/docs/changelog/)
@@ -44,7 +44,7 @@
 - **Visual Interactions & Animations:** Wire widget events to Rust handlers via Bezier node graphs and author keyframe tracks (`Linear`, `EaseIn`, `EaseOut`, `EaseInOut`, `Spring`, `Bounce`).
 - **DX Trio:** Jump-to-Code, `rust-analyzer` LSP binding autocomplete, and background Cargo Hot-Reload.
 - **AI Prompt-to-Canvas & Figma Import:** Generate layouts with local Ollama/`llama.cpp` or cloud LLMs (OpenAI, Anthropic, Gemini via `SecretStorage`), or import Figma frames offline/REST.
-- **Cross-Platform Bundled Binaries:** Prebuilt `rux-daemon` and `rux-sync-server` for `win32-x64`, `linux-x64`, `darwin-arm64`, and `darwin-x64`.
+- **Cross-Platform Bundled Binaries:** `rux-daemon` and `rux-sync-server` are compiled transparently from open-source Rust code in public GitHub Actions CI and bundled directly inside each platform `.vsix` (`win32-x64`, `linux-x64`, `darwin-arm64`, `darwin-x64`) — nothing is downloaded in the background at runtime.
 
 ---
 
@@ -60,6 +60,8 @@ For step-by-step Cargo wiring and settings reference, see the [Quickstart](https
 
 ## Security & Workspace Trust
 
+- **Zero Vendor Lock-in:** Ruxel Studio generates standard Rust and Slint source files (`ui_generated.rs`, `ui_generated.slint`, `controller.rs`, `theme.rs`, `animations.rs`) with zero runtime crate dependency. If you uninstall the extension or delete `.rux` files, your Cargo project still compiles cleanly with `cargo build`.
+- **No Background Binary Downloads:** `rux-daemon` and `rux-sync-server` are compiled transparently from open-source Rust code in public GitHub Actions CI and bundled directly inside the platform `.vsix` package. Nothing is downloaded in the background at runtime.
 - **Workspace Trust:** Restricted Mode allows visual editing with bundled binaries only; custom binary overrides, local `rux-sync-server`, Cargo Hot-Reload, and WASM compilation require a trusted workspace.
 - **SecretStorage & CSP:** API keys live strictly in VS Code `SecretStorage` inside the Extension Host. Webview CSP locks `connect-src` and `frame-src` to explicit local origins with path-traversal containment on every export.
 

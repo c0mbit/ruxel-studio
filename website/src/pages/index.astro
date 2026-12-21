@@ -10,8 +10,35 @@ import DocsFooter from "../components/landing/DocsFooter.astro";
 
 const title = "Ruxel Studio — Visual UI Builder for Rust";
 const description =
-  "Visual drag-and-drop Rust UI builder inside VS Code with lossless two-way AST sync for Iced 0.14.0, egui 0.38.1, Slint 1.19.1, and Dioxus 0.7.12.";
+  "Visual Rust UI builder in VS Code with lossless two-way AST sync for Iced 0.14.0, egui 0.38.1, Slint 1.19.1, and Dioxus 0.7.12. Zero vendor lock-in.";
 const base = "/ruxel-studio";
+const canonicalUrl = "https://c0mbit.github.io/ruxel-studio/";
+const ogImageUrl = "https://c0mbit.github.io/ruxel-studio/media/canvas-dark.png";
+const softwareApplicationJsonLd = {
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  name: "Ruxel Studio",
+  applicationCategory: "DeveloperApplication",
+  operatingSystem: "Windows, macOS, Linux",
+  softwareVersion: "0.7.1",
+  url: canonicalUrl,
+  downloadUrl: "https://marketplace.visualstudio.com/items?itemName=c0mbit.ruxel-studio",
+  codeRepository: "https://github.com/c0mbit/ruxel-studio",
+  license: "https://github.com/c0mbit/ruxel-studio/blob/main/LICENSE.md",
+  author: {
+    "@type": "Person",
+    name: "Oleksandr Holovanov",
+    alternateName: "c0mbit",
+    url: "https://c0mbit.github.io/",
+  },
+  offers: {
+    "@type": "Offer",
+    price: "0",
+    priceCurrency: "USD",
+  },
+  description:
+    "Native VS Code visual UI builder for Rust desktop applications supporting Iced, egui, Slint, and Dioxus with lossless two-way AST sync, standard Rust and Slint source code generation with zero vendor lock-in, and transparently built bundled local binaries.",
+};
 ---
 
 <!doctype html>
@@ -21,6 +48,17 @@ const base = "/ruxel-studio";
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={description} />
+    <link rel="canonical" href={canonicalUrl} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonicalUrl} />
+    <meta property="og:type" content="website" />
+    <meta property="og:image" content={ogImageUrl} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImageUrl} />
+    <script is:inline type="application/ld+json" set:html={JSON.stringify(softwareApplicationJsonLd)} />
     <link rel="icon" type="image/svg+xml" href={`${base}/favicon.svg`} />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -290,6 +328,16 @@ const base = "/ruxel-studio";
           },
         };
 
+        const tokenBtns = Array.from(
+          switcher.querySelectorAll<HTMLButtonElement>("[data-token-btn]"),
+        );
+        const tokenLive = switcher.querySelector<HTMLElement>("[data-token-live]");
+        let highlightTimer = 0;
+        let lastTokenAnnouncement = "";
+
+        const getActivePreviewTheme = (): "dark" | "light" =>
+          previewStage?.dataset.previewTheme === "light" ? "light" : "dark";
+
         previewBtns.forEach((btn) => {
           btn.addEventListener("click", () => {
             const theme = btn.dataset.previewThemeBtn === "light" ? "light" : "dark";
@@ -301,11 +349,68 @@ const base = "/ruxel-studio";
             for (const [key, hex] of Object.entries(tokens)) {
               const hexEl = switcher.querySelector<HTMLElement>(`[data-token-hex="${key}"]`);
               const swEl = switcher.querySelector<HTMLElement>(`[data-token-swatch="${key}"]`);
+              const tokenBtn = switcher.querySelector<HTMLButtonElement>(`[data-token-btn="${key}"]`);
+              if (tokenBtn) {
+                const prevTimer = Number(tokenBtn.dataset.copyTimer ?? "0");
+                if (prevTimer) {
+                  window.clearTimeout(prevTimer);
+                  delete tokenBtn.dataset.copyTimer;
+                }
+                delete tokenBtn.dataset.copied;
+                tokenBtn.dataset.tokenHexValue = hex;
+                tokenBtn.setAttribute("aria-label", `Copy ${key} color token ${hex}`);
+              }
               if (hexEl) hexEl.textContent = hex;
               if (swEl) swEl.style.background = hex;
             }
             if (previewStatus) {
               previewStatus.textContent = `Ready — theme:${theme}`;
+            }
+          });
+        });
+
+        tokenBtns.forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const key = btn.dataset.tokenBtn ?? "";
+            const theme = getActivePreviewTheme();
+            const hex = tokenMap[theme]?.[key] ?? "";
+            if (!hex) return;
+            await writeClipboard(hex);
+            const prevTimer = Number(btn.dataset.copyTimer ?? "0");
+            if (prevTimer) {
+              window.clearTimeout(prevTimer);
+            }
+            btn.dataset.copied = "true";
+            const hexEl = btn.querySelector<HTMLElement>("[data-token-hex]");
+            if (hexEl) {
+              hexEl.textContent = "Copied";
+            }
+            const timer = window.setTimeout(() => {
+              delete btn.dataset.copied;
+              delete btn.dataset.copyTimer;
+              const currentHex = tokenMap[getActivePreviewTheme()]?.[key] ?? hex;
+              if (hexEl) {
+                hexEl.textContent = currentHex;
+              }
+            }, 1200);
+            btn.dataset.copyTimer = String(timer);
+            if (previewStage) {
+              if (highlightTimer) {
+                window.clearTimeout(highlightTimer);
+              }
+              previewStage.dataset.highlightToken = key;
+              highlightTimer = window.setTimeout(() => {
+                delete previewStage.dataset.highlightToken;
+                highlightTimer = 0;
+              }, 1200);
+            }
+            if (tokenLive) {
+              let message = `Copied ${key} ${hex}`;
+              if (message === lastTokenAnnouncement) {
+                message += "\u00A0";
+              }
+              lastTokenAnnouncement = message;
+              tokenLive.textContent = message;
             }
           });
         });
