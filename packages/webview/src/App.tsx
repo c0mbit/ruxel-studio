@@ -10,6 +10,8 @@ import { FrameworkSyncModal } from "./panels/FrameworkSyncModal";
 import { ValidationDrawer } from "./panels/ValidationDrawer";
 import { AiPromptModal } from "./panels/AiPromptModal";
 import { SharePreviewModal } from "./panels/SharePreviewModal";
+import { AgentExportModal } from "./panels/AgentExportModal";
+import { QuickInsertPalette } from "./panels/QuickInsertPalette";
 import { useExtensionIpc } from "./hooks/useExtensionIpc";
 import { useKeyboardShortcuts } from "./hooks/useKeyboardShortcuts";
 import { useDocumentMutation } from "./hooks/useDocumentMutation";
@@ -36,7 +38,9 @@ export const App: FC = () => {
     const setIsFigmaImportOpen = useEditorStore((state) => state.setIsFigmaImportOpen);
     const uiNotice = useEditorStore((state) => state.uiNotice);
     const setUiNotice = useEditorStore((state) => state.setUiNotice);
+    const pendingDiffPreview = useEditorStore((state) => state.pendingDiffPreview);
     const setClipboardNode = useEditorStore((state) => state.setClipboardNode);
+    const setIsQuickInsertOpen = useEditorStore((state) => state.setIsQuickInsertOpen);
 
     const {
         sendDocumentChange,
@@ -46,6 +50,10 @@ export const App: FC = () => {
         sendSwitchViewMode,
         sendRequestSave,
         sendImportFigma,
+        sendConfirmDiffPreview,
+        sendDiscardDiffPreview,
+        sendSyncUndo,
+        sendSyncRedo,
     } = useExtensionIpc();
 
     useEffect(() => {
@@ -141,11 +149,14 @@ export const App: FC = () => {
     }, [executeNodeMutation, setSelectedNodeId]);
 
     useKeyboardShortcuts({
+        onUndo: sendSyncUndo,
+        onRedo: sendSyncRedo,
         onSave: sendRequestSave,
         onDelete: handleDeleteSelected,
         onDuplicate: handleDuplicateSelected,
         onCopy: handleCopySelected,
         onPaste: handlePasteSelected,
+        onQuickInsert: () => setIsQuickInsertOpen(true),
     });
 
     return (
@@ -164,6 +175,35 @@ export const App: FC = () => {
                     />
                 )}
             </div>
+
+            {pendingDiffPreview && (
+                <div
+                    role="dialog"
+                    aria-label="Review code diff preview"
+                    className="fixed bottom-10 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-lg border border-amber-500/60 bg-zinc-900/95 shadow-2xl flex items-center gap-3 text-xs text-zinc-100"
+                >
+                    <span className="font-medium text-amber-300">
+                        Review Diff: {pendingDiffPreview.files.length} file(s) pending
+                    </span>
+                    <span className="font-mono text-[10px] text-zinc-400">
+                        {pendingDiffPreview.files.map((f) => f.relative_path).join(", ")}
+                    </span>
+                    <button
+                        type="button"
+                        onClick={() => sendConfirmDiffPreview(pendingDiffPreview.previewId)}
+                        className="px-2.5 py-1 rounded bg-emerald-600 hover:bg-emerald-500 text-white font-medium transition-colors"
+                    >
+                        Apply Patch
+                    </button>
+                    <button
+                        type="button"
+                        onClick={() => sendDiscardDiffPreview(pendingDiffPreview.previewId)}
+                        className="px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-zinc-200 transition-colors"
+                    >
+                        Discard
+                    </button>
+                </div>
+            )}
 
             {uiNotice && (
                 <div
@@ -191,6 +231,8 @@ export const App: FC = () => {
             <BottomBar
                 onSwitchMode={sendSwitchViewMode}
                 onSelectNode={sendSelectNode}
+                onUndo={sendSyncUndo}
+                onRedo={sendSyncRedo}
             />
 
             <ThemeEditor
@@ -214,6 +256,8 @@ export const App: FC = () => {
             <ValidationDrawer onDocumentChange={sendDocumentChange} />
             <AiPromptModal onDocumentChange={sendDocumentChange} />
             <SharePreviewModal />
+            <AgentExportModal />
+            <QuickInsertPalette onDocumentChange={sendDocumentChange} />
         </div>
     );
 };

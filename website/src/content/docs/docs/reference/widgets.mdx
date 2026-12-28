@@ -87,6 +87,8 @@ All 40 `WidgetType` values extracted directly from `packages/webview/src/utils/w
 
 ## Container & Layout Capabilities
 
+Since v0.8.0 the palette also includes `scroll_pane` (`ScrollPane`), `tab_pane` (`TabPane`), `tooltip` (`Tooltip`), and `conditional_node` (**Condition Switcher**). See [Prefabs and Canvas UX](/ruxel-studio/docs/workflows/prefabs-and-canvas-ux/) and [Sync and Code Trust](/ruxel-studio/docs/workflows/sync-and-code-trust/).
+
 - **`VBox` / `HBox`**: Flex column/row supporting `direction`, `wrap`, `justify_content`, `align_items`, and `gap`. Children accept `flex_item` (`grow`, `shrink`, `basis`, `align_self`).
 - **`Grid`**: Track arrays (`columns`, `rows`) supporting units `fr`, `fixed` (`px`), `percentage` (`%`), `auto`, and `min_max`, plus `column_gap` and `row_gap`. Children accept `grid` (`column`, `column_span`, `row`, `row_span`).
 - **`BorderPane`**: 5-slot layout using child `node.slot` (`top`, `bottom`, `left`, `right`, `center`). Unslotted children default to `center`.

@@ -1,8 +1,8 @@
+use crate::error::AutopatchError;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
 use std::path::Path;
-use serde::{Deserialize, Serialize};
-use crate::error::AutopatchError;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 pub struct FrameworkMeta {
@@ -48,7 +48,12 @@ impl FrameworkVersionsConfig {
         Ok(())
     }
 
-    pub fn update_framework_version(&mut self, framework_id: &str, new_version: &str, timestamp: &str) {
+    pub fn update_framework_version(
+        &mut self,
+        framework_id: &str,
+        new_version: &str,
+        timestamp: &str,
+    ) {
         if let Some(meta) = self.frameworks.get_mut(framework_id) {
             meta.current_version = new_version.to_string();
             meta.last_checked = timestamp.to_string();
@@ -63,4 +68,3 @@ impl FrameworkVersionsConfig {
         }
     }
 }
-

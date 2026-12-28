@@ -29,4 +29,3 @@ pub enum FigmaError {
     #[error("Asset download error: {0}")]
     AssetDownload(String),
 }
-

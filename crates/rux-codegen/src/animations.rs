@@ -6,7 +6,10 @@ use rux_ast::widget::{
 use crate::plugin::{GeneratedFile, TargetFramework};
 use crate::sanitizer::to_snake_case;
 
-fn collect_animations<'a>(node: &'a WidgetNode, out: &mut Vec<(&'a WidgetNode, &'a AnimationDefinition)>) {
+fn collect_animations<'a>(
+    node: &'a WidgetNode,
+    out: &mut Vec<(&'a WidgetNode, &'a AnimationDefinition)>,
+) {
     for anim in &node.animations {
         out.push((node, anim));
     }
@@ -110,7 +113,9 @@ pub fn generate_animations_file(
     content.push_str("            let omega = stiffness.max(10.0).sqrt().max(1.0);\n");
     content.push_str("            let zeta = (damping / (2.0 * omega)).clamp(0.15, 2.0);\n");
     content.push_str("            let raw = 1.0 - (-zeta * omega * t * 0.45).exp() * (omega * t * 0.45).cos();\n");
-    content.push_str("            let end_raw = 1.0 - (-zeta * omega * 0.45).exp() * (omega * 0.45).cos();\n");
+    content.push_str(
+        "            let end_raw = 1.0 - (-zeta * omega * 0.45).exp() * (omega * 0.45).cos();\n",
+    );
     content.push_str("            if end_raw.abs() > f32::EPSILON { raw / end_raw } else { t }\n");
     content.push_str("        }\n");
     content.push_str("        EasingCurve::Bounce => {\n");
@@ -171,7 +176,8 @@ pub fn generate_animations_file(
     content.push_str("        if local_ms >= k0.time_ms && local_ms <= k1.time_ms {\n");
     content.push_str("            let span = (k1.time_ms - k0.time_ms).max(1.0);\n");
     content.push_str("            let t = (local_ms - k0.time_ms) / span;\n");
-    content.push_str("            let eased = evaluate_easing(k1.easing, t, stiffness, damping);\n");
+    content
+        .push_str("            let eased = evaluate_easing(k1.easing, t, stiffness, damping);\n");
     content.push_str("            return k0.value + (k1.value - k0.value) * eased;\n");
     content.push_str("        }\n");
     content.push_str("    }\n");
@@ -179,7 +185,12 @@ pub fn generate_animations_file(
     content.push_str("}\n\n");
 
     for (idx, (node, anim)) in entries.iter().enumerate() {
-        let snake_base = format!("{}_{}_{}", to_snake_case(&node.id), to_snake_case(&anim.id), idx);
+        let snake_base = format!(
+            "{}_{}_{}",
+            to_snake_case(&node.id),
+            to_snake_case(&anim.id),
+            idx
+        );
         let const_ident = snake_base.to_uppercase();
         let fn_ident = format!("sample_{}", snake_base);
         let delay = anim.delay_ms.unwrap_or(0.0) as f32;
@@ -188,11 +199,18 @@ pub fn generate_animations_file(
         let damping = anim.spring_damping.unwrap_or(12.0) as f32;
         let loop_mode = rust_loop_variant(anim);
 
-        content.push_str(&format!("pub const {}_KEYFRAMES: &[Keyframe] = &[\n", const_ident));
+        content.push_str(&format!(
+            "pub const {}_KEYFRAMES: &[Keyframe] = &[\n",
+            const_ident
+        ));
         if let Some(ref kfs) = anim.keyframes {
             if kfs.len() >= 2 {
                 let mut sorted = kfs.clone();
-                sorted.sort_by(|a, b| a.time_ms.partial_cmp(&b.time_ms).unwrap_or(std::cmp::Ordering::Equal));
+                sorted.sort_by(|a, b| {
+                    a.time_ms
+                        .partial_cmp(&b.time_ms)
+                        .unwrap_or(std::cmp::Ordering::Equal)
+                });
                 for kf in &sorted {
                     let c = rust_curve_variant(kf.easing.as_ref().unwrap_or(&anim.curve));
                     content.push_str(&format!(
@@ -264,7 +282,9 @@ pub fn generate_slint_animate_blocks(node: &WidgetNode) -> Vec<String> {
                 InterpolationCurve::Linear => "linear",
                 InterpolationCurve::EaseIn => "ease-in",
                 InterpolationCurve::EaseOut => "ease-out",
-                InterpolationCurve::EaseInOut | InterpolationCurve::Spring | InterpolationCurve::Bounce => "ease-in-out",
+                InterpolationCurve::EaseInOut
+                | InterpolationCurve::Spring
+                | InterpolationCurve::Bounce => "ease-in-out",
             };
             let delay = anim.delay_ms.unwrap_or(0.0).round() as i64;
             let dur = anim.duration_ms.max(1.0).round() as i64;
@@ -285,28 +305,47 @@ pub fn generate_dioxus_keyframes_css(doc: &RuxDocument) -> String {
 
     let mut css = String::new();
     for (node, anim) in entries {
-        let name = format!("rux_{}_{}", to_snake_case(&node.id), to_snake_case(&anim.id));
+        let name = format!(
+            "rux_{}_{}",
+            to_snake_case(&node.id),
+            to_snake_case(&anim.id)
+        );
         let prop_css = |val: &serde_json::Value| -> String {
             match anim.property {
                 AnimatedProperty::Opacity => format!("opacity: {:.3};", json_val_to_f32(val)),
-                AnimatedProperty::Scale => format!("transform: scale({:.3});", json_val_to_f32(val)),
-                AnimatedProperty::TranslationX => format!("transform: translateX({:.1}px);", json_val_to_f32(val)),
-                AnimatedProperty::TranslationY => format!("transform: translateY({:.1}px);", json_val_to_f32(val)),
-                AnimatedProperty::Rotation => format!("transform: rotate({:.1}deg);", json_val_to_f32(val)),
+                AnimatedProperty::Scale => {
+                    format!("transform: scale({:.3});", json_val_to_f32(val))
+                }
+                AnimatedProperty::TranslationX => {
+                    format!("transform: translateX({:.1}px);", json_val_to_f32(val))
+                }
+                AnimatedProperty::TranslationY => {
+                    format!("transform: translateY({:.1}px);", json_val_to_f32(val))
+                }
+                AnimatedProperty::Rotation => {
+                    format!("transform: rotate({:.1}deg);", json_val_to_f32(val))
+                }
                 AnimatedProperty::Width => format!("width: {:.1}px;", json_val_to_f32(val)),
                 AnimatedProperty::Height => format!("height: {:.1}px;", json_val_to_f32(val)),
-                AnimatedProperty::BackgroundColor => format!(
-                    "background-color: {};",
-                    val.as_str().unwrap_or("#3b82f6")
-                ),
+                AnimatedProperty::BackgroundColor => {
+                    format!("background-color: {};", val.as_str().unwrap_or("#3b82f6"))
+                }
             }
         };
         css.push_str(&format!("@keyframes {} {{\n", name));
         if let Some(ref kfs) = anim.keyframes {
             if kfs.len() >= 2 {
                 let mut sorted = kfs.clone();
-                sorted.sort_by(|a, b| a.time_ms.partial_cmp(&b.time_ms).unwrap_or(std::cmp::Ordering::Equal));
-                let total = sorted.last().map(|k| k.time_ms).unwrap_or(anim.duration_ms).max(1.0);
+                sorted.sort_by(|a, b| {
+                    a.time_ms
+                        .partial_cmp(&b.time_ms)
+                        .unwrap_or(std::cmp::Ordering::Equal)
+                });
+                let total = sorted
+                    .last()
+                    .map(|k| k.time_ms)
+                    .unwrap_or(anim.duration_ms)
+                    .max(1.0);
                 for kf in &sorted {
                     let pct = ((kf.time_ms / total) * 100.0).clamp(0.0, 100.0);
                     css.push_str(&format!("    {:.0}% {{ {} }}\n", pct, prop_css(&kf.value)));

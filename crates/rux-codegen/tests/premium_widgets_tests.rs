@@ -1,5 +1,7 @@
 use rux_ast::document::RuxDocument;
-use rux_ast::widget::{TableColumn, WidgetBindings, WidgetEvents, WidgetNode, WidgetProperties, WidgetType};
+use rux_ast::widget::{
+    TableColumn, WidgetBindings, WidgetEvents, WidgetNode, WidgetProperties, WidgetType,
+};
 use rux_codegen::plugin::{CodeGenerator, CodegenOptions, TargetFramework};
 use rux_codegen::plugins::egui::EguiPlugin;
 use rux_codegen::plugins::flet::FletPlugin;
@@ -25,6 +27,8 @@ fn create_node(id: &str, widget_type: WidgetType) -> WidgetNode {
         bindings: WidgetBindings::default(),
         animations: Vec::new(),
         children: Vec::new(),
+        branches: Vec::new(),
+        active_branch: None,
     }
 }
 
@@ -50,7 +54,9 @@ fn test_egui_codegen_datagrid() {
 
     let doc = create_sample_document(grid_node);
     let plugin = EguiPlugin::new();
-    let output = plugin.generate(&doc, &[], &[], None, &CodegenOptions::default()).unwrap();
+    let output = plugin
+        .generate(&doc, &[], &[], None, &CodegenOptions::default())
+        .unwrap();
 
     assert!(output.ui_generated_code.contains("TableBuilder"));
     assert!(output.ui_generated_code.contains("Column A"));
@@ -66,11 +72,15 @@ fn test_egui_codegen_chart() {
 
     let doc = create_sample_document(chart_node);
     let plugin = EguiPlugin::new();
-    let output = plugin.generate(&doc, &[], &[], None, &CodegenOptions::default()).unwrap();
+    let output = plugin
+        .generate(&doc, &[], &[], None, &CodegenOptions::default())
+        .unwrap();
 
     assert!(output.ui_generated_code.contains("egui_plot::Plot::new"));
     assert!(output.ui_generated_code.contains("ARR Growth"));
-    assert!(output.ui_generated_code.contains("plot_ui.line(egui_plot::Line::new(\"ARR Growth\", points))"));
+    assert!(output
+        .ui_generated_code
+        .contains("plot_ui.line(egui_plot::Line::new(\"ARR Growth\", points))"));
 }
 
 #[test]
@@ -81,9 +91,13 @@ fn test_egui_codegen_treeview() {
 
     let doc = create_sample_document(tree_node);
     let plugin = EguiPlugin::new();
-    let output = plugin.generate(&doc, &[], &[], None, &CodegenOptions::default()).unwrap();
+    let output = plugin
+        .generate(&doc, &[], &[], None, &CodegenOptions::default())
+        .unwrap();
 
-    assert!(output.ui_generated_code.contains("egui::CollapsingHeader::new"));
+    assert!(output
+        .ui_generated_code
+        .contains("egui::CollapsingHeader::new"));
     assert!(output.ui_generated_code.contains("Workspace"));
 }
 
@@ -103,7 +117,9 @@ fn test_iced_codegen_enterprise_widgets() {
 
     let doc = create_sample_document(container);
     let plugin = IcedPlugin::new();
-    let output = plugin.generate(&doc, &[], &[], None, &CodegenOptions::default()).unwrap();
+    let output = plugin
+        .generate(&doc, &[], &[], None, &CodegenOptions::default())
+        .unwrap();
 
     assert!(output.ui_generated_code.contains("Virtualized DataGrid"));
     assert!(output.ui_generated_code.contains("Performance Series"));
@@ -124,7 +140,9 @@ fn test_go_fyne_codegen_enterprise_widgets() {
 
     let doc = create_sample_document(container);
     let plugin = FynePlugin::new();
-    let output = plugin.generate(&doc, &[], &[], None, &CodegenOptions::default()).unwrap();
+    let output = plugin
+        .generate(&doc, &[], &[], None, &CodegenOptions::default())
+        .unwrap();
 
     assert!(output.ui_generated_code.contains("widget.NewTable"));
     assert!(output.ui_generated_code.contains("widget.NewTree"));
@@ -144,7 +162,9 @@ fn test_flet_codegen_enterprise_widgets() {
 
     let doc = create_sample_document(container);
     let plugin = FletPlugin::new();
-    let output = plugin.generate(&doc, &[], &[], None, &CodegenOptions::default()).unwrap();
+    let output = plugin
+        .generate(&doc, &[], &[], None, &CodegenOptions::default())
+        .unwrap();
 
     assert!(output.ui_generated_code.contains("ft.DataTable"));
     assert!(output.ui_generated_code.contains("ft.LineChart"));
@@ -175,7 +195,11 @@ pub fn render_ui<H: UiHandler>(ui: &mut egui::Ui, state: &mut AppState, handler:
 }
 "#;
 
-    let report = ReverseParser::patch_document(&mut doc, egui_code, Some(TargetFramework::Egui)).unwrap();
+    let report =
+        ReverseParser::patch_document(&mut doc, egui_code, Some(TargetFramework::Egui)).unwrap();
     assert_eq!(report.patched_nodes_count, 1);
-    assert_eq!(doc.root.children[0].properties.text.as_deref(), Some("New Patched Name"));
+    assert_eq!(
+        doc.root.children[0].properties.text.as_deref(),
+        Some("New Patched Name")
+    );
 }

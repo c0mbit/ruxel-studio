@@ -1,0 +1,14 @@
+---
+source: crates/rux-daemon/tests/ast_roundtrip_snapshots.rs
+expression: patched
+---
+pub fn view<'a>(state: &'a AppState) -> iced::Element<'a, UiMessage> {
+    // Primary container comment
+    column![
+        text("Dashboard Header"),
+        // Action button comment
+        button(text("Confirm Order")).on_press(UiMessage::OnSubmit),
+    ]
+    .spacing(12.0)
+    .into()
+}

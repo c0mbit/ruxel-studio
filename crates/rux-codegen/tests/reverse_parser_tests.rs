@@ -20,6 +20,8 @@ fn create_test_node(id: &str, widget_type: WidgetType) -> WidgetNode {
         bindings: WidgetBindings::default(),
         animations: Vec::new(),
         children: Vec::new(),
+        branches: Vec::new(),
+        active_branch: None,
     }
 }
 
@@ -261,8 +263,9 @@ fn test_reverse_parse_no_op_when_identical() {
         }
     "##;
 
-    let report = ReverseParser::patch_document(&mut doc, identical_code, Some(TargetFramework::Iced))
-        .expect("Reverse parsing should succeed");
+    let report =
+        ReverseParser::patch_document(&mut doc, identical_code, Some(TargetFramework::Iced))
+            .expect("Reverse parsing should succeed");
 
     assert_eq!(report.patched_nodes_count, 0);
     assert_eq!(report.patches.len(), 0);
@@ -291,7 +294,10 @@ fn test_dioxus_rsx_roundtrip_block() {
     assert_eq!(node.children.len(), 1);
     let btn_child = &node.children[0];
     assert_eq!(btn_child.widget_type, WidgetType::Button);
-    assert_eq!(btn_child.properties.text.as_ref().unwrap().as_str(), "Click");
+    assert_eq!(
+        btn_child.properties.text.as_ref().unwrap().as_str(),
+        "Click"
+    );
 
     // 2. Put into RuxDocument and verify roundtrip code generation
     let mut doc = create_test_document();
@@ -319,12 +325,18 @@ fn test_dioxus_rsx_roundtrip_block() {
         }
     "#;
 
-    let report = ReverseParser::patch_document(&mut doc, updated_dioxus_code, Some(TargetFramework::Dioxus))
-        .expect("Reverse parsing updated RSX should succeed");
+    let report =
+        ReverseParser::patch_document(&mut doc, updated_dioxus_code, Some(TargetFramework::Dioxus))
+            .expect("Reverse parsing updated RSX should succeed");
 
     assert!(report.patched_nodes_count >= 1);
     assert_eq!(
-        doc.root.children[0].properties.text.as_ref().unwrap().as_str(),
+        doc.root.children[0]
+            .properties
+            .text
+            .as_ref()
+            .unwrap()
+            .as_str(),
         "Authorize & Pay"
     );
 }
@@ -430,8 +442,9 @@ export component MainWindow inherits Window {
     );
 
     // 2. Modify Slint source code tokens
-    let modified = SlintPlugin::modify_slint_source(slint_code, "Initial Action", "Confirmed Order")
-        .expect("Token replacement in Slint source should succeed");
+    let modified =
+        SlintPlugin::modify_slint_source(slint_code, "Initial Action", "Confirmed Order")
+            .expect("Token replacement in Slint source should succeed");
     let modified = SlintPlugin::modify_slint_source(&modified, "#ff0000", "#10b981")
         .expect("Color replacement in Slint source should succeed");
 

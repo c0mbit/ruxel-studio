@@ -9,6 +9,7 @@ interface KeyboardShortcutsOptions {
     readonly onDuplicate?: () => void;
     readonly onCopy?: () => void;
     readonly onPaste?: () => void;
+    readonly onQuickInsert?: () => void;
 }
 
 export function isEditableKeyboardTarget(target: EventTarget | null): boolean {
@@ -24,6 +25,9 @@ export function isEditableKeyboardTarget(target: EventTarget | null): boolean {
         return true;
     }
     if (typeof el.closest === "function" && el.closest("[contenteditable='true']")) {
+        return true;
+    }
+    if (typeof el.closest === "function" && el.closest("[role='dialog']")) {
         return true;
     }
     return false;
@@ -60,19 +64,28 @@ export function useKeyboardShortcuts(options?: KeyboardShortcutsOptions): void {
                 return;
             }
 
-            if (isInputTarget) {
+            const hasOpenDialog =
+                typeof document !== "undefined" &&
+                typeof document.querySelector === "function" &&
+                document.querySelector("[role='dialog']") !== null;
+
+            if (isInputTarget || hasOpenDialog) {
                 return;
             }
 
             if (modifierKey && !e.altKey && matchPhysicalKeyCode(e, "KeyZ", "z")) {
                 e.preventDefault();
                 if (e.shiftKey) {
-                    if (redo()) {
-                        optionsRef.current?.onRedo?.();
+                    if (optionsRef.current?.onRedo) {
+                        optionsRef.current.onRedo();
+                    } else {
+                        redo();
                     }
                 } else {
-                    if (undo()) {
-                        optionsRef.current?.onUndo?.();
+                    if (optionsRef.current?.onUndo) {
+                        optionsRef.current.onUndo();
+                    } else {
+                        undo();
                     }
                 }
                 return;
@@ -80,10 +93,23 @@ export function useKeyboardShortcuts(options?: KeyboardShortcutsOptions): void {
 
             if (modifierKey && !e.altKey && matchPhysicalKeyCode(e, "KeyY", "y")) {
                 e.preventDefault();
-                if (redo()) {
-                    optionsRef.current?.onRedo?.();
+                if (optionsRef.current?.onRedo) {
+                    optionsRef.current.onRedo();
+                } else {
+                    redo();
                 }
                 return;
+            }
+
+            if (
+                (modifierKey && !e.altKey && !e.shiftKey && matchPhysicalKeyCode(e, "KeyK", "k")) ||
+                (!modifierKey && !e.altKey && !e.shiftKey && e.key === "/")
+            ) {
+                if (optionsRef.current?.onQuickInsert) {
+                    e.preventDefault();
+                    optionsRef.current.onQuickInsert();
+                    return;
+                }
             }
 
             if (e.key === "Delete" || e.key === "Backspace") {

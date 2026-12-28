@@ -151,6 +151,7 @@ export interface ViewportState {
     readonly snapToGrid: boolean;
     readonly snapToObjects: boolean;
     readonly showRulers: boolean;
+    readonly showRedlines: boolean;
     readonly gridSize: number;
     readonly activeDrag: DragOperation | null;
     readonly activeGuides: readonly GuideLine[];
@@ -187,6 +188,7 @@ export interface ViewportState {
     readonly setSnapToGrid: (snap: boolean) => void;
     readonly setSnapToObjects: (snap: boolean) => void;
     readonly setShowRulers: (show: boolean) => void;
+    readonly setShowRedlines: (show: boolean) => void;
     readonly setHoveredNodeId: (id: string | null) => void;
     readonly startDrag: (op: DragOperation) => void;
     readonly updateDrag: (
@@ -238,6 +240,7 @@ export const useViewportStore = create<ViewportState>((set, get) => {
     snapToGrid: true,
     snapToObjects: true,
     showRulers: true,
+    showRedlines: true,
     gridSize: 10,
     activeDrag: null,
     activeGuides: [],
@@ -360,6 +363,10 @@ export const useViewportStore = create<ViewportState>((set, get) => {
 
     setShowRulers: (show) => {
         set({ showRulers: show });
+    },
+
+    setShowRedlines: (show) => {
+        set({ showRedlines: show });
     },
 
     setHoveredNodeId: (id) => {

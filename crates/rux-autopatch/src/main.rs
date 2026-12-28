@@ -1,11 +1,11 @@
-use std::env;
-use std::sync::Arc;
 use rux_autopatch::error::AutopatchError;
 use rux_autopatch::http::UreqHttpTransport;
 use rux_autopatch::llm::LlmPatchEngine;
 use rux_autopatch::sandbox::DefaultCommandRunner;
 use rux_autopatch::sync::SyncEngine;
 use rux_autopatch::version_config::FrameworkVersionsConfig;
+use std::env;
+use std::sync::Arc;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = env::args().collect();
@@ -61,19 +61,19 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let github_token = env::var("GITHUB_TOKEN").ok();
             let llm_engine = Arc::new(LlmPatchEngine::from_env(transport.clone())?);
 
-            let engine = SyncEngine::new(
-                workspace_root,
-                transport,
-                runner,
-                github_token,
-                llm_engine,
-            );
+            let engine =
+                SyncEngine::new(workspace_root, transport, runner, github_token, llm_engine);
 
             if let Some(fw) = target_framework {
                 let res = engine.sync_framework(fw, apply)?;
                 println!(
                     "Framework '{}': status={}, from={}, to={}, attempts={}, applied={}",
-                    res.framework_id, res.status, res.from_version, res.to_version, res.attempts, res.applied
+                    res.framework_id,
+                    res.status,
+                    res.from_version,
+                    res.to_version,
+                    res.attempts,
+                    res.applied
                 );
             } else {
                 let summary = engine.sync_all(apply)?;
@@ -84,7 +84,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 for item in summary.items {
                     println!(
                         "  - {}: status={}, from={}, to={}, attempts={}, applied={}",
-                        item.framework_id, item.status, item.from_version, item.to_version, item.attempts, item.applied
+                        item.framework_id,
+                        item.status,
+                        item.from_version,
+                        item.to_version,
+                        item.attempts,
+                        item.applied
                     );
                 }
             }
@@ -95,9 +100,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             })?;
 
             let config = FrameworkVersionsConfig::load_from_path(&config_path)?;
-            let meta = config.frameworks.get(framework_id).ok_or_else(|| {
-                AutopatchError::FrameworkNotFound(framework_id.to_string())
-            })?;
+            let meta = config
+                .frameworks
+                .get(framework_id)
+                .ok_or_else(|| AutopatchError::FrameworkNotFound(framework_id.to_string()))?;
 
             let transport = Arc::new(UreqHttpTransport::new());
             let github_token = env::var("GITHUB_TOKEN").ok();
@@ -114,7 +120,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             println!("Analysis report for {}:", framework_id);
             println!("Breaking changes count: {}", report.breaking_changes.len());
             for change in report.breaking_changes {
-                println!("  [{:?}] {}: {}", change.category, change.symbol, change.summary);
+                println!(
+                    "  [{:?}] {}: {}",
+                    change.category, change.symbol, change.summary
+                );
             }
         }
         _ => {

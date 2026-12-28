@@ -2,8 +2,12 @@ import {
     type AnimationDefinition,
     type AssetRegistry,
     type BreadcrumbItem,
+    type CanvasAnnotation,
+    type ComponentDefinition,
+    type ConditionalBranch,
     type ProjectMetadata,
     type RuxDocument,
+    type ScreenDefinition,
     type ThemeConfig,
     type WidgetBindings,
     type WidgetEvents,
@@ -25,6 +29,16 @@ export function findNodeById(root: WidgetNode, id: string): WidgetNode | null {
             const found = findNodeById(child, id);
             if (found) {
                 return found;
+            }
+        }
+    }
+    if (root.branches) {
+        for (const branch of root.branches) {
+            for (const child of branch.children) {
+                const found = findNodeById(child, id);
+                if (found) {
+                    return found;
+                }
             }
         }
     }
@@ -63,6 +77,17 @@ export function findNodePath(
         }
     }
 
+    if (root.branches) {
+        for (const branch of root.branches) {
+            for (const child of branch.children) {
+                const found = findNodePath(child, targetId, nextPath);
+                if (found) {
+                    return found;
+                }
+            }
+        }
+    }
+
     return null;
 }
 
@@ -78,6 +103,19 @@ export function findParentNode(
             const found = findParentNode(child, targetId);
             if (found) {
                 return found;
+            }
+        }
+    }
+    if (root.branches) {
+        for (const branch of root.branches) {
+            for (const child of branch.children) {
+                if (child.id === targetId) {
+                    return root;
+                }
+                const found = findParentNode(child, targetId);
+                if (found) {
+                    return found;
+                }
             }
         }
     }
@@ -101,6 +139,29 @@ export function insertChild(
     index?: number
 ): WidgetNode {
     if (root.id === parentId) {
+        if (root.widget_type === "conditional_node" && root.branches && root.branches.length > 0) {
+            const activeId = root.active_branch ?? root.branches[0].id;
+            const nextBranches = root.branches.map((branch) => {
+                if (branch.id !== activeId) {
+                    return branch;
+                }
+                const current = branch.children ?? [];
+                const insertionIndex =
+                    index !== undefined
+                        ? Math.max(0, Math.min(index, current.length))
+                        : current.length;
+                return {
+                    ...branch,
+                    children: [
+                        ...current.slice(0, insertionIndex),
+                        newChild,
+                        ...current.slice(insertionIndex),
+                    ],
+                };
+            });
+            return { ...root, branches: nextBranches };
+        }
+
         const currentChildren = root.children ?? [];
         const insertionIndex =
             index !== undefined
@@ -116,16 +177,21 @@ export function insertChild(
         return { ...root, children: nextChildren };
     }
 
-    if (root.children) {
-        return {
-            ...root,
-            children: root.children.map((child) =>
-                insertChild(child, parentId, newChild, index)
-            ),
-        };
-    }
+    const nextChildren = root.children?.map((child) =>
+        insertChild(child, parentId, newChild, index)
+    );
+    const nextBranches = root.branches?.map((branch) => ({
+        ...branch,
+        children: branch.children.map((child) =>
+            insertChild(child, parentId, newChild, index)
+        ),
+    }));
 
-    return root;
+    return {
+        ...root,
+        ...(nextChildren ? { children: nextChildren } : {}),
+        ...(nextBranches ? { branches: nextBranches } : {}),
+    };
 }
 
 export function removeChild(
@@ -136,24 +202,39 @@ export function removeChild(
         return root;
     }
 
+    let nextChildren = root.children;
     if (root.children) {
         const filtered = root.children.filter(
             (child) => child.id !== targetId
         );
-
         if (filtered.length !== root.children.length) {
-            return { ...root, children: filtered };
-        }
-
-        return {
-            ...root,
-            children: root.children.map((child) =>
+            nextChildren = filtered;
+        } else {
+            nextChildren = root.children.map((child) =>
                 removeChild(child, targetId)
-            ),
-        };
+            );
+        }
     }
 
-    return root;
+    let nextBranches = root.branches;
+    if (root.branches) {
+        nextBranches = root.branches.map((branch) => {
+            const filtered = branch.children.filter((c) => c.id !== targetId);
+            if (filtered.length !== branch.children.length) {
+                return { ...branch, children: filtered };
+            }
+            return {
+                ...branch,
+                children: branch.children.map((c) => removeChild(c, targetId)),
+            };
+        });
+    }
+
+    return {
+        ...root,
+        ...(nextChildren ? { children: nextChildren } : {}),
+        ...(nextBranches ? { branches: nextBranches } : {}),
+    };
 }
 
 export function moveNode(
@@ -280,16 +361,21 @@ export function updateNodeProperty(
         return updater(root);
     }
 
-    if (root.children) {
-        return {
-            ...root,
-            children: root.children.map((child) =>
-                updateNodeProperty(child, nodeId, updater)
-            ),
-        };
-    }
+    const nextChildren = root.children?.map((child) =>
+        updateNodeProperty(child, nodeId, updater)
+    );
+    const nextBranches = root.branches?.map((branch) => ({
+        ...branch,
+        children: branch.children.map((child) =>
+            updateNodeProperty(child, nodeId, updater)
+        ),
+    }));
 
-    return root;
+    return {
+        ...root,
+        ...(nextChildren ? { children: nextChildren } : {}),
+        ...(nextBranches ? { branches: nextBranches } : {}),
+    };
 }
 
 export function applyDocumentMutation(
@@ -325,6 +411,32 @@ export function normalizeWidgetNode(
                   : (c as WidgetNode)
           )
         : undefined;
+    const rawBranches = Array.isArray(rawNode.branches)
+        ? rawNode.branches
+        : undefined;
+    const branches: readonly ConditionalBranch[] | undefined = rawBranches
+        ? rawBranches.map((b) => {
+              const rec = b as Record<string, unknown>;
+              return {
+                  id: String(rec.id ?? ""),
+                  label: String(rec.label ?? rec.id ?? ""),
+                  ...(typeof rec.condition_expr === "string"
+                      ? { condition_expr: rec.condition_expr }
+                      : {}),
+                  children: Array.isArray(rec.children)
+                      ? rec.children.map((c) =>
+                            c && typeof c === "object"
+                                ? normalizeWidgetNode(c as Record<string, unknown>)
+                                : (c as WidgetNode)
+                        )
+                      : [],
+              };
+          })
+        : undefined;
+    const activeBranch =
+        typeof rawNode.active_branch === "string"
+            ? rawNode.active_branch
+            : undefined;
 
     return {
         id,
@@ -336,6 +448,8 @@ export function normalizeWidgetNode(
         ...(bindings !== undefined ? { bindings } : {}),
         ...(animations !== undefined ? { animations } : {}),
         ...(children !== undefined ? { children } : {}),
+        ...(branches !== undefined ? { branches } : {}),
+        ...(activeBranch !== undefined ? { active_branch: activeBranch } : {}),
     };
 }
 
@@ -422,6 +536,45 @@ export function normalizeRuxDocument(
         };
     }
 
+    const parsedComponents =
+        rawDoc.components && typeof rawDoc.components === "object"
+            ? (Object.fromEntries(
+                  Object.entries(
+                      rawDoc.components as Record<string, ComponentDefinition & Record<string, unknown>>
+                  ).map(([key, comp]) => [
+                      key,
+                      comp && typeof comp === "object" && comp.root && typeof comp.root === "object"
+                          ? {
+                                ...comp,
+                                root: normalizeWidgetNode(comp.root as unknown as Record<string, unknown>),
+                            }
+                          : comp,
+                  ])
+              ) as Readonly<Record<string, ComponentDefinition>>)
+            : undefined;
+
+    const parsedAnnotations = Array.isArray(rawDoc.annotations)
+        ? (rawDoc.annotations as readonly CanvasAnnotation[])
+        : undefined;
+
+    const parsedScreens: readonly ScreenDefinition[] | undefined = Array.isArray(rawDoc.screens)
+        ? (rawDoc.screens as Record<string, unknown>[]).map((s) => ({
+              id: String(s.id ?? ""),
+              name: String(s.name ?? s.id ?? ""),
+              route: String(s.route ?? "/"),
+              root:
+                  s.root && typeof s.root === "object"
+                      ? normalizeWidgetNode(s.root as Record<string, unknown>)
+                      : { id: "root", widget_type: "v_box", properties: {}, children: [] },
+              ...(typeof s.transition === "string" ? { transition: s.transition } : {}),
+          }))
+        : undefined;
+
+    const parsedActiveScreen =
+        typeof rawDoc.active_screen === "string" && rawDoc.active_screen.length > 0
+            ? rawDoc.active_screen
+            : undefined;
+
     return {
         $schema: typeof rawDoc.$schema === "string" ? rawDoc.$schema : undefined,
         schema_version: schemaVersion,
@@ -430,9 +583,14 @@ export function normalizeRuxDocument(
         window,
         assets,
         theme,
-        ...(rawDoc.components && typeof rawDoc.components === "object"
-            ? { components: rawDoc.components as any }
+        ...(parsedComponents ? { components: parsedComponents } : {}),
+        ...(parsedAnnotations && parsedAnnotations.length > 0
+            ? { annotations: parsedAnnotations }
             : {}),
+        ...(parsedScreens && parsedScreens.length > 0
+            ? { screens: parsedScreens }
+            : {}),
+        ...(parsedActiveScreen ? { active_screen: parsedActiveScreen } : {}),
         ...(rawDoc.i18n && typeof rawDoc.i18n === "object"
             ? { i18n: rawDoc.i18n as any }
             : {}),

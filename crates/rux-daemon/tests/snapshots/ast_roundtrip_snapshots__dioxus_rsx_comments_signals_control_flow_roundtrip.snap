@@ -1,0 +1,24 @@
+---
+source: crates/rux-daemon/tests/ast_roundtrip_snapshots.rs
+expression: patched
+---
+use dioxus::prelude::*;
+
+pub fn AppUi() -> Element {
+    let mut count = use_signal(|| 0);
+    // Preserve surrounding Rust logic
+    rsx! {
+        div {
+            style: "display: flex; flex-direction: column;",
+            // Title node
+            span { "New Banner" }
+            if *count.read() > 5 {
+                p { "Threshold exceeded" }
+            }
+            button {
+                onclick: move |_| count += 1,
+                "Increment Counter"
+            }
+        }
+    }
+}

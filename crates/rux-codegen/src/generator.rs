@@ -52,8 +52,8 @@ impl CodeGenerator {
 
     pub fn generate_ui_code(doc: &RuxDocument) -> Result<String, CodegenError> {
         let tokens = Self::generate_ui_tokens(doc);
-        let file: File = syn::parse2(tokens)
-            .map_err(|e| CodegenError::SynParseError(format!("{}", e)))?;
+        let file: File =
+            syn::parse2(tokens).map_err(|e| CodegenError::SynParseError(format!("{}", e)))?;
         Ok(prettyplease::unparse(&file))
     }
 

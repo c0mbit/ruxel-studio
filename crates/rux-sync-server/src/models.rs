@@ -35,4 +35,3 @@ pub struct HealthResponse {
     pub service: String,
     pub version: String,
 }
-

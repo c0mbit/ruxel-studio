@@ -105,3 +105,5 @@ VS Code Webview
 
 - **Echo & race suppression**: External file edits use a 300ms `SmartDebounceController`; visual edits cancel stale debouncers, serialize writes via `AsyncEditQueue`, and suppress echo loops with 1000ms CRLF-normalized write hashes.
 - **Diagnostics**: All daemon, sync-server, and IPC events log to the shared **`Ruxel Studio`** Output channel in VS Code.
+- **v0.8.0 RPCs**: `rux/version` (returns `0.8.0`), `rux/getUiModel`, `rux/previewExportDiff`, `rux/undoSync`, `rux/redoSync`, `rux/recordSyncHistory`, `rux/exportAgentWireframe`, `rux/buildAgentFeedbackPrompt`, and `rux/importFigmaTokens`.
+- **Path hardening**: Sync history and diff previews validate snapshot paths against the document before reading or writing files.

@@ -1160,12 +1160,20 @@ function updateNodeLayoutInTree(
     if (root.id === nodeId) {
         return { ...root, layout: updater(root.layout ?? {}) };
     }
-    if (root.children) {
+    const nextChildren = root.children?.map((child) =>
+        updateNodeLayoutInTree(child, nodeId, updater)
+    );
+    const nextBranches = root.branches?.map((branch) => ({
+        ...branch,
+        children: branch.children.map((child) =>
+            updateNodeLayoutInTree(child, nodeId, updater)
+        ),
+    }));
+    if (nextChildren || nextBranches) {
         return {
             ...root,
-            children: root.children.map((child) =>
-                updateNodeLayoutInTree(child, nodeId, updater)
-            ),
+            ...(nextChildren ? { children: nextChildren } : {}),
+            ...(nextBranches ? { branches: nextBranches } : {}),
         };
     }
     return root;

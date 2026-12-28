@@ -137,10 +137,11 @@ fn main() -> Result<(), slint::PlatformError> {
 Saving edits to `ui_generated.slint` triggers Ruxel Studio's custom `SlintParser` (no `syn` dependency):
 
 - **Supported**: `VerticalBox`, `HorizontalBox`, `ScrollView`, `Button`, `Text`, `LineEdit`, `CheckBox`, `Slider`, `ProgressIndicator`, `Rectangle`, `Image` (including `@image-url(...)`), and custom tags (`generic_widget`). Reconciles `text`, `background_color`, `border_color`, `border_width`, `corner_radius`, `image_path`, and children.
+- **Lossless patching (v0.8.0)**: Saves are applied as byte-exact localized patches; code outside the changed spans is untouched. Round-trip behavior is covered by `insta` snapshot tests.
 - **Current limitations**: `SlintParser` skips `in-out`/`in`/`out`/`property` declarations, `callback` definitions, `animate` blocks, and the `ThemeTokens` global; reconciliation is positional and does not propagate deletions, `layout`, `text_color`, or `font_size` back into `.rux`.
 
 <Aside type="note" title="Current Codegen Caveats">
-  Slint does not currently emit `locales/*`, `router.slint`, or `src/components/*`. `radio_button` and `combo_box` currently emit a `Button` placeholder in `.slint`, and `resolve_slint_color` is applied to `Label.text_color`, `Rectangle.background`, and `Rectangle.border_color`.
+  Slint does not currently emit `locales/*` or `src/components/*`. `radio_button` and `combo_box` currently emit a `Button` placeholder in `.slint`, and `resolve_slint_color` is applied to `Label.text_color`, `Rectangle.background`, and `Rectangle.border_color`.
 </Aside>
 
 ## Related Pages

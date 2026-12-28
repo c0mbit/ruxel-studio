@@ -1,8 +1,8 @@
-use std::collections::HashSet;
 use proc_macro2::TokenStream;
 use quote::quote;
 use rux_ast::document::RuxDocument;
 use rux_ast::widget::{EventHandler, WidgetNode, WidgetType};
+use std::collections::HashSet;
 
 use crate::sanitizer::{make_ident, to_handler_name, to_pascal_case};
 
@@ -112,6 +112,11 @@ impl EventCollector {
         for child in &node.children {
             Self::traverse_node(child, events, seen_pairs);
         }
+        for branch in &node.branches {
+            for child in &branch.children {
+                Self::traverse_node(child, events, seen_pairs);
+            }
+        }
     }
 
     fn add_event(
@@ -184,4 +189,3 @@ pub fn generate_ui_message_tokens(events: &[BoundEvent]) -> TokenStream {
         }
     }
 }
-

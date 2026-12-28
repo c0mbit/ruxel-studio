@@ -36,6 +36,11 @@ fn collect_ids(node: &WidgetNode, ids: &mut Vec<String>) {
     for child in &node.children {
         collect_ids(child, ids);
     }
+    for branch in &node.branches {
+        for child in &branch.children {
+            collect_ids(child, ids);
+        }
+    }
 }
 
 pub fn generate_view_builder_tokens(doc: &RuxDocument) -> TokenStream {
@@ -97,10 +102,7 @@ fn generate_node_view_expr(node: &WidgetNode) -> TokenStream {
         None => quote!(None),
     };
 
-    let child_exprs = node
-        .children
-        .iter()
-        .map(generate_node_view_expr);
+    let child_exprs = node.children.iter().map(generate_node_view_expr);
 
     quote! {
         ViewNode {
@@ -198,7 +200,9 @@ pub fn generate_theme_file(doc: &RuxDocument, framework: TargetFramework) -> Gen
             content.push_str("}\n\n");
 
             content.push_str("func (t *AppTheme) ActivePalette() ColorPalette {\n");
-            content.push_str("\tif t.ActiveScheme == \"dark\" {\n\t\treturn t.Dark\n\t}\n\treturn t.Light\n}\n");
+            content.push_str(
+                "\tif t.ActiveScheme == \"dark\" {\n\t\treturn t.Dark\n\t}\n\treturn t.Light\n}\n",
+            );
 
             GeneratedFile {
                 filename: "theme.go".to_string(),
@@ -247,11 +251,17 @@ pub fn generate_theme_file(doc: &RuxDocument, framework: TargetFramework) -> Gen
             content.push_str(&format!("        primary=\"{}\",\n", light.primary));
             content.push_str(&format!("        on_primary=\"{}\",\n", light.on_primary));
             content.push_str(&format!("        secondary=\"{}\",\n", light.secondary));
-            content.push_str(&format!("        on_secondary=\"{}\",\n", light.on_secondary));
+            content.push_str(&format!(
+                "        on_secondary=\"{}\",\n",
+                light.on_secondary
+            ));
             content.push_str(&format!("        surface=\"{}\",\n", light.surface));
             content.push_str(&format!("        on_surface=\"{}\",\n", light.on_surface));
             content.push_str(&format!("        background=\"{}\",\n", light.background));
-            content.push_str(&format!("        on_background=\"{}\",\n", light.on_background));
+            content.push_str(&format!(
+                "        on_background=\"{}\",\n",
+                light.on_background
+            ));
             content.push_str(&format!("        error=\"{}\",\n", light.error));
             content.push_str(&format!("        on_error=\"{}\",\n", light.on_error));
             content.push_str("    ),\n");
@@ -259,11 +269,17 @@ pub fn generate_theme_file(doc: &RuxDocument, framework: TargetFramework) -> Gen
             content.push_str(&format!("        primary=\"{}\",\n", dark.primary));
             content.push_str(&format!("        on_primary=\"{}\",\n", dark.on_primary));
             content.push_str(&format!("        secondary=\"{}\",\n", dark.secondary));
-            content.push_str(&format!("        on_secondary=\"{}\",\n", dark.on_secondary));
+            content.push_str(&format!(
+                "        on_secondary=\"{}\",\n",
+                dark.on_secondary
+            ));
             content.push_str(&format!("        surface=\"{}\",\n", dark.surface));
             content.push_str(&format!("        on_surface=\"{}\",\n", dark.on_surface));
             content.push_str(&format!("        background=\"{}\",\n", dark.background));
-            content.push_str(&format!("        on_background=\"{}\",\n", dark.on_background));
+            content.push_str(&format!(
+                "        on_background=\"{}\",\n",
+                dark.on_background
+            ));
             content.push_str(&format!("        error=\"{}\",\n", dark.error));
             content.push_str(&format!("        on_error=\"{}\",\n", dark.on_error));
             content.push_str("    ),\n");
@@ -285,7 +301,7 @@ pub fn generate_theme_file(doc: &RuxDocument, framework: TargetFramework) -> Gen
         }
         _ => {
             fn escape_rust_str(s: &str) -> String {
-                s.replace('\\', "\\\\").replace('"', "\\\"")
+                s.escape_default().to_string()
             }
 
             let mut content = String::new();
@@ -379,40 +395,142 @@ pub fn generate_theme_file(doc: &RuxDocument, framework: TargetFramework) -> Gen
             content.push_str("    pub shadows: &'static [ShadowElevation],\n");
             content.push_str("}\n\n");
 
-            let write_palette = |out: &mut String, indent: &str, p: &rux_ast::theme::ColorPalette| {
-                out.push_str(&format!("{}primary: \"{}\",\n", indent, escape_rust_str(&p.primary)));
-                out.push_str(&format!("{}on_primary: \"{}\",\n", indent, escape_rust_str(&p.on_primary)));
-                out.push_str(&format!("{}primary_container: \"{}\",\n", indent, escape_rust_str(&p.primary_container)));
-                out.push_str(&format!("{}on_primary_container: \"{}\",\n", indent, escape_rust_str(&p.on_primary_container)));
-                out.push_str(&format!("{}secondary: \"{}\",\n", indent, escape_rust_str(&p.secondary)));
-                out.push_str(&format!("{}on_secondary: \"{}\",\n", indent, escape_rust_str(&p.on_secondary)));
-                out.push_str(&format!("{}secondary_container: \"{}\",\n", indent, escape_rust_str(&p.secondary_container)));
-                out.push_str(&format!("{}on_secondary_container: \"{}\",\n", indent, escape_rust_str(&p.on_secondary_container)));
-                out.push_str(&format!("{}tertiary: \"{}\",\n", indent, escape_rust_str(&p.tertiary)));
-                out.push_str(&format!("{}on_tertiary: \"{}\",\n", indent, escape_rust_str(&p.on_tertiary)));
-                out.push_str(&format!("{}surface: \"{}\",\n", indent, escape_rust_str(&p.surface)));
-                out.push_str(&format!("{}on_surface: \"{}\",\n", indent, escape_rust_str(&p.on_surface)));
-                out.push_str(&format!("{}surface_variant: \"{}\",\n", indent, escape_rust_str(&p.surface_variant)));
-                out.push_str(&format!("{}on_surface_variant: \"{}\",\n", indent, escape_rust_str(&p.on_surface_variant)));
-                out.push_str(&format!("{}outline: \"{}\",\n", indent, escape_rust_str(&p.outline)));
-                out.push_str(&format!("{}outline_variant: \"{}\",\n", indent, escape_rust_str(&p.outline_variant)));
-                out.push_str(&format!("{}background: \"{}\",\n", indent, escape_rust_str(&p.background)));
-                out.push_str(&format!("{}on_background: \"{}\",\n", indent, escape_rust_str(&p.on_background)));
-                out.push_str(&format!("{}error: \"{}\",\n", indent, escape_rust_str(&p.error)));
-                out.push_str(&format!("{}on_error: \"{}\",\n", indent, escape_rust_str(&p.on_error)));
-                out.push_str(&format!("{}error_container: \"{}\",\n", indent, escape_rust_str(&p.error_container)));
-                out.push_str(&format!("{}on_error_container: \"{}\",\n", indent, escape_rust_str(&p.on_error_container)));
-            };
+            let write_palette =
+                |out: &mut String, indent: &str, p: &rux_ast::theme::ColorPalette| {
+                    out.push_str(&format!(
+                        "{}primary: \"{}\",\n",
+                        indent,
+                        escape_rust_str(&p.primary)
+                    ));
+                    out.push_str(&format!(
+                        "{}on_primary: \"{}\",\n",
+                        indent,
+                        escape_rust_str(&p.on_primary)
+                    ));
+                    out.push_str(&format!(
+                        "{}primary_container: \"{}\",\n",
+                        indent,
+                        escape_rust_str(&p.primary_container)
+                    ));
+                    out.push_str(&format!(
+                        "{}on_primary_container: \"{}\",\n",
+                        indent,
+                        escape_rust_str(&p.on_primary_container)
+                    ));
+                    out.push_str(&format!(
+                        "{}secondary: \"{}\",\n",
+                        indent,
+                        escape_rust_str(&p.secondary)
+                    ));
+                    out.push_str(&format!(
+                        "{}on_secondary: \"{}\",\n",
+                        indent,
+                        escape_rust_str(&p.on_secondary)
+                    ));
+                    out.push_str(&format!(
+                        "{}secondary_container: \"{}\",\n",
+                        indent,
+                        escape_rust_str(&p.secondary_container)
+                    ));
+                    out.push_str(&format!(
+                        "{}on_secondary_container: \"{}\",\n",
+                        indent,
+                        escape_rust_str(&p.on_secondary_container)
+                    ));
+                    out.push_str(&format!(
+                        "{}tertiary: \"{}\",\n",
+                        indent,
+                        escape_rust_str(&p.tertiary)
+                    ));
+                    out.push_str(&format!(
+                        "{}on_tertiary: \"{}\",\n",
+                        indent,
+                        escape_rust_str(&p.on_tertiary)
+                    ));
+                    out.push_str(&format!(
+                        "{}surface: \"{}\",\n",
+                        indent,
+                        escape_rust_str(&p.surface)
+                    ));
+                    out.push_str(&format!(
+                        "{}on_surface: \"{}\",\n",
+                        indent,
+                        escape_rust_str(&p.on_surface)
+                    ));
+                    out.push_str(&format!(
+                        "{}surface_variant: \"{}\",\n",
+                        indent,
+                        escape_rust_str(&p.surface_variant)
+                    ));
+                    out.push_str(&format!(
+                        "{}on_surface_variant: \"{}\",\n",
+                        indent,
+                        escape_rust_str(&p.on_surface_variant)
+                    ));
+                    out.push_str(&format!(
+                        "{}outline: \"{}\",\n",
+                        indent,
+                        escape_rust_str(&p.outline)
+                    ));
+                    out.push_str(&format!(
+                        "{}outline_variant: \"{}\",\n",
+                        indent,
+                        escape_rust_str(&p.outline_variant)
+                    ));
+                    out.push_str(&format!(
+                        "{}background: \"{}\",\n",
+                        indent,
+                        escape_rust_str(&p.background)
+                    ));
+                    out.push_str(&format!(
+                        "{}on_background: \"{}\",\n",
+                        indent,
+                        escape_rust_str(&p.on_background)
+                    ));
+                    out.push_str(&format!(
+                        "{}error: \"{}\",\n",
+                        indent,
+                        escape_rust_str(&p.error)
+                    ));
+                    out.push_str(&format!(
+                        "{}on_error: \"{}\",\n",
+                        indent,
+                        escape_rust_str(&p.on_error)
+                    ));
+                    out.push_str(&format!(
+                        "{}error_container: \"{}\",\n",
+                        indent,
+                        escape_rust_str(&p.error_container)
+                    ));
+                    out.push_str(&format!(
+                        "{}on_error_container: \"{}\",\n",
+                        indent,
+                        escape_rust_str(&p.on_error_container)
+                    ));
+                };
 
-            let write_type_style = |out: &mut String, field_name: &str, ts: &rux_ast::theme::TypeStyle| {
-                out.push_str(&format!("        {}: TypeStyleToken {{\n", field_name));
-                out.push_str(&format!("            font_family: \"{}\",\n", escape_rust_str(&ts.font_family)));
-                out.push_str(&format!("            font_weight: \"{}\",\n", escape_rust_str(&ts.font_weight)));
-                out.push_str(&format!("            font_size: {:.1},\n", ts.font_size));
-                out.push_str(&format!("            line_height: {:.1},\n", ts.line_height));
-                out.push_str(&format!("            letter_spacing: {:.2},\n", ts.letter_spacing));
-                out.push_str("        },\n");
-            };
+            let write_type_style =
+                |out: &mut String, field_name: &str, ts: &rux_ast::theme::TypeStyle| {
+                    out.push_str(&format!("        {}: TypeStyleToken {{\n", field_name));
+                    out.push_str(&format!(
+                        "            font_family: \"{}\",\n",
+                        escape_rust_str(&ts.font_family)
+                    ));
+                    out.push_str(&format!(
+                        "            font_weight: \"{}\",\n",
+                        escape_rust_str(&ts.font_weight)
+                    ));
+                    out.push_str(&format!("            font_size: {:.1},\n", ts.font_size));
+                    out.push_str(&format!(
+                        "            line_height: {:.1},\n",
+                        ts.line_height
+                    ));
+                    out.push_str(&format!(
+                        "            letter_spacing: {:.2},\n",
+                        ts.letter_spacing
+                    ));
+                    out.push_str("        },\n");
+                };
 
             let light = &doc.theme.color_palettes.light;
             let dark = &doc.theme.color_palettes.dark;
@@ -461,12 +579,24 @@ pub fn generate_theme_file(doc: &RuxDocument, framework: TargetFramework) -> Gen
                 content.push_str("    shadows: &[\n");
                 for sh in &doc.theme.shadows {
                     content.push_str("        ShadowElevation {\n");
-                    content.push_str(&format!("            name: \"{}\",\n", escape_rust_str(&sh.name)));
+                    content.push_str(&format!(
+                        "            name: \"{}\",\n",
+                        escape_rust_str(&sh.name)
+                    ));
                     content.push_str(&format!("            offset_x: {:.1},\n", sh.offset_x));
                     content.push_str(&format!("            offset_y: {:.1},\n", sh.offset_y));
-                    content.push_str(&format!("            blur_radius: {:.1},\n", sh.blur_radius));
-                    content.push_str(&format!("            spread_radius: {:.1},\n", sh.spread_radius));
-                    content.push_str(&format!("            color: \"{}\",\n", escape_rust_str(&sh.color)));
+                    content.push_str(&format!(
+                        "            blur_radius: {:.1},\n",
+                        sh.blur_radius
+                    ));
+                    content.push_str(&format!(
+                        "            spread_radius: {:.1},\n",
+                        sh.spread_radius
+                    ));
+                    content.push_str(&format!(
+                        "            color: \"{}\",\n",
+                        escape_rust_str(&sh.color)
+                    ));
                     content.push_str("        },\n");
                 }
                 content.push_str("    ],\n");
@@ -509,9 +639,15 @@ pub fn generate_theme_file(doc: &RuxDocument, framework: TargetFramework) -> Gen
                     content.push_str("\n    pub fn parse_hex_rgb_u8(hex: &str) -> [u8; 3] {\n");
                     content.push_str("        let clean = hex.trim_start_matches('#');\n");
                     content.push_str("        if clean.len() >= 6 {\n");
-                    content.push_str("            let r = u8::from_str_radix(&clean[0..2], 16).unwrap_or(0);\n");
-                    content.push_str("            let g = u8::from_str_radix(&clean[2..4], 16).unwrap_or(0);\n");
-                    content.push_str("            let b = u8::from_str_radix(&clean[4..6], 16).unwrap_or(0);\n");
+                    content.push_str(
+                        "            let r = u8::from_str_radix(&clean[0..2], 16).unwrap_or(0);\n",
+                    );
+                    content.push_str(
+                        "            let g = u8::from_str_radix(&clean[2..4], 16).unwrap_or(0);\n",
+                    );
+                    content.push_str(
+                        "            let b = u8::from_str_radix(&clean[4..6], 16).unwrap_or(0);\n",
+                    );
                     content.push_str("            [r, g, b]\n");
                     content.push_str("        } else {\n");
                     content.push_str("            [0, 0, 0]\n");
@@ -572,19 +708,28 @@ pub fn generate_localization_files(doc: &RuxDocument) -> Vec<GeneratedFile> {
 
     if let Some(i18n) = &doc.i18n {
         for (locale, mapping) in &i18n.locales {
+            let safe_locale: String = locale
+                .chars()
+                .filter(|c| c.is_ascii_alphanumeric() || *c == '_' || *c == '-')
+                .collect();
+            let safe_locale = if safe_locale.is_empty() {
+                "en-US".to_string()
+            } else {
+                safe_locale
+            };
             let mut ftl_content = String::new();
             for (k, v) in mapping {
                 ftl_content.push_str(&format!("{} = {}\n", k, v));
             }
             files.push(GeneratedFile {
-                filename: format!("locales/{}.ftl", locale),
+                filename: format!("locales/{}.ftl", safe_locale),
                 content: ftl_content,
                 file_type: "ftl".to_string(),
             });
 
             if let Ok(json_str) = serde_json::to_string_pretty(mapping) {
                 files.push(GeneratedFile {
-                    filename: format!("locales/{}.json", locale),
+                    filename: format!("locales/{}.json", safe_locale),
                     content: json_str,
                     file_type: "json".to_string(),
                 });

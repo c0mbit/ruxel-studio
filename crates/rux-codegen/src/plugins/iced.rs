@@ -1,7 +1,7 @@
 use proc_macro2::TokenStream;
 use quote::quote;
 use rux_ast::document::RuxDocument;
-use rux_ast::layout::{ContainerLayout, Size};
+use rux_ast::ui_model::UiModel;
 use rux_ast::widget::{WidgetNode, WidgetType};
 use syn::File;
 
@@ -18,40 +18,21 @@ use crate::state::{generate_app_state_tokens, InferredField};
 use crate::view::generate_widget_ids_tokens;
 
 fn get_gap(node: &WidgetNode) -> f32 {
-    if let Some(ref layout) = node.layout {
-        if let Some(ContainerLayout::Flex(ref flex)) = layout.container {
-            return flex.gap as f32;
-        }
-    }
-    8.0
+    UiModel::resolve_node_metrics(node).gap as f32
 }
 
 fn get_width(node: &WidgetNode) -> Option<f32> {
-    if let Some(ref layout) = node.layout {
-        if let Size::Fixed(w) = layout.dimensions.width {
-            return Some(w as f32);
-        }
-    }
-    None
+    UiModel::resolve_node_metrics(node).width.map(|w| w as f32)
 }
 
 fn get_height(node: &WidgetNode) -> Option<f32> {
-    if let Some(ref layout) = node.layout {
-        if let Size::Fixed(h) = layout.dimensions.height {
-            return Some(h as f32);
-        }
-    }
-    None
+    UiModel::resolve_node_metrics(node).height.map(|h| h as f32)
 }
 
 fn get_padding(node: &WidgetNode) -> Option<[f32; 4]> {
-    if let Some(ref layout) = node.layout {
-        let p = &layout.spacing.padding;
-        if p.top > 0.0 || p.right > 0.0 || p.bottom > 0.0 || p.left > 0.0 {
-            return Some([p.top as f32, p.right as f32, p.bottom as f32, p.left as f32]);
-        }
-    }
-    None
+    UiModel::resolve_node_metrics(node)
+        .padding
+        .map(|[t, r, b, l]| [t as f32, r as f32, b as f32, l as f32])
 }
 
 pub struct IcedPlugin;
@@ -88,16 +69,105 @@ impl IcedPlugin {
                 }
             }
             WidgetType::ScrollPane => {
-                quote! {
-                    scrollable(
-                        column![
-                            #(#child_exprs.into()),*
-                        ]
-                        .spacing(8.0)
-                    )
+                let direction = node
+                    .properties
+                    .scroll_direction
+                    .as_deref()
+                    .unwrap_or("vertical");
+                match direction {
+                    "horizontal" => quote! {
+                        scrollable(
+                            row![
+                                #(#child_exprs.into()),*
+                            ]
+                            .spacing(8.0)
+                        )
+                        .direction(scrollable::Direction::Horizontal(scrollable::Scrollbar::default()))
+                    },
+                    "both" => quote! {
+                        scrollable(
+                            column![
+                                #(#child_exprs.into()),*
+                            ]
+                            .spacing(8.0)
+                        )
+                        .direction(scrollable::Direction::Both {
+                            vertical: scrollable::Scrollbar::default(),
+                            horizontal: scrollable::Scrollbar::default(),
+                        })
+                    },
+                    _ => quote! {
+                        scrollable(
+                            column![
+                                #(#child_exprs.into()),*
+                            ]
+                            .spacing(8.0)
+                        )
+                    },
                 }
             }
-            WidgetType::AnchorPane | WidgetType::BorderPane | WidgetType::Grid | WidgetType::TabPane | WidgetType::SplitPane | WidgetType::Accordion => {
+            WidgetType::TabPane => {
+                let tabs = if node.properties.tabs.is_empty() {
+                    vec!["Tab 1".to_string(), "Tab 2".to_string()]
+                } else {
+                    node.properties.tabs.clone()
+                };
+                let active_idx = node.properties.active_tab.unwrap_or(0);
+                let tab_buttons: Vec<TokenStream> = tabs
+                    .iter()
+                    .map(|label| quote! { button(text(#label)) })
+                    .collect();
+                let active_panel = if let Some(child) = child_exprs.get(active_idx) {
+                    quote! { #child }
+                } else if let Some(first) = child_exprs.first() {
+                    quote! { #first }
+                } else {
+                    quote! { text("") }
+                };
+                quote! {
+                    column![
+                        row![#(#tab_buttons.into()),*].spacing(4.0),
+                        #active_panel
+                    ]
+                    .spacing(8.0)
+                }
+            }
+            WidgetType::Grid => {
+                let cols = node.properties.grid_columns.unwrap_or(2).max(1);
+                let mut rows_tokens = Vec::new();
+                for chunk in child_exprs.chunks(cols) {
+                    rows_tokens.push(quote! {
+                        row![#(#chunk.into()),*].spacing(8.0)
+                    });
+                }
+                quote! {
+                    column![
+                        #(#rows_tokens.into()),*
+                    ]
+                    .spacing(8.0)
+                }
+            }
+            WidgetType::Tooltip => {
+                let tip_text = node.properties.tooltip_text.as_deref().unwrap_or("Tooltip");
+                let pos_ident = match node.properties.tooltip_position.as_deref().unwrap_or("top") {
+                    "bottom" => quote!(tooltip::Position::Bottom),
+                    "left" => quote!(tooltip::Position::Left),
+                    "right" => quote!(tooltip::Position::Right),
+                    _ => quote!(tooltip::Position::Top),
+                };
+                let inner = if let Some(first) = child_exprs.first() {
+                    quote! { #first }
+                } else {
+                    quote! { text("Hover") }
+                };
+                quote! {
+                    tooltip(#inner, text(#tip_text), #pos_ident)
+                }
+            }
+            WidgetType::AnchorPane
+            | WidgetType::BorderPane
+            | WidgetType::SplitPane
+            | WidgetType::Accordion => {
                 quote! {
                     container(
                         column![
@@ -113,7 +183,8 @@ impl IcedPlugin {
                 } else if let Some(pv) = &node.properties.text {
                     match pv {
                         rux_ast::widget::PropertyValue::Binding(b) => {
-                            let b_tokens: TokenStream = syn::parse_str(b).unwrap_or_else(|_| quote!(#b));
+                            let b_tokens: TokenStream =
+                                syn::parse_str(b).unwrap_or_else(|_| quote!(#b));
                             quote!(#b_tokens)
                         }
                         rux_ast::widget::PropertyValue::Static(s) => quote!(#s),
@@ -130,9 +201,10 @@ impl IcedPlugin {
                     .and_then(|e| e.navigate_to.as_ref())
                     .or(node.events.navigate.as_ref());
 
-                let on_press_handler = events
-                    .iter()
-                    .find(|ev| ev.widget_id == node.id && (ev.event_kind == "on_click" || ev.event_kind == "on_press"));
+                let on_press_handler = events.iter().find(|ev| {
+                    ev.widget_id == node.id
+                        && (ev.event_kind == "on_click" || ev.event_kind == "on_press")
+                });
 
                 let btn_core = if let Some(target_screen) = nav_target {
                     let screen_ident = make_ident(&to_pascal_case(target_screen));
@@ -190,7 +262,8 @@ impl IcedPlugin {
                 } else if let Some(pv) = &node.properties.text {
                     match pv {
                         rux_ast::widget::PropertyValue::Binding(b) => {
-                            let b_tokens: TokenStream = syn::parse_str(b).unwrap_or_else(|_| quote!(#b));
+                            let b_tokens: TokenStream =
+                                syn::parse_str(b).unwrap_or_else(|_| quote!(#b));
                             quote! {
                                 text(format!("{}", #b_tokens))
                             }
@@ -248,11 +321,12 @@ impl IcedPlugin {
                 };
 
                 let on_input_handler = events.iter().find(|ev| {
-                    ev.widget_id == node.id && (ev.event_kind == "on_change" || ev.event_kind == "on_input")
+                    ev.widget_id == node.id
+                        && (ev.event_kind == "on_change" || ev.event_kind == "on_input")
                 });
-                let on_submit_handler = events.iter().find(|ev| {
-                    ev.widget_id == node.id && ev.event_kind == "on_submit"
-                });
+                let on_submit_handler = events
+                    .iter()
+                    .find(|ev| ev.widget_id == node.id && ev.event_kind == "on_submit");
 
                 let input_base = if let Some(ev) = on_input_handler {
                     let msg_variant = make_ident(&ev.message_variant);
@@ -275,11 +349,7 @@ impl IcedPlugin {
                 }
             }
             WidgetType::Checkbox => {
-                let label = node
-                    .properties
-                    .text
-                    .as_deref()
-                    .unwrap_or(node.id.as_str());
+                let label = node.properties.text.as_deref().unwrap_or(node.id.as_str());
 
                 let val_expr = if let Some(binding) = &node.bindings.value {
                     let field_ident = make_ident(&to_snake_case(binding));
@@ -308,11 +378,7 @@ impl IcedPlugin {
                 }
             }
             WidgetType::RadioButton => {
-                let label = node
-                    .properties
-                    .text
-                    .as_deref()
-                    .unwrap_or(node.id.as_str());
+                let label = node.properties.text.as_deref().unwrap_or(node.id.as_str());
 
                 let field_ident = if let Some(binding) = &node.bindings.value {
                     make_ident(&to_snake_case(binding))
@@ -422,8 +488,16 @@ impl IcedPlugin {
                     ).width(Length::Fill).height(Length::Fixed(#row_height * 6.0))
                 }
             }
-            WidgetType::Chart | WidgetType::LineChart | WidgetType::BarChart | WidgetType::PieChart | WidgetType::ScatterChart => {
-                let chart_title = node.properties.text.as_deref().unwrap_or("Analytical Chart");
+            WidgetType::Chart
+            | WidgetType::LineChart
+            | WidgetType::BarChart
+            | WidgetType::PieChart
+            | WidgetType::ScatterChart => {
+                let chart_title = node
+                    .properties
+                    .text
+                    .as_deref()
+                    .unwrap_or("Analytical Chart");
                 quote! {
                     container(
                         column![
@@ -453,7 +527,11 @@ impl IcedPlugin {
                 }
             }
             WidgetType::Viewport3D | WidgetType::Canvas3D => {
-                let model_path = node.properties.model_3d_path.as_deref().unwrap_or("assets/model.gltf");
+                let model_path = node
+                    .properties
+                    .model_3d_path
+                    .as_deref()
+                    .unwrap_or("assets/model.gltf");
                 quote! {
                     container(
                         column![
@@ -465,24 +543,120 @@ impl IcedPlugin {
             }
             WidgetType::ConditionalNode => {
                 let cond_str = node.properties.condition.as_deref().unwrap_or("true");
-                let cond_tokens: TokenStream = syn::parse_str(cond_str).unwrap_or_else(|_| quote!(#cond_str));
-                quote! {
-                    container(
-                        if #cond_tokens {
-                            column![
-                                #(#child_exprs.into()),*
-                            ]
-                        } else {
-                            column![]
+                if !node.branches.is_empty() {
+                    let is_bool_pair = node.branches.len() == 2
+                        && node
+                            .branches
+                            .iter()
+                            .any(|b| b.id == "true" || b.label.eq_ignore_ascii_case("true"))
+                        && node
+                            .branches
+                            .iter()
+                            .any(|b| b.id == "false" || b.label.eq_ignore_ascii_case("false"));
+                    if is_bool_pair {
+                        let clean_cond = cond_str.strip_prefix("if ").unwrap_or(cond_str);
+                        let cond_tokens: TokenStream =
+                            syn::parse_str(clean_cond).unwrap_or_else(|_| quote!(#clean_cond));
+                        let then_branch = node
+                            .branches
+                            .iter()
+                            .find(|b| b.id == "true" || b.label.eq_ignore_ascii_case("true"))
+                            .unwrap();
+                        let else_branch = node
+                            .branches
+                            .iter()
+                            .find(|b| b.id == "false" || b.label.eq_ignore_ascii_case("false"))
+                            .unwrap();
+                        let then_exprs: Vec<TokenStream> = then_branch
+                            .children
+                            .iter()
+                            .map(|c| self.generate_widget_expr(c, events))
+                            .collect();
+                        let else_exprs: Vec<TokenStream> = else_branch
+                            .children
+                            .iter()
+                            .map(|c| self.generate_widget_expr(c, events))
+                            .collect();
+                        quote! {
+                            container(
+                                if #cond_tokens {
+                                    column![#(#then_exprs.into()),*]
+                                } else {
+                                    column![#(#else_exprs.into()),*]
+                                }
+                            )
                         }
-                    )
+                    } else {
+                        let clean_expr = cond_str.strip_prefix("match ").unwrap_or(cond_str);
+                        let expr_tokens: TokenStream =
+                            syn::parse_str(clean_expr).unwrap_or_else(|_| quote!(state.status));
+                        let arms: Vec<TokenStream> = node
+                            .branches
+                            .iter()
+                            .map(|branch| {
+                                let pat_str =
+                                    branch.condition_expr.as_deref().unwrap_or(&branch.label);
+                                let pat_tokens: TokenStream = syn::parse_str(pat_str)
+                                    .unwrap_or_else(|_| {
+                                        let id = make_ident(&to_pascal_case(&branch.label));
+                                        quote!(#id)
+                                    });
+                                let arm_exprs: Vec<TokenStream> = branch
+                                    .children
+                                    .iter()
+                                    .map(|c| self.generate_widget_expr(c, events))
+                                    .collect();
+                                quote! {
+                                    #pat_tokens => column![#(#arm_exprs.into()),*],
+                                }
+                            })
+                            .collect();
+                        let has_wildcard = node
+                            .branches
+                            .iter()
+                            .any(|b| b.condition_expr.as_deref() == Some("_") || b.label == "_");
+                        let wildcard_arm = if has_wildcard {
+                            quote!()
+                        } else {
+                            quote!(_ => column![],)
+                        };
+                        quote! {
+                            container(
+                                match #expr_tokens {
+                                    #(#arms)*
+                                    #wildcard_arm
+                                }
+                            )
+                        }
+                    }
+                } else {
+                    let clean_cond = cond_str.strip_prefix("if ").unwrap_or(cond_str);
+                    let cond_tokens: TokenStream =
+                        syn::parse_str(clean_cond).unwrap_or_else(|_| quote!(#clean_cond));
+                    quote! {
+                        container(
+                            if #cond_tokens {
+                                column![
+                                    #(#child_exprs.into()),*
+                                ]
+                            } else {
+                                column![]
+                            }
+                        )
+                    }
                 }
             }
             WidgetType::GenericWidget => {
-                let custom_str = node.properties.custom_type.as_deref().unwrap_or("UnknownWidget::build");
-                let custom_tokens: TokenStream = syn::parse_str(custom_str).unwrap_or_else(|_| quote!(#custom_str));
+                let custom_str = node
+                    .properties
+                    .custom_type
+                    .as_deref()
+                    .unwrap_or("UnknownWidget::build");
+                let custom_tokens: TokenStream =
+                    syn::parse_str(custom_str).unwrap_or_else(|_| quote!(#custom_str));
                 if let Some(ref raw_args) = node.properties.raw_args {
-                    let args_tokens: TokenStream = syn::parse_str(raw_args).unwrap_or_else(|_| quote!(#raw_args));
+                    let args_tokens: TokenStream =
+                        syn::parse_str(raw_args).unwrap_or_else(|_| quote!(#raw_args));
                     quote! {
                         #custom_tokens(#args_tokens)
                     }
@@ -493,27 +667,29 @@ impl IcedPlugin {
                 }
             }
             WidgetType::CustomComponent => {
-                let comp_name = node.properties.custom_type.as_deref().unwrap_or("CustomComponent");
+                let comp_name = node
+                    .properties
+                    .custom_type
+                    .as_deref()
+                    .unwrap_or("CustomComponent");
                 if let Some(ref raw_args) = node.properties.raw_args {
-                    let call_tokens: TokenStream = syn::parse_str(raw_args).unwrap_or_else(|_| quote!(#raw_args));
+                    let call_tokens: TokenStream =
+                        syn::parse_str(raw_args).unwrap_or_else(|_| quote!(#raw_args));
                     quote! { #call_tokens }
                 } else {
-                    let comp_ident: TokenStream = syn::parse_str(comp_name).unwrap_or_else(|_| quote!(#comp_name));
+                    let pascal = crate::sanitizer::to_pascal_case(comp_name);
+                    let comp_ident: TokenStream =
+                        syn::parse_str(&pascal).unwrap_or_else(|_| quote!(#pascal));
                     quote! { #comp_ident::view() }
                 }
             }
             _ => {
-                if let Some(img_path) = node
-                    .properties
-                    .image_path
-                    .as_deref()
-                    .or_else(|| {
-                        node.properties
-                            .custom_properties
-                            .get("image_path")
-                            .and_then(|v| v.as_str())
-                    })
-                {
+                if let Some(img_path) = node.properties.image_path.as_deref().or_else(|| {
+                    node.properties
+                        .custom_properties
+                        .get("image_path")
+                        .and_then(|v| v.as_str())
+                }) {
                     quote! {
                         container(
                             image(image::Handle::from_bytes(include_bytes!(#img_path).as_slice()))
@@ -600,7 +776,7 @@ impl CodeGenerator for IcedPlugin {
 
         let view_tokens = quote! {
             pub fn view<'a>(state: &'a AppState) -> iced::Element<'a, UiMessage> {
-                use iced::widget::{button, checkbox, column, container, image, mouse_area, pick_list, progress_bar, radio, row, scrollable, slider, text, text_input};
+                use iced::widget::{button, checkbox, column, container, image, mouse_area, pick_list, progress_bar, radio, row, scrollable, slider, text, text_input, tooltip};
                 use iced::{Alignment, Length};
 
                 #root_expr.into()
@@ -617,11 +793,15 @@ impl CodeGenerator for IcedPlugin {
             #view_tokens
         };
 
-        let syntax_file: File = syn::parse2(file_tokens)
-            .map_err(|e| CodegenError::SynParseError(format!("{}", e)))?;
+        let syntax_file: File =
+            syn::parse2(file_tokens).map_err(|e| CodegenError::SynParseError(format!("{}", e)))?;
         let mut ui_generated_code = if let Some(ref existing) = _options.existing_ui_code {
             if !existing.trim().is_empty() {
-                match crate::patcher::AstPatcher::patch_ui_source(existing, doc, TargetFramework::Iced) {
+                match crate::patcher::AstPatcher::patch_ui_source(
+                    existing,
+                    doc,
+                    TargetFramework::Iced,
+                ) {
                     Ok(patched) => patched,
                     Err(_) => prettyplease::unparse(&syntax_file),
                 }
@@ -633,7 +813,10 @@ impl CodeGenerator for IcedPlugin {
         };
 
         if !doc.components.is_empty() && !ui_generated_code.contains("pub mod components;") {
-            ui_generated_code = format!("pub mod components;\npub use components::*;\n\n{}", ui_generated_code);
+            ui_generated_code = format!(
+                "pub mod components;\npub use components::*;\n\n{}",
+                ui_generated_code
+            );
         }
 
         let mut diagnostics = Vec::new();
@@ -664,7 +847,9 @@ impl CodeGenerator for IcedPlugin {
 
         let theme_file = crate::view::generate_theme_file(doc, TargetFramework::Iced);
         let mut auxiliary_files = vec![theme_file];
-        if let Some(anim_file) = crate::animations::generate_animations_file(doc, TargetFramework::Iced) {
+        if let Some(anim_file) =
+            crate::animations::generate_animations_file(doc, TargetFramework::Iced)
+        {
             auxiliary_files.push(anim_file);
         }
         let mut i18n_files = crate::view::generate_localization_files(doc);
@@ -679,14 +864,25 @@ impl CodeGenerator for IcedPlugin {
 
         if !doc.components.is_empty() {
             let mut mod_exports = String::new();
+            let mut seen_pascal = std::collections::HashSet::new();
             for (comp_name, comp_def) in &doc.components {
                 let snake = crate::sanitizer::to_snake_case(comp_name);
+                let file_stem = snake.trim_start_matches("r#");
+                let pascal = crate::sanitizer::to_pascal_case(comp_name);
+                if !seen_pascal.insert(pascal.clone()) {
+                    continue;
+                }
                 let comp_tokens = self.generate_widget_expr(&comp_def.root, events);
                 let comp_code = format!(
-                    "use iced::widget::*;\nuse iced::Element;\n\npub struct {};\n\nimpl {} {{\n    pub fn view<'a>() -> Element<'a, ()> {{\n        ({}).into()\n    }}\n}}\n",
-                    comp_name, comp_name, comp_tokens
+                    "use iced::widget::*;\nuse iced::Element;\n\npub struct {};\n\nimpl {} {{\n    pub fn view<'a, M: 'a>() -> Element<'a, M> {{\n        ({}).into()\n    }}\n}}\n",
+                    pascal, pascal, comp_tokens
                 );
-                let filename = comp_def.file_path.clone().unwrap_or_else(|| format!("src/components/{}.rs", snake));
+                let filename = comp_def
+                    .file_path
+                    .as_deref()
+                    .filter(|p| crate::patcher::is_safe_relative_path(std::path::Path::new(p)))
+                    .map(ToString::to_string)
+                    .unwrap_or_else(|| format!("src/components/{}.rs", file_stem));
                 auxiliary_files.push(GeneratedFile {
                     filename,
                     content: comp_code,

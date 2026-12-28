@@ -69,8 +69,7 @@ impl ReverseParser {
             });
         }
 
-        let is_dioxus = matches!(framework, Some(TargetFramework::Dioxus))
-            || code.contains("rsx!");
+        let is_dioxus = matches!(framework, Some(TargetFramework::Dioxus)) || code.contains("rsx!");
 
         if is_dioxus {
             let mut patches = Vec::new();
@@ -235,12 +234,7 @@ impl ReverseParser {
                             );
                         }
                         if let Some(tc) = text_color_val {
-                            patch_optional_color(
-                                target_node,
-                                "text_color",
-                                tc.as_deref(),
-                                patches,
-                            );
+                            patch_optional_color(target_node, "text_color", tc.as_deref(), patches);
                         }
                     }
                 }
@@ -313,7 +307,13 @@ impl ReverseParser {
                 if (func_name == "container" || func_name == "scrollable") && !args.is_empty() {
                     let inner = unwrap_method_calls(&args[0]);
                     let sub_cache = cache;
-                    Self::reconcile_iced_container(node, inner.base_expr, events, patches, sub_cache);
+                    Self::reconcile_iced_container(
+                        node,
+                        inner.base_expr,
+                        events,
+                        patches,
+                        sub_cache,
+                    );
                 }
             }
             _ => {}
@@ -469,6 +469,8 @@ impl ReverseParser {
                     bindings: rux_ast::widget::WidgetBindings::default(),
                     animations: Vec::new(),
                     children: Vec::new(),
+                    branches: Vec::new(),
+                    active_branch: None,
                 };
 
                 let sub_cache = cache.as_deref_mut();
@@ -538,89 +540,99 @@ impl ReverseParser {
                     patch_image_path(node, &path, patches);
                 }
             }
-            WidgetType::ConditionalNode => {
-                match call_info.base_expr {
-                    Expr::If(expr_if) => {
-                        let cond_str = quote::quote!(#expr_if.cond).to_string();
-                        node.properties.condition = Some(cond_str);
-                        let mut inner_exprs = Vec::new();
-                        for stmt in &expr_if.then_branch.stmts {
-                            if let Stmt::Expr(e, _) = stmt {
-                                inner_exprs.push(e.clone());
-                            }
+            WidgetType::ConditionalNode => match call_info.base_expr {
+                Expr::If(expr_if) => {
+                    let cond_str = quote::quote!(#expr_if.cond).to_string();
+                    node.properties.condition = Some(cond_str);
+                    let mut inner_exprs = Vec::new();
+                    for stmt in &expr_if.then_branch.stmts {
+                        if let Stmt::Expr(e, _) = stmt {
+                            inner_exprs.push(e.clone());
                         }
-                        if let Some((_, else_branch)) = &expr_if.else_branch {
-                            match &**else_branch {
-                                Expr::Block(b) => {
-                                    for stmt in &b.block.stmts {
-                                        if let Stmt::Expr(e, _) = stmt {
-                                            inner_exprs.push(e.clone());
-                                        }
+                    }
+                    if let Some((_, else_branch)) = &expr_if.else_branch {
+                        match &**else_branch {
+                            Expr::Block(b) => {
+                                for stmt in &b.block.stmts {
+                                    if let Stmt::Expr(e, _) = stmt {
+                                        inner_exprs.push(e.clone());
                                     }
                                 }
-                                Expr::If(nested_if) => {
-                                    inner_exprs.push(Expr::If(nested_if.clone()));
-                                }
-                                other => {
-                                    inner_exprs.push(other.clone());
-                                }
+                            }
+                            Expr::If(nested_if) => {
+                                inner_exprs.push(Expr::If(nested_if.clone()));
+                            }
+                            other => {
+                                inner_exprs.push(other.clone());
                             }
                         }
-                        if !inner_exprs.is_empty() {
-                            let sub_cache = cache.as_deref_mut();
-                            Self::reconcile_iced_children(node, &inner_exprs, events, patches, sub_cache);
-                        }
                     }
-                    Expr::Match(expr_match) => {
-                        let cond_str = format!("match {}", quote::quote!(#expr_match.expr));
-                        node.properties.condition = Some(cond_str);
-                        let mut inner_exprs = Vec::new();
-                        for arm in &expr_match.arms {
-                            inner_exprs.push((*arm.body).clone());
-                        }
-                        if !inner_exprs.is_empty() {
-                            let sub_cache = cache.as_deref_mut();
-                            Self::reconcile_iced_children(node, &inner_exprs, events, patches, sub_cache);
-                        }
+                    if !inner_exprs.is_empty() {
+                        let sub_cache = cache.as_deref_mut();
+                        Self::reconcile_iced_children(
+                            node,
+                            &inner_exprs,
+                            events,
+                            patches,
+                            sub_cache,
+                        );
                     }
-                    _ => {}
                 }
-            }
-            WidgetType::GenericWidget => {
-                match call_info.base_expr {
-                    Expr::Call(ExprCall { func, args, .. }) => {
-                        let func_str = quote::quote!(#func).to_string().replace(" ", "");
-                        let args_str = if args.is_empty() {
-                            String::new()
-                        } else {
-                            quote::quote!(#args).to_string()
-                        };
-                        node.properties.custom_type = Some(func_str);
-                        node.properties.raw_args = Some(args_str);
+                Expr::Match(expr_match) => {
+                    let cond_str = format!("match {}", quote::quote!(#expr_match.expr));
+                    node.properties.condition = Some(cond_str);
+                    let mut inner_exprs = Vec::new();
+                    for arm in &expr_match.arms {
+                        inner_exprs.push((*arm.body).clone());
                     }
-                    Expr::MethodCall(m) => {
-                        let receiver_str = quote::quote!(#m.receiver).to_string();
-                        let method_str = m.method.to_string();
-                        let full_ident = format!("{}.{}", receiver_str, method_str);
-                        let args_str = if m.args.is_empty() {
-                            String::new()
-                        } else {
-                            let mut s = String::new();
-                            for (i, arg) in m.args.iter().enumerate() {
-                                if i > 0 { s.push_str(", "); }
-                                s.push_str(&quote::quote!(#arg).to_string());
+                    if !inner_exprs.is_empty() {
+                        let sub_cache = cache.as_deref_mut();
+                        Self::reconcile_iced_children(
+                            node,
+                            &inner_exprs,
+                            events,
+                            patches,
+                            sub_cache,
+                        );
+                    }
+                }
+                _ => {}
+            },
+            WidgetType::GenericWidget => match call_info.base_expr {
+                Expr::Call(ExprCall { func, args, .. }) => {
+                    let func_str = quote::quote!(#func).to_string().replace(" ", "");
+                    let args_str = if args.is_empty() {
+                        String::new()
+                    } else {
+                        quote::quote!(#args).to_string()
+                    };
+                    node.properties.custom_type = Some(func_str);
+                    node.properties.raw_args = Some(args_str);
+                }
+                Expr::MethodCall(m) => {
+                    let receiver_str = quote::quote!(#m.receiver).to_string();
+                    let method_str = m.method.to_string();
+                    let full_ident = format!("{}.{}", receiver_str, method_str);
+                    let args_str = if m.args.is_empty() {
+                        String::new()
+                    } else {
+                        let mut s = String::new();
+                        for (i, arg) in m.args.iter().enumerate() {
+                            if i > 0 {
+                                s.push_str(", ");
                             }
-                            s
-                        };
-                        node.properties.custom_type = Some(full_ident);
-                        node.properties.raw_args = Some(args_str);
-                    }
-                    _ => {
-                        let full_expr = quote::quote!(#expr).to_string();
-                        node.properties.custom_type = Some(full_expr);
-                    }
+                            s.push_str(&quote::quote!(#arg).to_string());
+                        }
+                        s
+                    };
+                    node.properties.custom_type = Some(full_ident);
+                    node.properties.raw_args = Some(args_str);
                 }
-            }
+                _ => {
+                    let full_expr = quote::quote!(#expr).to_string();
+                    node.properties.custom_type = Some(full_expr);
+                }
+            },
             WidgetType::VBox
             | WidgetType::HBox
             | WidgetType::ScrollPane
@@ -631,7 +643,13 @@ impl ReverseParser {
             | WidgetType::SplitPane
             | WidgetType::Accordion => {
                 let sub_cache = cache;
-                Self::reconcile_iced_container(node, call_info.base_expr, events, patches, sub_cache);
+                Self::reconcile_iced_container(
+                    node,
+                    call_info.base_expr,
+                    events,
+                    patches,
+                    sub_cache,
+                );
             }
             _ => {}
         }
@@ -640,21 +658,24 @@ impl ReverseParser {
             if *method_name == "style" || *method_name == "background" {
                 for arg in method_args {
                     if let Some(color_hex) = extract_color_hex(arg) {
-                        patch_optional_color(
-                            node,
-                            "background_color",
-                            Some(&color_hex),
-                            patches,
-                        );
+                        patch_optional_color(node, "background_color", Some(&color_hex), patches);
                     }
                     let arg_str = quote::quote!(#arg).to_string().replace(" ", "");
-                    let parsed_style = if arg_str.contains("Button::Primary") || arg_str.contains("button::primary") {
+                    let parsed_style = if arg_str.contains("Button::Primary")
+                        || arg_str.contains("button::primary")
+                    {
                         Some("primary")
-                    } else if arg_str.contains("Button::Secondary") || arg_str.contains("button::secondary") {
+                    } else if arg_str.contains("Button::Secondary")
+                        || arg_str.contains("button::secondary")
+                    {
                         Some("secondary")
-                    } else if arg_str.contains("Button::Success") || arg_str.contains("button::success") {
+                    } else if arg_str.contains("Button::Success")
+                        || arg_str.contains("button::success")
+                    {
                         Some("success")
-                    } else if arg_str.contains("Button::Destructive") || arg_str.contains("button::danger") {
+                    } else if arg_str.contains("Button::Destructive")
+                        || arg_str.contains("button::danger")
+                    {
                         Some("danger")
                     } else if arg_str.contains("Button::Text") || arg_str.contains("button::text") {
                         Some("text")
@@ -690,7 +711,14 @@ impl ReverseParser {
             if let Item::Fn(ItemFn { sig, block, .. }) = item {
                 if sig.ident == "render_ui" {
                     let sub_cache = cache.as_deref_mut();
-                    Self::reconcile_egui_block(&mut doc.root, &block.stmts, &events, patches, true, sub_cache);
+                    Self::reconcile_egui_block(
+                        &mut doc.root,
+                        &block.stmts,
+                        &events,
+                        patches,
+                        true,
+                        sub_cache,
+                    );
                 }
             }
         }
@@ -823,7 +851,53 @@ impl ReverseParser {
                     *child_index += 1;
                 } else {
                     let cond_str = quote::quote!(#expr_if.cond).to_string();
-                    let mut cond_child = WidgetNode {
+                    let mut then_holder = WidgetNode {
+                        id: "then_tmp".to_string(),
+                        widget_type: WidgetType::VBox,
+                        ..Default::default()
+                    };
+                    let sub_cache = cache.as_deref_mut();
+                    Self::reconcile_egui_block(
+                        &mut then_holder,
+                        &expr_if.then_branch.stmts,
+                        events,
+                        patches,
+                        false,
+                        sub_cache,
+                    );
+
+                    let mut branches = vec![rux_ast::widget::ConditionalBranch {
+                        id: "true".to_string(),
+                        label: "true".to_string(),
+                        condition_expr: Some("true".to_string()),
+                        children: then_holder.children.clone(),
+                    }];
+
+                    if let Some((_, else_expr)) = &expr_if.else_branch {
+                        let mut else_holder = WidgetNode {
+                            id: "else_tmp".to_string(),
+                            widget_type: WidgetType::VBox,
+                            ..Default::default()
+                        };
+                        let sub_cache_else = cache.as_deref_mut();
+                        Self::reconcile_egui_expr(
+                            &mut else_holder,
+                            else_expr,
+                            &mut 0,
+                            events,
+                            patches,
+                            false,
+                            sub_cache_else,
+                        );
+                        branches.push(rux_ast::widget::ConditionalBranch {
+                            id: "false".to_string(),
+                            label: "false".to_string(),
+                            condition_expr: Some("false".to_string()),
+                            children: else_holder.children,
+                        });
+                    }
+
+                    let cond_child = WidgetNode {
                         id: format!("cond_{}", *child_index + 1),
                         widget_type: WidgetType::ConditionalNode,
                         slot: None,
@@ -835,10 +909,10 @@ impl ReverseParser {
                         events: rux_ast::widget::WidgetEvents::default(),
                         bindings: rux_ast::widget::WidgetBindings::default(),
                         animations: Vec::new(),
-                        children: Vec::new(),
+                        children: then_holder.children,
+                        branches,
+                        active_branch: Some("true".to_string()),
                     };
-                    let sub_cache = cache.as_deref_mut();
-                    Self::reconcile_egui_block(&mut cond_child, &expr_if.then_branch.stmts, events, patches, false, sub_cache);
                     if *child_index < node.children.len() {
                         node.children[*child_index] = cond_child;
                     } else {
@@ -849,7 +923,73 @@ impl ReverseParser {
             }
             Expr::Match(expr_match) => {
                 let cond_str = format!("match {}", quote::quote!(#expr_match.expr));
-                let mut cond_child = WidgetNode {
+                let mut branches = Vec::new();
+                let mut first_children = Vec::new();
+                for (arm_idx, arm) in expr_match.arms.iter().enumerate() {
+                    let pat = &arm.pat;
+                    let pat_str = quote::quote!(#pat).to_string();
+                    let label = pat_str
+                        .split("::")
+                        .last()
+                        .unwrap_or(&pat_str)
+                        .split('(')
+                        .next()
+                        .unwrap_or(&pat_str)
+                        .trim()
+                        .to_string();
+                    let branch_id = crate::sanitizer::to_snake_case(if label == "_" {
+                        "default"
+                    } else {
+                        &label
+                    });
+                    let branch_id = if branch_id.is_empty() {
+                        format!("arm_{}", arm_idx + 1)
+                    } else {
+                        branch_id
+                    };
+                    let mut arm_holder = WidgetNode {
+                        id: format!("arm_{}", arm_idx),
+                        widget_type: WidgetType::VBox,
+                        ..Default::default()
+                    };
+                    if let Expr::Block(b) = &*arm.body {
+                        let sub_cache = cache.as_deref_mut();
+                        Self::reconcile_egui_block(
+                            &mut arm_holder,
+                            &b.block.stmts,
+                            events,
+                            patches,
+                            false,
+                            sub_cache,
+                        );
+                    } else {
+                        let sub_cache = cache.as_deref_mut();
+                        Self::reconcile_egui_expr(
+                            &mut arm_holder,
+                            &arm.body,
+                            &mut 0,
+                            events,
+                            patches,
+                            false,
+                            sub_cache,
+                        );
+                    }
+                    if arm_idx == 0 {
+                        first_children = arm_holder.children.clone();
+                    }
+                    branches.push(rux_ast::widget::ConditionalBranch {
+                        id: branch_id,
+                        label: if label.is_empty() {
+                            format!("Arm {}", arm_idx + 1)
+                        } else {
+                            label
+                        },
+                        condition_expr: Some(pat_str),
+                        children: arm_holder.children,
+                    });
+                }
+                let active_branch = branches.first().map(|b| b.id.clone());
+                let cond_child = WidgetNode {
                     id: format!("cond_{}", *child_index + 1),
                     widget_type: WidgetType::ConditionalNode,
                     slot: None,
@@ -861,17 +1001,10 @@ impl ReverseParser {
                     events: rux_ast::widget::WidgetEvents::default(),
                     bindings: rux_ast::widget::WidgetBindings::default(),
                     animations: Vec::new(),
-                    children: Vec::new(),
+                    children: first_children,
+                    branches,
+                    active_branch,
                 };
-                for arm in &expr_match.arms {
-                    if let Expr::Block(b) = &*arm.body {
-                        let sub_cache = cache.as_deref_mut();
-                        Self::reconcile_egui_block(&mut cond_child, &b.block.stmts, events, patches, false, sub_cache);
-                    } else {
-                        let sub_cache = cache.as_deref_mut();
-                        Self::reconcile_egui_expr(&mut cond_child, &arm.body, &mut 0, events, patches, false, sub_cache);
-                    }
-                }
                 if *child_index < node.children.len() {
                     node.children[*child_index] = cond_child;
                 } else {
@@ -882,10 +1015,25 @@ impl ReverseParser {
             Expr::Closure(closure) => {
                 if let Expr::Block(b) = &*closure.body {
                     let sub_cache = cache.as_deref_mut();
-                    Self::reconcile_egui_block(node, &b.block.stmts, events, patches, is_root_block, sub_cache);
+                    Self::reconcile_egui_block(
+                        node,
+                        &b.block.stmts,
+                        events,
+                        patches,
+                        is_root_block,
+                        sub_cache,
+                    );
                 } else {
                     let sub_cache = cache.as_deref_mut();
-                    Self::reconcile_egui_expr(node, &closure.body, child_index, events, patches, is_root_block, sub_cache);
+                    Self::reconcile_egui_expr(
+                        node,
+                        &closure.body,
+                        child_index,
+                        events,
+                        patches,
+                        is_root_block,
+                        sub_cache,
+                    );
                 }
             }
             Expr::MethodCall(method_call) => {
@@ -927,7 +1075,8 @@ impl ReverseParser {
                     }
                 } else if method_name == "button" {
                     let args: Vec<&Expr> = method_call.args.iter().collect();
-                    let target_node = find_next_matching_child(node, *child_index, WidgetType::Button);
+                    let target_node =
+                        find_next_matching_child(node, *child_index, WidgetType::Button);
                     if let Some(btn_node) = target_node {
                         if let Some(pv) = extract_property_value_from_call_args(&args) {
                             patch_text_value(btn_node, pv, patches);
@@ -936,7 +1085,8 @@ impl ReverseParser {
                     *child_index += 1;
                 } else if method_name == "label" {
                     let args: Vec<&Expr> = method_call.args.iter().collect();
-                    let target_node = find_next_matching_child(node, *child_index, WidgetType::Label);
+                    let target_node =
+                        find_next_matching_child(node, *child_index, WidgetType::Label);
                     if let Some(lbl_node) = target_node {
                         if let Some(pv) = extract_property_value_from_call_args(&args) {
                             patch_text_value(lbl_node, pv, patches);
@@ -959,10 +1109,13 @@ impl ReverseParser {
                     *child_index += 1;
                 } else if method_name == "text_edit_singleline" {
                     *child_index += 1;
-                } else if (method_name == "add" || method_name == "add_sized") && !method_call.args.is_empty() {
+                } else if (method_name == "add" || method_name == "add_sized")
+                    && !method_call.args.is_empty()
+                {
                     let widget_arg = method_call.args.last().unwrap();
                     if let Some((wtype, pv)) = extract_from_egui_add(widget_arg) {
-                        let target_node = find_next_matching_child(node, *child_index, wtype.clone());
+                        let target_node =
+                            find_next_matching_child(node, *child_index, wtype.clone());
                         if let Some(tn) = target_node {
                             if wtype == WidgetType::Image {
                                 patch_image_path(tn, pv.as_str(), patches);
@@ -975,7 +1128,11 @@ impl ReverseParser {
                                 widget_type: wtype.clone(),
                                 slot: None,
                                 properties: rux_ast::widget::WidgetProperties {
-                                    image_path: if wtype == WidgetType::Image { Some(pv.as_str().to_string()) } else { None },
+                                    image_path: if wtype == WidgetType::Image {
+                                        Some(pv.as_str().to_string())
+                                    } else {
+                                        None
+                                    },
                                     ..Default::default()
                                 },
                                 layout: None,
@@ -983,6 +1140,8 @@ impl ReverseParser {
                                 bindings: rux_ast::widget::WidgetBindings::default(),
                                 animations: Vec::new(),
                                 children: Vec::new(),
+                                branches: Vec::new(),
+                                active_branch: None,
                             };
                             patches.push(PropertyPatch {
                                 widget_id: new_child.id.clone(),
@@ -1002,9 +1161,12 @@ impl ReverseParser {
                     }
                 } else if method_name == "image" {
                     let args: Vec<&Expr> = method_call.args.iter().collect();
-                    let img_path = args.first().and_then(|a| extract_image_path_from_expr(a))
+                    let img_path = args
+                        .first()
+                        .and_then(|a| extract_image_path_from_expr(a))
                         .or_else(|| extract_image_path_from_expr(expr));
-                    let target_node = find_next_matching_child(node, *child_index, WidgetType::Image);
+                    let target_node =
+                        find_next_matching_child(node, *child_index, WidgetType::Image);
                     if let Some(img_node) = target_node {
                         if let Some(ref p) = img_path {
                             patch_image_path(img_node, p, patches);
@@ -1023,6 +1185,8 @@ impl ReverseParser {
                             bindings: rux_ast::widget::WidgetBindings::default(),
                             animations: Vec::new(),
                             children: Vec::new(),
+                            branches: Vec::new(),
+                            active_branch: None,
                         };
                         patches.push(PropertyPatch {
                             widget_id: new_child.id.clone(),
@@ -1053,6 +1217,8 @@ impl ReverseParser {
                         bindings: rux_ast::widget::WidgetBindings::default(),
                         animations: Vec::new(),
                         children: Vec::new(),
+                        branches: Vec::new(),
+                        active_branch: None,
                     };
                     if *child_index < node.children.len() {
                         node.children[*child_index] = generic_child;
@@ -1126,9 +1292,11 @@ fn unwrap_call_chain<'a>(expr: &'a Expr) -> UnwrappedCall<'a> {
                 methods,
             };
         }
-        Expr::Path(ExprPath { path, .. }) => {
-            path.segments.last().map(|s| s.ident.to_string()).unwrap_or_default()
-        }
+        Expr::Path(ExprPath { path, .. }) => path
+            .segments
+            .last()
+            .map(|s| s.ident.to_string())
+            .unwrap_or_default(),
         _ => String::new(),
     };
 
@@ -1164,14 +1332,13 @@ fn infer_iced_widget_type(call_info: &UnwrappedCall) -> Option<WidgetType> {
         "progress_bar" => Some(WidgetType::ProgressBar),
         "container" => Some(WidgetType::VBox),
         "scrollable" => Some(WidgetType::ScrollPane),
+        "tooltip" => Some(WidgetType::Tooltip),
         "image" => Some(WidgetType::Image),
-        _ => {
-            match call_info.base_expr {
-                Expr::If(_) | Expr::Match(_) => Some(WidgetType::ConditionalNode),
-                Expr::Call(_) | Expr::MethodCall(_) => Some(WidgetType::GenericWidget),
-                _ => None,
-            }
-        }
+        _ => match call_info.base_expr {
+            Expr::If(_) | Expr::Match(_) => Some(WidgetType::ConditionalNode),
+            Expr::Call(_) | Expr::MethodCall(_) => Some(WidgetType::GenericWidget),
+            _ => None,
+        },
     }
 }
 
@@ -1265,7 +1432,11 @@ fn find_next_matching_child(
         }
     }
 
-    if let Some(pos) = parent.children.iter().position(|c| c.widget_type == target_type) {
+    if let Some(pos) = parent
+        .children
+        .iter()
+        .position(|c| c.widget_type == target_type)
+    {
         return Some(&mut parent.children[pos]);
     }
 
@@ -1289,10 +1460,7 @@ fn extract_state_field_name(args: &[&Expr]) -> Option<String> {
     None
 }
 
-fn find_event_in_block(
-    stmts: &[Stmt],
-    events: &[crate::events::BoundEvent],
-) -> Option<String> {
+fn find_event_in_block(stmts: &[Stmt], events: &[crate::events::BoundEvent]) -> Option<String> {
     for stmt in stmts {
         if let Stmt::Expr(expr, _) = stmt {
             if let Some(variant) = extract_ui_message_variant_from_expr(expr) {
@@ -1482,7 +1650,11 @@ pub fn extract_image_path_from_expr(expr: &Expr) -> Option<String> {
         }
         Expr::Call(ExprCall { args, func, .. }) => {
             let func_ident = extract_path_ident(func).unwrap_or_default();
-            if func_ident == "from_path" || func_ident == "new" || func_ident == "from_bytes" || func_ident == "image" {
+            if func_ident == "from_path"
+                || func_ident == "new"
+                || func_ident == "from_bytes"
+                || func_ident == "image"
+            {
                 if let Some(first) = args.first() {
                     if let Some(p) = extract_image_path_from_expr(first) {
                         return Some(p);
@@ -1556,7 +1728,11 @@ pub fn find_node_mut<'a>(node: &'a mut WidgetNode, target_id: &str) -> Option<&'
     None
 }
 
-pub fn patch_text_value(node: &mut WidgetNode, new_value: PropertyValue, patches: &mut Vec<PropertyPatch>) {
+pub fn patch_text_value(
+    node: &mut WidgetNode,
+    new_value: PropertyValue,
+    patches: &mut Vec<PropertyPatch>,
+) {
     let old_text = node.properties.text.clone();
     let is_diff = match &old_text {
         Some(old) => old != &new_value,
@@ -1603,14 +1779,14 @@ pub fn patch_placeholder(
     new_placeholder: &str,
     patches: &mut Vec<PropertyPatch>,
 ) {
-    patch_placeholder_value(node, PropertyValue::Static(new_placeholder.to_string()), patches);
+    patch_placeholder_value(
+        node,
+        PropertyValue::Static(new_placeholder.to_string()),
+        patches,
+    );
 }
 
-pub fn patch_image_path(
-    node: &mut WidgetNode,
-    new_path: &str,
-    patches: &mut Vec<PropertyPatch>,
-) {
+pub fn patch_image_path(node: &mut WidgetNode, new_path: &str, patches: &mut Vec<PropertyPatch>) {
     let normalized = rux_ast::asset::normalize_image_path(new_path);
     let old_path = node.properties.image_path.clone();
     let is_diff = match &old_path {
@@ -1682,6 +1858,8 @@ mod tests {
             bindings: WidgetBindings::default(),
             animations: Vec::new(),
             children: Vec::new(),
+            branches: Vec::new(),
+            active_branch: None,
         }
     }
 
@@ -1742,8 +1920,9 @@ mod tests {
             }
         "##;
 
-        let report = ReverseParser::patch_document(&mut doc, iced_code, Some(TargetFramework::Iced))
-            .expect("Reverse parsing should succeed");
+        let report =
+            ReverseParser::patch_document(&mut doc, iced_code, Some(TargetFramework::Iced))
+                .expect("Reverse parsing should succeed");
 
         assert_eq!(report.patched_nodes_count, 1);
         assert_eq!(report.patches.len(), 1);
@@ -1776,8 +1955,9 @@ mod tests {
             }
         "##;
 
-        let report = ReverseParser::patch_document(&mut doc, iced_code, Some(TargetFramework::Iced))
-            .expect("Reverse parsing should succeed");
+        let report =
+            ReverseParser::patch_document(&mut doc, iced_code, Some(TargetFramework::Iced))
+                .expect("Reverse parsing should succeed");
 
         assert_eq!(report.patched_nodes_count, 4);
         assert_eq!(
@@ -1818,8 +1998,9 @@ mod tests {
             }
         "##;
 
-        let report = ReverseParser::patch_document(&mut doc, egui_code, Some(TargetFramework::Egui))
-            .expect("Reverse parsing should succeed");
+        let report =
+            ReverseParser::patch_document(&mut doc, egui_code, Some(TargetFramework::Egui))
+                .expect("Reverse parsing should succeed");
 
         assert_eq!(report.patched_nodes_count, 3);
         assert_eq!(
@@ -1898,7 +2079,8 @@ mod tests {
                     button(text("Broken"
         "##;
 
-        let result = ReverseParser::patch_document(&mut doc, broken_code, Some(TargetFramework::Iced));
+        let result =
+            ReverseParser::patch_document(&mut doc, broken_code, Some(TargetFramework::Iced));
         assert!(result.is_err());
         assert_eq!(
             doc.root.children[0].properties.text.as_deref(),
@@ -1924,8 +2106,9 @@ mod tests {
             }
         "##;
 
-        let report = ReverseParser::patch_document(&mut doc, identical_code, Some(TargetFramework::Iced))
-            .expect("Reverse parsing should succeed");
+        let report =
+            ReverseParser::patch_document(&mut doc, identical_code, Some(TargetFramework::Iced))
+                .expect("Reverse parsing should succeed");
 
         assert_eq!(report.patched_nodes_count, 0);
         assert_eq!(report.patches.len(), 0);
@@ -1952,20 +2135,30 @@ mod tests {
             }
         "##;
 
-        let report = ReverseParser::patch_document(&mut doc, iced_code, Some(TargetFramework::Iced))
-            .expect("Reverse parsing should succeed");
+        let report =
+            ReverseParser::patch_document(&mut doc, iced_code, Some(TargetFramework::Iced))
+                .expect("Reverse parsing should succeed");
 
         assert_eq!(doc.root.children.len(), 5);
         assert_eq!(doc.root.children[0].id, "lbl_1");
-        assert_eq!(doc.root.children[0].properties.text.as_deref(), Some("New Header Notification"));
+        assert_eq!(
+            doc.root.children[0].properties.text.as_deref(),
+            Some("New Header Notification")
+        );
         assert_eq!(doc.root.children[0].widget_type, WidgetType::Label);
 
         assert_eq!(doc.root.children[1].id, "btn_submit");
         assert_eq!(doc.root.children[1].widget_type, WidgetType::Button);
-        assert_eq!(doc.root.children[1].properties.text.as_deref(), Some("Submit"));
+        assert_eq!(
+            doc.root.children[1].properties.text.as_deref(),
+            Some("Submit")
+        );
 
         assert_eq!(doc.root.children[2].id, "lbl_status");
-        assert_eq!(doc.root.children[2].properties.text.as_deref(), Some("Welcome"));
+        assert_eq!(
+            doc.root.children[2].properties.text.as_deref(),
+            Some("Welcome")
+        );
 
         assert_eq!(report.patched_nodes_count, 1);
         assert_eq!(report.patches.len(), 2);

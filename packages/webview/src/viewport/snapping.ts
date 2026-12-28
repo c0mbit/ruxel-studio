@@ -260,3 +260,207 @@ export function computeSnapping(
     };
 }
 
+export interface HoverRedlinesResult {
+    readonly guides: readonly GuideLine[];
+    readonly distanceIndicators: readonly DistanceIndicator[];
+}
+
+export function computeParentEdgeRedlines(
+    rect: Rect,
+    parentRect: Rect
+): readonly DistanceIndicator[] {
+    const indicators: DistanceIndicator[] = [];
+    const midX = rect.x + rect.width / 2;
+    const midY = rect.y + rect.height / 2;
+
+    const top = Math.round(rect.y - parentRect.y);
+    if (top > 0) {
+        indicators.push({
+            x1: midX,
+            y1: parentRect.y,
+            x2: midX,
+            y2: rect.y,
+            distance: top,
+            orientation: "vertical",
+        });
+    }
+
+    const bottom = Math.round(parentRect.y + parentRect.height - (rect.y + rect.height));
+    if (bottom > 0) {
+        indicators.push({
+            x1: midX,
+            y1: rect.y + rect.height,
+            x2: midX,
+            y2: parentRect.y + parentRect.height,
+            distance: bottom,
+            orientation: "vertical",
+        });
+    }
+
+    const left = Math.round(rect.x - parentRect.x);
+    if (left > 0) {
+        indicators.push({
+            x1: parentRect.x,
+            y1: midY,
+            x2: rect.x,
+            y2: midY,
+            distance: left,
+            orientation: "horizontal",
+        });
+    }
+
+    const right = Math.round(parentRect.x + parentRect.width - (rect.x + rect.width));
+    if (right > 0) {
+        indicators.push({
+            x1: rect.x + rect.width,
+            y1: midY,
+            x2: parentRect.x + parentRect.width,
+            y2: midY,
+            distance: right,
+            orientation: "horizontal",
+        });
+    }
+
+    return indicators;
+}
+
+export function computeHoverRedlines(
+    selectedRect: Rect,
+    hoveredRect: Rect | null,
+    parentRect: Rect | null
+): HoverRedlinesResult {
+    const guides: GuideLine[] = [];
+    const distanceIndicators: DistanceIndicator[] = [];
+
+    if (!hoveredRect) {
+        if (parentRect) {
+            return {
+                guides,
+                distanceIndicators: computeParentEdgeRedlines(selectedRect, parentRect),
+            };
+        }
+        return { guides, distanceIndicators };
+    }
+
+    const selRight = selectedRect.x + selectedRect.width;
+    const selBottom = selectedRect.y + selectedRect.height;
+    const selMidX = selectedRect.x + selectedRect.width / 2;
+    const selMidY = selectedRect.y + selectedRect.height / 2;
+
+    const hovRight = hoveredRect.x + hoveredRect.width;
+    const hovBottom = hoveredRect.y + hoveredRect.height;
+    const hovMidX = hoveredRect.x + hoveredRect.width / 2;
+    const hovMidY = hoveredRect.y + hoveredRect.height / 2;
+
+    const isContaining =
+        hoveredRect.x <= selectedRect.x &&
+        hoveredRect.y <= selectedRect.y &&
+        hovRight >= selRight &&
+        hovBottom >= selBottom;
+
+    if (isContaining) {
+        return {
+            guides,
+            distanceIndicators: computeParentEdgeRedlines(selectedRect, hoveredRect),
+        };
+    }
+
+    const verticalOverlap = selectedRect.y < hovBottom && selBottom > hoveredRect.y;
+    const horizontalOverlap = selectedRect.x < hovRight && selRight > hoveredRect.x;
+
+    if (horizontalOverlap || !verticalOverlap) {
+        if (selBottom < hoveredRect.y) {
+            const d = Math.round(hoveredRect.y - selBottom);
+            const x = horizontalOverlap
+                ? (Math.max(selectedRect.x, hoveredRect.x) + Math.min(selRight, hovRight)) / 2
+                : selMidX;
+            distanceIndicators.push({
+                x1: x,
+                y1: selBottom,
+                x2: x,
+                y2: hoveredRect.y,
+                distance: d,
+                orientation: "vertical",
+            });
+        } else if (hovBottom < selectedRect.y) {
+            const d = Math.round(selectedRect.y - hovBottom);
+            const x = horizontalOverlap
+                ? (Math.max(selectedRect.x, hoveredRect.x) + Math.min(selRight, hovRight)) / 2
+                : selMidX;
+            distanceIndicators.push({
+                x1: x,
+                y1: hovBottom,
+                x2: x,
+                y2: selectedRect.y,
+                distance: d,
+                orientation: "vertical",
+            });
+        }
+    }
+
+    if (verticalOverlap || !horizontalOverlap) {
+        if (selRight < hoveredRect.x) {
+            const d = Math.round(hoveredRect.x - selRight);
+            const y = verticalOverlap
+                ? (Math.max(selectedRect.y, hoveredRect.y) + Math.min(selBottom, hovBottom)) / 2
+                : selMidY;
+            distanceIndicators.push({
+                x1: selRight,
+                y1: y,
+                x2: hoveredRect.x,
+                y2: y,
+                distance: d,
+                orientation: "horizontal",
+            });
+        } else if (hovRight < selectedRect.x) {
+            const d = Math.round(selectedRect.x - hovRight);
+            const y = verticalOverlap
+                ? (Math.max(selectedRect.y, hoveredRect.y) + Math.min(selBottom, hovBottom)) / 2
+                : selMidY;
+            distanceIndicators.push({
+                x1: hovRight,
+                y1: y,
+                x2: selectedRect.x,
+                y2: y,
+                distance: d,
+                orientation: "horizontal",
+            });
+        }
+    }
+
+    const alignTolerance = 2;
+    const xChecks: readonly [number, number][] = [
+        [selectedRect.x, hoveredRect.x],
+        [selMidX, hovMidX],
+        [selRight, hovRight],
+    ];
+    for (const [a, b] of xChecks) {
+        if (Math.abs(a - b) <= alignTolerance) {
+            guides.push({
+                orientation: "vertical",
+                position: b,
+                start: Math.min(selectedRect.y, hoveredRect.y) - 16,
+                end: Math.max(selBottom, hovBottom) + 16,
+            });
+        }
+    }
+
+    const yChecks: readonly [number, number][] = [
+        [selectedRect.y, hoveredRect.y],
+        [selMidY, hovMidY],
+        [selBottom, hovBottom],
+    ];
+    for (const [a, b] of yChecks) {
+        if (Math.abs(a - b) <= alignTolerance) {
+            guides.push({
+                orientation: "horizontal",
+                position: b,
+                start: Math.min(selectedRect.x, hoveredRect.x) - 16,
+                end: Math.max(selRight, hovRight) + 16,
+            });
+        }
+    }
+
+    return { guides, distanceIndicators };
+}
+

@@ -8,6 +8,8 @@ import {
     type WidgetEvents,
     type WidgetBindings,
     type AnimationDefinition,
+    type CanvasAnnotation,
+    type ScreenDefinition,
     type ProjectMetadata,
     type WindowConfig,
     type AssetRegistry,
@@ -521,6 +523,27 @@ export class CrdtDocumentBridge {
                 } else if (metaMap.has("i18n")) {
                     metaMap.delete("i18n");
                 }
+                if (document.annotations !== undefined && document.annotations.length > 0) {
+                    if (JSON.stringify(metaMap.get("annotations")) !== JSON.stringify(document.annotations)) {
+                        metaMap.set("annotations", document.annotations);
+                    }
+                } else if (metaMap.has("annotations")) {
+                    metaMap.delete("annotations");
+                }
+                if (document.screens !== undefined && document.screens.length > 0) {
+                    if (JSON.stringify(metaMap.get("screens")) !== JSON.stringify(document.screens)) {
+                        metaMap.set("screens", document.screens);
+                    }
+                } else if (metaMap.has("screens")) {
+                    metaMap.delete("screens");
+                }
+                if (document.active_screen !== undefined) {
+                    if (metaMap.get("active_screen") !== document.active_screen) {
+                        metaMap.set("active_screen", document.active_screen);
+                    }
+                } else if (metaMap.has("active_screen")) {
+                    metaMap.delete("active_screen");
+                }
 
                 const themeMap = this.ydoc.getMap<unknown>("theme");
                 if (JSON.stringify(themeMap.toJSON()) !== JSON.stringify(document.theme)) {
@@ -567,6 +590,9 @@ export class CrdtDocumentBridge {
         const schemaVersion = metaMap.get("schema_version") as string | undefined;
         const docVersion = metaMap.get("version") as string | undefined;
         const i18n = metaMap.get("i18n") as I18nConfig | undefined;
+        const annotations = metaMap.get("annotations") as readonly CanvasAnnotation[] | undefined;
+        const screens = metaMap.get("screens") as readonly ScreenDefinition[] | undefined;
+        const activeScreen = metaMap.get("active_screen") as string | undefined;
         const metadata = (metaMap.get("metadata") as ProjectMetadata) ?? {
             name: "RuxelProject",
             version: "0.1.0",
@@ -608,6 +634,9 @@ export class CrdtDocumentBridge {
             window: windowProps,
             assets,
             ...(i18n ? { i18n } : {}),
+            ...(annotations && annotations.length > 0 ? { annotations } : {}),
+            ...(screens && screens.length > 0 ? { screens } : {}),
+            ...(activeScreen ? { active_screen: activeScreen } : {}),
             theme,
             ...(components ? { components } : {}),
             root,

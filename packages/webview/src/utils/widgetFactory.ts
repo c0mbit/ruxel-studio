@@ -28,6 +28,7 @@ export const PALETTE_CATEGORIES: readonly PaletteCategory[] = [
             "split_pane",
             "tab_pane",
             "accordion",
+            "tooltip",
         ],
     },
     {
@@ -82,6 +83,7 @@ const CONTAINER_TYPES: ReadonlySet<WidgetType> = new Set<WidgetType>([
     "split_pane",
     "tab_pane",
     "accordion",
+    "tooltip",
     "menu_bar",
     "menu",
     "tree_view",
@@ -103,6 +105,7 @@ const WIDGET_TYPE_LABELS: Readonly<Record<WidgetType, string>> = {
     split_pane: "SplitPane",
     tab_pane: "TabPane",
     accordion: "Accordion",
+    tooltip: "Tooltip",
     button: "Button",
     label: "Label",
     text_input: "TextInput",
@@ -150,6 +153,7 @@ const WIDGET_TYPE_ICONS: Readonly<Record<WidgetType, string>> = {
     split_pane: "⬛",
     tab_pane: "📑",
     accordion: "🪗",
+    tooltip: "💬",
     button: "🔘",
     label: "🏷️",
     text_input: "📝",
@@ -215,6 +219,13 @@ export function collectAllIds(node: WidgetNode): Set<string> {
         if (current.children) {
             for (const child of current.children) {
                 stack.push(child);
+            }
+        }
+        if (current.branches) {
+            for (const branch of current.branches) {
+                for (const child of branch.children) {
+                    stack.push(child);
+                }
             }
         }
     }
@@ -316,6 +327,15 @@ function getDefaultConfig(widgetType: WidgetType): DefaultWidgetConfig {
             };
         case "accordion":
             return { width: 300, height: 400 };
+        case "tooltip":
+            return {
+                width: 160,
+                height: 44,
+                properties: {
+                    tooltip_text: "Helpful tooltip",
+                    tooltip_position: "top",
+                },
+            };
         case "button":
             return {
                 width: 120,
@@ -536,6 +556,52 @@ export function createDefaultWidgetNode(
         properties: config.properties ?? {},
         layout,
         children: isContainerWidget(widgetType) ? (config.children ?? []) : undefined,
+        ...(widgetType === "conditional_node"
+            ? {
+                  active_branch: "loading",
+                  branches: [
+                      {
+                          id: "loading",
+                          label: "Loading",
+                          condition_expr: "ViewState::Loading",
+                          children: [
+                              {
+                                  id: `${id}_loading_lbl`,
+                                  widget_type: "label",
+                                  properties: { text: "Loading..." },
+                                  children: [],
+                              },
+                          ],
+                      },
+                      {
+                          id: "error",
+                          label: "Error",
+                          condition_expr: "ViewState::Error",
+                          children: [
+                              {
+                                  id: `${id}_error_lbl`,
+                                  widget_type: "label",
+                                  properties: { text: "Something went wrong", text_color: "#f87171" },
+                                  children: [],
+                              },
+                          ],
+                      },
+                      {
+                          id: "success",
+                          label: "Success",
+                          condition_expr: "ViewState::Success",
+                          children: [
+                              {
+                                  id: `${id}_success_lbl`,
+                                  widget_type: "label",
+                                  properties: { text: "Loaded successfully", text_color: "#34d399" },
+                                  children: [],
+                              },
+                          ],
+                      },
+                  ],
+              }
+            : {}),
     };
 }
 

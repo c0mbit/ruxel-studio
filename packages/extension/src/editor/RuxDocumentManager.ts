@@ -7,8 +7,10 @@ import {
     type DaemonStatus,
     type DaemonValidationResult,
     type ExtensionToWebviewMessage,
+    type ProposedFileDiff,
     type ResolvedAssetItem,
     type RuxDocument,
+    type SyncMode,
     type TargetFramework,
     type TargetLanguage,
     type TeamPreset,
@@ -30,6 +32,11 @@ import {
     resolveAssetPath,
     resolveAstAssets,
 } from "./AssetResolver";
+import {
+    buildPreviewUri,
+    type DiffPreviewContentProvider,
+} from "./DiffPreviewContentProvider";
+import { DiffPreviewCoordinator } from "./DiffPreviewService";
 import {
     extractNodeHandlerNames,
     findNodeLineInRustCode,
@@ -53,6 +60,7 @@ export interface RuxDocumentManagerOptions {
     readonly secrets?: vscode.SecretStorage;
     readonly outputChannel?: vscode.OutputChannel;
     readonly syncServerManager?: SyncServerManager;
+    readonly diffContentProvider?: DiffPreviewContentProvider;
     readonly initialAllowedPreviewPorts?: ReadonlySet<number>;
     readonly refreshWebviewHtmlForPorts?: (ports: readonly number[]) => void;
 }
@@ -61,6 +69,7 @@ export class RuxDocumentManager implements vscode.Disposable {
     private isDisposed: boolean = false;
     private lastSentText: string = "";
     private readonly recentWriteHashes = new Set<string>();
+    private readonly writeHashTimers = new Set<NodeJS.Timeout>();
     private revision: number = 0;
     private validationDebounceTimer: NodeJS.Timeout | null = null;
     private readonly documentDebouncer = new SmartDebounceController<string>(300);
@@ -70,6 +79,9 @@ export class RuxDocumentManager implements vscode.Disposable {
     private readonly allowedPreviewPorts: Set<number>;
     private readonly outputChannel?: vscode.OutputChannel;
     private readonly syncServerManager?: SyncServerManager;
+    private readonly diffContentProvider?: DiffPreviewContentProvider;
+    private readonly diffCoordinator = new DiffPreviewCoordinator();
+    private lastSyncedRuxText: string | null = null;
     private readonly refreshWebviewHtmlForPorts?: (ports: readonly number[]) => void;
     private pendingWasmPreviewResult: Extract<
         ExtensionToWebviewMessage,
@@ -87,6 +99,7 @@ export class RuxDocumentManager implements vscode.Disposable {
         this.allowedPreviewPorts = new Set(options?.initialAllowedPreviewPorts ?? []);
         this.outputChannel = options?.outputChannel;
         this.syncServerManager = options?.syncServerManager;
+        this.diffContentProvider = options?.diffContentProvider;
         this.refreshWebviewHtmlForPorts = options?.refreshWebviewHtmlForPorts;
         this.hotReloadService = new HotReloadService((payload) => {
             this.postMessage({
@@ -196,13 +209,15 @@ export class RuxDocumentManager implements vscode.Disposable {
                 }
                 if (
                     event.affectsConfiguration("ruxel.collaboration.enabled") ||
-                    event.affectsConfiguration("ruxel.defaultFramework")
+                    event.affectsConfiguration("ruxel.defaultFramework") ||
+                    event.affectsConfiguration("ruxel.syncMode")
                 ) {
                     const cfg = this.getEditorConfig();
                     this.postMessage({
                         type: "CONFIG_UPDATE",
                         collaborationEnabled: cfg.collaborationEnabled,
                         defaultFramework: cfg.defaultFramework,
+                        syncMode: cfg.syncMode,
                     });
                 }
             })
@@ -212,13 +227,16 @@ export class RuxDocumentManager implements vscode.Disposable {
     private getEditorConfig(): {
         collaborationEnabled: boolean;
         defaultFramework: TargetFramework;
+        syncMode: SyncMode;
     } {
         const cfg = vscode.workspace.getConfiguration("ruxel");
         const collaborationEnabled = cfg.get<boolean>("collaboration.enabled", false);
         const defaultFramework = cfg.get<TargetFramework>("defaultFramework", "iced");
+        const syncMode = cfg.get<SyncMode>("syncMode", "auto-apply");
         return {
             collaborationEnabled,
             defaultFramework,
+            syncMode,
         };
     }
 
@@ -226,9 +244,11 @@ export class RuxDocumentManager implements vscode.Disposable {
         const normalized = text.replace(/\r\n/g, "\n");
         this.lastSentText = text;
         this.recentWriteHashes.add(normalized);
-        setTimeout(() => {
+        const timer = setTimeout(() => {
+            this.writeHashTimers.delete(timer);
             this.recentWriteHashes.delete(normalized);
         }, 1000);
+        this.writeHashTimers.add(timer);
     }
 
     private handleWebviewMessage(message: WebviewToExtensionMessage): void {
@@ -378,6 +398,44 @@ export class RuxDocumentManager implements vscode.Disposable {
             case "OPEN_DOCS_URL":
                 void this.handleOpenDocsUrl(message.url);
                 break;
+            case "CONFIRM_DIFF_PREVIEW":
+                void this.handleConfirmDiffPreview(message.previewId);
+                break;
+            case "DISCARD_DIFF_PREVIEW":
+                this.handleDiscardDiffPreview(message.previewId);
+                break;
+            case "EXPORT_AGENT_WIREFRAME_REQUEST":
+                void this.exportAgentWireframe(
+                    message.rawText,
+                    message.destination,
+                    Boolean(message.includeSnapshot),
+                    message.targetFramework,
+                    message.outputPath
+                );
+                break;
+            case "COPY_AGENT_FEEDBACK_PROMPT":
+                void this.copyAgentFeedbackPrompt(
+                    message.rawText,
+                    message.targetFramework
+                );
+                break;
+            case "FIGMA_TOKENS_IMPORT_REQUEST":
+                void this.importFigmaTokens(
+                    message.rawText,
+                    message.tokensJson,
+                    Boolean(message.writeThemeFile),
+                    message.targetFramework
+                );
+                break;
+            case "SYNC_UNDO_REQUEST":
+                void this.handleSyncHistory("undo");
+                break;
+            case "SYNC_REDO_REQUEST":
+                void this.handleSyncHistory("redo");
+                break;
+            case "COPY_TO_CLIPBOARD":
+                void this.handleCopyToClipboard(message.text);
+                break;
         }
     }
 
@@ -417,6 +475,23 @@ export class RuxDocumentManager implements vscode.Disposable {
         this.postSyncServerStatus(nextStatus);
     }
 
+    private async handleCopyToClipboard(text: string): Promise<void> {
+        if (this.isDisposed) {
+            return;
+        }
+        try {
+            await vscode.env.clipboard.writeText(text);
+        } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            this.logIpc(`ERROR clipboard write failed: ${msg}`);
+            this.postMessage({
+                type: "ERROR",
+                code: "CLIPBOARD_FAILED",
+                message: `Failed to copy text to clipboard: ${msg}`,
+            });
+        }
+    }
+
     private async handleOpenDocsUrl(url: string): Promise<void> {
         if (!isAllowedDocsUrl(url)) {
             this.logIpc(`Blocked disallowed docs URL: ${String(url)}`);
@@ -434,6 +509,215 @@ export class RuxDocumentManager implements vscode.Disposable {
             this.postMessage({
                 type: "DAEMON_STATUS",
                 status: this.daemonClient.status,
+            });
+        }
+    }
+
+    private async handleSyncHistory(direction: "undo" | "redo"): Promise<void> {
+        if (this.isDisposed) {
+            return;
+        }
+        const docKey = this.document.uri.fsPath;
+        try {
+            const outcome =
+                direction === "undo"
+                    ? await this.daemonClient.undoSync(docKey)
+                    : await this.daemonClient.redoSync(docKey);
+
+            let parsedDoc: RuxDocument | undefined;
+            if (outcome.applied && outcome.rux_content) {
+                const parsed = parseRuxDocument(outcome.rux_content);
+                if (parsed) {
+                    parsedDoc = parsed;
+                    await this.applyTextEditWithoutEcho(outcome.rux_content);
+                }
+                const docDir = path.dirname(this.document.uri.fsPath);
+                const allowedRoots = [
+                    docDir,
+                    ...(vscode.workspace.workspaceFolders || []).map((f) => f.uri.fsPath),
+                ];
+                for (const restoredPath of outcome.restored_files) {
+                    if (!isPathContainedInRoots(restoredPath, allowedRoots)) {
+                        this.logIpc(`Blocked out-of-root restored file: ${restoredPath}`);
+                        continue;
+                    }
+                    const openDoc = vscode.workspace.textDocuments.find(
+                        (d) =>
+                            path.resolve(d.uri.fsPath).toLowerCase() ===
+                            path.resolve(restoredPath).toLowerCase()
+                    );
+                    if (openDoc && fs.existsSync(restoredPath)) {
+                        const diskText = fs.readFileSync(restoredPath, "utf8");
+                        if (openDoc.getText() !== diskText) {
+                            const wasDirty = openDoc.isDirty;
+                            const fullRange = new vscode.Range(
+                                openDoc.positionAt(0),
+                                openDoc.positionAt(openDoc.getText().length)
+                            );
+                            const edit = new vscode.WorkspaceEdit();
+                            edit.replace(openDoc.uri, fullRange, diskText);
+                            await vscode.workspace.applyEdit(edit);
+                            if (!wasDirty) {
+                                await openDoc.save();
+                            }
+                        }
+                    }
+                }
+            }
+
+            this.postMessage({
+                type: "SYNC_HISTORY_RESULT",
+                direction,
+                applied: outcome.applied,
+                summary: outcome.summary,
+                ruxContent: outcome.rux_content,
+                document: parsedDoc,
+                restoredFiles: outcome.restored_files,
+                canUndo: outcome.can_undo,
+                canRedo: outcome.can_redo,
+            });
+        } catch (err) {
+            this.postMessage({
+                type: "SYNC_HISTORY_RESULT",
+                direction,
+                applied: false,
+                restoredFiles: [],
+                canUndo: false,
+                canRedo: false,
+                error: err instanceof Error ? err.message : String(err),
+            });
+        }
+    }
+
+    private async applyTextEditWithoutEcho(nextText: string): Promise<void> {
+        await this.enqueueDocumentEdit(async () => {
+            if (this.isDisposed) {
+                return false;
+            }
+            const currentText = this.document.getText();
+            if (currentText === nextText) {
+                return false;
+            }
+            this.recordWrittenText(nextText);
+            const fullRange = new vscode.Range(
+                this.document.positionAt(0),
+                this.document.positionAt(currentText.length)
+            );
+            const edit = new vscode.WorkspaceEdit();
+            edit.replace(this.document.uri, fullRange, nextText);
+            return vscode.workspace.applyEdit(edit);
+        });
+    }
+
+    private async importFigmaTokens(
+        rawText: string,
+        tokensJson: string,
+        writeThemeFile: boolean,
+        targetFramework?: TargetFramework
+    ): Promise<void> {
+        if (this.isDisposed) {
+            return;
+        }
+        try {
+            const result = await this.daemonClient.importFigmaTokens({
+                content: rawText || this.document.getText(),
+                tokens_json: tokensJson,
+                target_framework: targetFramework,
+            });
+
+            let themeFilePath: string | undefined;
+            if (writeThemeFile && result.theme_file?.content) {
+                const docDir = path.dirname(this.document.uri.fsPath);
+                const allowedRoots = [
+                    docDir,
+                    ...(vscode.workspace.workspaceFolders || []).map((f) => f.uri.fsPath),
+                ];
+                const targetFilename = path.basename(result.theme_file.filename || "theme.rs");
+                if (!targetFilename || targetFilename === "." || targetFilename === "..") {
+                    throw new Error(`Invalid theme output filename: ${result.theme_file.filename}`);
+                }
+                const fullPath = path.resolve(docDir, targetFilename);
+                if (!isPathContainedInRoots(fullPath, allowedRoots)) {
+                    throw new Error(`Theme output path outside authorized workspace root: ${fullPath}`);
+                }
+
+                const { syncMode } = this.getEditorConfig();
+                const originalContent = fs.existsSync(fullPath)
+                    ? fs.readFileSync(fullPath, "utf8")
+                    : "";
+
+                if (syncMode === "review-diff" && originalContent !== result.theme_file.content) {
+                    this.supersedePendingDiffSessions();
+                    const previewId = `diff_theme_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+                    const fileDiff: ProposedFileDiff = {
+                        path: fullPath,
+                        relative_path: targetFilename,
+                        original_content: originalContent,
+                        proposed_content: result.theme_file.content,
+                        unified_diff: "",
+                        has_changes: true,
+                    };
+                    this.diffCoordinator.registerSession({
+                        previewId,
+                        outputDir: docDir,
+                        ruxPath: this.document.uri.fsPath,
+                        targetFramework,
+                        files: [fileDiff],
+                        allowedRoots,
+                    });
+                    if (this.diffContentProvider) {
+                        const proposedUri = buildPreviewUri(previewId, targetFilename, "proposed");
+                        this.diffContentProvider.setContent(proposedUri, result.theme_file.content);
+                        if (!fs.existsSync(fullPath)) {
+                            const originalUri = buildPreviewUri(previewId, targetFilename, "original");
+                            this.diffContentProvider.setContent(originalUri, "");
+                        }
+                        const leftUri = fs.existsSync(fullPath)
+                            ? vscode.Uri.file(fullPath)
+                            : buildPreviewUri(previewId, targetFilename, "original");
+                        await vscode.commands.executeCommand(
+                            "vscode.diff",
+                            leftUri,
+                            proposedUri,
+                            `Ruxel Diff: ${targetFilename}`
+                        );
+                    }
+                    this.postMessage({
+                        type: "DIFF_PREVIEW_PENDING",
+                        previewId,
+                        files: [fileDiff],
+                        outputDir: docDir,
+                        targetFramework,
+                    });
+                } else {
+                    const writeResult = await writeThemeFileValidated(
+                        docDir,
+                        allowedRoots,
+                        targetFilename,
+                        result.theme_file.content
+                    );
+                    if (!writeResult.success) {
+                        throw new Error(writeResult.error || "Failed to write theme file.");
+                    }
+                    themeFilePath = writeResult.filePath;
+                }
+            }
+
+            this.postMessage({
+                type: "FIGMA_TOKENS_IMPORT_RESULT",
+                success: true,
+                document: result.document,
+                theme: result.theme,
+                themeFile: result.theme_file,
+                themeFilePath,
+                importedCounts: result.imported_counts,
+                warnings: result.warnings,
+            });
+        } catch (err) {
+            this.postMessage({
+                type: "FIGMA_TOKENS_IMPORT_RESULT",
+                success: false,
+                error: err instanceof Error ? err.message : String(err),
             });
         }
     }
@@ -516,7 +800,11 @@ export class RuxDocumentManager implements vscode.Disposable {
                                 viewColumn: vscode.ViewColumn.Beside,
                                 preview: false,
                             });
-                        } catch {}
+                        } catch (openErr) {
+                            this.outputChannel?.appendLine(
+                                `[theme] Unable to open theme file: ${openErr instanceof Error ? openErr.message : String(openErr)}`
+                            );
+                        }
                     }
                 });
         } catch (error) {
@@ -793,7 +1081,11 @@ export class RuxDocumentManager implements vscode.Disposable {
                 if (parsed && typeof parsed === "object") {
                     textToSave = serializeRuxDocument(parsed as Record<string, unknown>);
                 }
-            } catch {}
+            } catch (parseErr) {
+                this.outputChannel?.appendLine(
+                    `[save] Keeping raw document text after JSON parse failure: ${parseErr instanceof Error ? parseErr.message : String(parseErr)}`
+                );
+            }
             await this.applyWebviewDocumentChange(textToSave, "Save Document");
         }
         const saved = await this.document.save();
@@ -808,7 +1100,7 @@ export class RuxDocumentManager implements vscode.Disposable {
             const rawText = this.document.getText();
             this.lastSentText = rawText;
             const parsed = parseRuxDocumentWithError(rawText);
-            const { collaborationEnabled, defaultFramework } = this.getEditorConfig();
+            const { collaborationEnabled, defaultFramework, syncMode } = this.getEditorConfig();
 
             this.postMessage({
                 type: "DOCUMENT_INIT",
@@ -821,6 +1113,7 @@ export class RuxDocumentManager implements vscode.Disposable {
                 parseError: parsed.parseError,
                 collaborationEnabled,
                 defaultFramework,
+                syncMode,
             });
 
             this.postMessage({
@@ -832,6 +1125,7 @@ export class RuxDocumentManager implements vscode.Disposable {
                 type: "CONFIG_UPDATE",
                 collaborationEnabled,
                 defaultFramework,
+                syncMode,
             });
 
             this.postSyncServerStatus(
@@ -1040,7 +1334,11 @@ export class RuxDocumentManager implements vscode.Disposable {
         try {
             const parsed = JSON.parse(newText) as RuxDocument;
             void this.resolveAndSendAssets(parsed);
-        } catch {}
+        } catch (parseErr) {
+            this.outputChannel?.appendLine(
+                `[assets] Skipping asset resolution for invalid JSON: ${parseErr instanceof Error ? parseErr.message : String(parseErr)}`
+            );
+        }
     }
 
     private async applyCrdtDeltaChange(
@@ -1203,10 +1501,13 @@ export class RuxDocumentManager implements vscode.Disposable {
             return;
         }
 
-        const outputDir =
-            customOutputDir || path.dirname(this.document.uri.fsPath);
-
         const docDir = path.dirname(this.document.uri.fsPath);
+        const outputDir = customOutputDir
+            ? path.isAbsolute(customOutputDir)
+                ? customOutputDir
+                : path.resolve(docDir, customOutputDir)
+            : docDir;
+
         const allowedRoots = [
             docDir,
             ...(vscode.workspace.workspaceFolders || []).map((f) => f.uri.fsPath),
@@ -1233,6 +1534,18 @@ export class RuxDocumentManager implements vscode.Disposable {
 
         try {
             const contentToExport = rawTextOverride || this.document.getText();
+            const { syncMode } = this.getEditorConfig();
+            if (syncMode === "review-diff") {
+                await this.openExportDiffPreview({
+                    content: contentToExport,
+                    outputDir,
+                    allowedRoots,
+                    targetLanguage,
+                    targetFramework,
+                    frameworkLabel,
+                });
+                return;
+            }
             const result = await this.daemonClient.exportCode({
                 content: contentToExport,
                 output_dir: outputDir,
@@ -1240,6 +1553,7 @@ export class RuxDocumentManager implements vscode.Disposable {
                 target_language: targetLanguage,
                 target_framework: targetFramework,
             });
+            this.lastSyncedRuxText = contentToExport;
 
             void this.daemonClient.watchTarget({
                 watch_dir: outputDir,
@@ -1266,8 +1580,10 @@ export class RuxDocumentManager implements vscode.Disposable {
                                 viewColumn: vscode.ViewColumn.Beside,
                                 preview: false,
                             });
-                        } catch {
-                            
+                        } catch (openErr) {
+                            this.outputChannel?.appendLine(
+                                `[export] Unable to open generated view file: ${openErr instanceof Error ? openErr.message : String(openErr)}`
+                            );
                         }
                     }
                 });
@@ -1281,6 +1597,331 @@ export class RuxDocumentManager implements vscode.Disposable {
                 code: "EXPORT_FAILED",
                 message,
             });
+        }
+    }
+
+    private async openExportDiffPreview(params: {
+        readonly content: string;
+        readonly outputDir: string;
+        readonly allowedRoots: readonly string[];
+        readonly targetLanguage?: TargetLanguage;
+        readonly targetFramework?: TargetFramework;
+        readonly frameworkLabel: string;
+    }): Promise<void> {
+        const preview = await this.daemonClient.previewExportDiff({
+            content: params.content,
+            output_dir: params.outputDir,
+            rux_path: this.document.uri.fsPath,
+            target_language: params.targetLanguage,
+            target_framework: params.targetFramework,
+        });
+
+        const changedFiles: readonly ProposedFileDiff[] = preview.files.filter(
+            (file) => file.has_changes
+        );
+
+        if (changedFiles.length === 0) {
+            void vscode.window.showInformationMessage(
+                `Ruxel Studio: ${params.frameworkLabel} output is already up to date.`
+            );
+            return;
+        }
+
+        this.supersedePendingDiffSessions();
+        const previewId = `diff_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+        this.diffCoordinator.registerSession({
+            previewId,
+            outputDir: params.outputDir,
+            ruxPath: this.document.uri.fsPath,
+            targetFramework: params.targetFramework,
+            files: changedFiles,
+            allowedRoots: params.allowedRoots,
+        });
+
+        const primaryFile = changedFiles[0];
+        if (this.diffContentProvider) {
+            for (const file of changedFiles) {
+                const proposedUri = buildPreviewUri(
+                    previewId,
+                    file.relative_path,
+                    "proposed"
+                );
+                this.diffContentProvider.setContent(
+                    proposedUri,
+                    file.proposed_content
+                );
+                if (!fs.existsSync(file.path)) {
+                    const originalUri = buildPreviewUri(
+                        previewId,
+                        file.relative_path,
+                        "original"
+                    );
+                    this.diffContentProvider.setContent(originalUri, "");
+                }
+            }
+
+            const leftUri = fs.existsSync(primaryFile.path)
+                ? vscode.Uri.file(primaryFile.path)
+                : buildPreviewUri(previewId, primaryFile.relative_path, "original");
+            const rightUri = buildPreviewUri(
+                previewId,
+                primaryFile.relative_path,
+                "proposed"
+            );
+            await vscode.commands.executeCommand(
+                "vscode.diff",
+                leftUri,
+                rightUri,
+                `Ruxel Patch Preview: ${primaryFile.relative_path}`,
+                { viewColumn: vscode.ViewColumn.Beside, preview: true }
+            );
+        }
+
+        this.postMessage({
+            type: "DIFF_PREVIEW_PENDING",
+            previewId,
+            files: changedFiles,
+            outputDir: params.outputDir,
+            targetFramework: params.targetFramework,
+        });
+
+        const applyAction = "Apply Changes";
+        const discardAction = "Discard";
+        void vscode.window
+            .showInformationMessage(
+                `Ruxel Studio: ${changedFiles.length} file(s) ready to update (${params.frameworkLabel}).`,
+                applyAction,
+                discardAction
+            )
+            .then((choice) => {
+                if (!this.diffCoordinator.getSession(previewId)) {
+                    return;
+                }
+                if (choice === applyAction) {
+                    void this.handleConfirmDiffPreview(previewId);
+                } else if (choice === discardAction) {
+                    this.handleDiscardDiffPreview(previewId);
+                }
+            });
+    }
+
+    private cleanupPreviewUris(
+        previewId: string,
+        files: readonly ProposedFileDiff[]
+    ): void {
+        if (!this.diffContentProvider) {
+            return;
+        }
+        for (const file of files) {
+            this.diffContentProvider.deleteContent(
+                buildPreviewUri(previewId, file.relative_path, "original")
+            );
+            this.diffContentProvider.deleteContent(
+                buildPreviewUri(previewId, file.relative_path, "proposed")
+            );
+        }
+    }
+
+    private supersedePendingDiffSessions(): void {
+        const docPath = this.document.uri.fsPath;
+        for (const existing of this.diffCoordinator.listSessions()) {
+            if (existing.ruxPath === docPath) {
+                this.diffCoordinator.discardSession(existing.previewId);
+                this.cleanupPreviewUris(existing.previewId, existing.files);
+            }
+        }
+    }
+
+    private async handleConfirmDiffPreview(previewId: string): Promise<void> {
+        const session = this.diffCoordinator.getSession(previewId);
+        if (!session) {
+            return;
+        }
+        const applyResult = await this.diffCoordinator.applySession(previewId);
+        this.cleanupPreviewUris(previewId, session.files);
+
+        if (applyResult.applied) {
+            const currentRuxText = this.document.getText();
+            try {
+                await this.daemonClient.recordSyncHistory({
+                    doc_key: this.document.uri.fsPath,
+                    summary: "Apply diff preview",
+                    rux_before: this.lastSyncedRuxText ?? currentRuxText,
+                    rux_after: currentRuxText,
+                    files: session.files.map((file) => ({
+                        path: file.path,
+                        before: file.original_content.length > 0 ? file.original_content : null,
+                        after: file.proposed_content,
+                    })),
+                });
+            } catch (histErr) {
+                this.outputChannel?.appendLine(
+                    `[history] Failed to record diff preview history: ${histErr instanceof Error ? histErr.message : String(histErr)}`
+                );
+            }
+            this.lastSyncedRuxText = currentRuxText;
+            void this.daemonClient.watchTarget({
+                watch_dir: session.outputDir,
+                rux_path: this.document.uri.fsPath,
+                target_framework: session.targetFramework,
+            });
+            this.postMessage({
+                type: "DIFF_PREVIEW_RESOLVED",
+                previewId,
+                applied: true,
+                message: `Applied ${applyResult.writtenPaths.length} file(s).`,
+            });
+            void vscode.window.showInformationMessage(
+                `Ruxel Studio: Applied patch to ${applyResult.writtenPaths.length} file(s).`
+            );
+        } else {
+            this.postMessage({
+                type: "DIFF_PREVIEW_RESOLVED",
+                previewId,
+                applied: false,
+                message: applyResult.error,
+            });
+            void vscode.window.showErrorMessage(
+                `Ruxel Studio: Failed to apply patch: ${applyResult.error ?? "unknown error"}`
+            );
+        }
+    }
+
+    private handleDiscardDiffPreview(previewId: string): void {
+        const session = this.diffCoordinator.getSession(previewId);
+        if (!session) {
+            return;
+        }
+        this.diffCoordinator.discardSession(previewId);
+        this.cleanupPreviewUris(previewId, session.files);
+        this.postMessage({
+            type: "DIFF_PREVIEW_RESOLVED",
+            previewId,
+            applied: false,
+            message: "Diff preview discarded without modifying files.",
+        });
+        void vscode.window.showInformationMessage(
+            "Ruxel Studio: Discarded pending code patch."
+        );
+    }
+
+    public async exportAgentWireframe(
+        rawText: string,
+        destination: "clipboard" | "file",
+        includeSnapshot: boolean,
+        targetFramework?: TargetFramework,
+        customOutputPath?: string
+    ): Promise<void> {
+        if (this.isDisposed) {
+            return;
+        }
+        try {
+            const content = rawText || this.document.getText();
+            const bundle = await this.daemonClient.exportAgentWireframe({
+                content,
+                target_framework: targetFramework,
+            });
+
+            if (destination === "clipboard") {
+                const payload = includeSnapshot
+                    ? `${bundle.json}\n\n${bundle.svg_snapshot}`
+                    : bundle.json;
+                await vscode.env.clipboard.writeText(payload);
+                this.postMessage({
+                    type: "EXPORT_AGENT_WIREFRAME_RESULT",
+                    success: true,
+                    destination: "clipboard",
+                    json: bundle.json,
+                });
+                void vscode.window.showInformationMessage(
+                    `Ruxel Studio: Copied agent wireframe (~${bundle.token_count_estimate} tokens) to clipboard.`
+                );
+                return;
+            }
+
+            const docDir = path.dirname(this.document.uri.fsPath);
+            const allowedRoots = [
+                docDir,
+                ...(vscode.workspace.workspaceFolders || []).map((f) => f.uri.fsPath),
+            ];
+            const jsonPath = customOutputPath?.trim()
+                ? path.isAbsolute(customOutputPath)
+                    ? customOutputPath
+                    : path.resolve(docDir, customOutputPath)
+                : path.join(docDir, ".ruxel-agent-wireframe.json");
+
+            if (!isPathContainedInRoots(jsonPath, allowedRoots)) {
+                throw new Error(`Output path outside allowed workspace roots: ${jsonPath}`);
+            }
+
+            await fs.promises.mkdir(path.dirname(jsonPath), { recursive: true });
+            await fs.promises.writeFile(jsonPath, bundle.json, "utf-8");
+            let snapshotPath: string | undefined;
+            if (includeSnapshot) {
+                snapshotPath = path.join(docDir, ".ruxel-wireframe-snapshot.svg");
+                if (!isPathContainedInRoots(snapshotPath, allowedRoots)) {
+                    throw new Error(`Snapshot path outside allowed workspace roots: ${snapshotPath}`);
+                }
+                await fs.promises.writeFile(snapshotPath, bundle.svg_snapshot, "utf-8");
+            }
+
+            this.postMessage({
+                type: "EXPORT_AGENT_WIREFRAME_RESULT",
+                success: true,
+                destination: "file",
+                filePath: jsonPath,
+                snapshotPath,
+                json: bundle.json,
+            });
+            void vscode.window.showInformationMessage(
+                `Ruxel Studio: Exported agent wireframe to ${path.basename(jsonPath)}${snapshotPath ? " + SVG snapshot" : ""}.`
+            );
+        } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            this.postMessage({
+                type: "EXPORT_AGENT_WIREFRAME_RESULT",
+                success: false,
+                destination,
+                error: msg,
+            });
+            void vscode.window.showErrorMessage(`Agent wireframe export failed: ${msg}`);
+        }
+    }
+
+    private async copyAgentFeedbackPrompt(
+        rawText: string,
+        targetFramework?: TargetFramework
+    ): Promise<void> {
+        if (this.isDisposed) {
+            return;
+        }
+        try {
+            const docDir = path.dirname(this.document.uri.fsPath);
+            const result = await this.daemonClient.buildAgentFeedbackPrompt({
+                content: rawText || this.document.getText(),
+                source_dir: docDir,
+                rux_path: this.document.uri.fsPath,
+                target_framework: targetFramework,
+            });
+            await vscode.env.clipboard.writeText(result.prompt);
+            this.postMessage({
+                type: "AGENT_FEEDBACK_PROMPT_RESULT",
+                success: true,
+                pinCount: result.pin_count,
+                prompt: result.prompt,
+            });
+            void vscode.window.showInformationMessage(
+                `Ruxel Studio: Copied AI feedback prompt with ${result.pin_count} active pin(s).`
+            );
+        } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            this.postMessage({
+                type: "AGENT_FEEDBACK_PROMPT_RESULT",
+                success: false,
+                pinCount: 0,
+                error: msg,
+            });
+            void vscode.window.showErrorMessage(`Failed to build feedback prompt: ${msg}`);
         }
     }
 
@@ -1600,6 +2241,15 @@ export class RuxDocumentManager implements vscode.Disposable {
         sourcePath?: string
     ): Promise<void> {
         try {
+            if (
+                !assetName ||
+                assetName.includes("/") ||
+                assetName.includes("\\") ||
+                assetName.includes("..") ||
+                assetName.includes("\0")
+            ) {
+                throw new Error(`Invalid asset filename: ${assetName}`);
+            }
             const workspaceFolder = vscode.workspace.getWorkspaceFolder(this.document.uri);
             const workspacePath = workspaceFolder
                 ? workspaceFolder.uri.fsPath
@@ -1711,6 +2361,12 @@ export class RuxDocumentManager implements vscode.Disposable {
         this.documentDebouncer.dispose();
         this.hotReloadService.dispose();
         this.aiGeneratorService.dispose();
+        for (const timer of this.writeHashTimers) {
+            clearTimeout(timer);
+        }
+        this.writeHashTimers.clear();
+        this.supersedePendingDiffSessions();
+        this.diffCoordinator.clear();
         if (this.validationDebounceTimer) {
             clearTimeout(this.validationDebounceTimer);
             this.validationDebounceTimer = null;

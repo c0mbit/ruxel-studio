@@ -17,8 +17,6 @@ path = "src/main.rs"
 test = false
 
 [dependencies]
-rux-ast = { path = "../rux-ast" }
-rux-codegen = { path = "../rux-codegen" }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }

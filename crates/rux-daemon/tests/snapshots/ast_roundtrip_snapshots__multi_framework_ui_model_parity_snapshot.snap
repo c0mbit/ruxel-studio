@@ -1,0 +1,10 @@
+---
+source: crates/rux-daemon/tests/ast_roundtrip_snapshots.rs
+expression: summary
+---
+app_name: ParityShowcase
+dioxus_has_match: true
+egui_has_match: true
+iced_has_match: true
+node_count: 3
+slint_has_component: true

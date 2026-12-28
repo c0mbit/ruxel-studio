@@ -67,3 +67,4 @@ AGENTS.md
 website/node_modules/
 website/dist/
 website/.astro/
+CHANGELOG.md

@@ -17,7 +17,13 @@ import {
     calculateProportionalScale,
     type DevicePreset,
 } from "../state/viewportStore";
-import { findNodeById, insertChild, normalizeWidgetNode } from "../utils/treeTraversal";
+import {
+    findNodeById,
+    findParentNode,
+    insertChild,
+    normalizeWidgetNode,
+    reorderChild,
+} from "../utils/treeTraversal";
 import {
     collectAllIds,
     createDefaultWidgetNode,
@@ -26,6 +32,12 @@ import {
 } from "../utils/widgetFactory";
 import { CanvasOverlay } from "./CanvasOverlay";
 import { DomWidgetRenderer } from "./DomWidgetRenderer";
+import { FeedbackPinsOverlay } from "./FeedbackPinsOverlay";
+import {
+    Z_INDEX_CANVAS_CONTENT,
+    Z_INDEX_TOOLBAR,
+    Z_INDEX_TOOLBAR_MENU,
+} from "./layers";
 import { ViewportControlsToolbar } from "./ViewportControlsToolbar";
 import {
     applyResizeDelta,
@@ -41,6 +53,8 @@ interface ViewportContainerProps {
     readonly document: RuxDocument;
     readonly onDocumentChange?: (rawText: string, summary?: string) => void;
 }
+
+export const DRAG_THRESHOLD_PX = 4;
 
 export const ViewportContainer: FC<ViewportContainerProps> = ({
     document,
@@ -72,6 +86,8 @@ export const ViewportContainer: FC<ViewportContainerProps> = ({
     const setSnapToObjects = useViewportStore((state) => state.setSnapToObjects);
     const showRulers = useViewportStore((state) => state.showRulers);
     const setShowRulers = useViewportStore((state) => state.setShowRulers);
+    const showRedlines = useViewportStore((state) => state.showRedlines);
+    const setShowRedlines = useViewportStore((state) => state.setShowRedlines);
     const gridSize = useViewportStore((state) => state.gridSize);
 
     const activeDrag = useViewportStore((state) => state.activeDrag);
@@ -104,6 +120,11 @@ export const ViewportContainer: FC<ViewportContainerProps> = ({
     const targetFramework = useEditorStore((state) => state.targetFramework);
     const hotReloadState = useEditorStore((state) => state.hotReloadState);
     const setIsSharePreviewOpen = useEditorStore((state) => state.setIsSharePreviewOpen);
+    const isAnnotationMode = useEditorStore((state) => state.isAnnotationMode);
+    const isPrototypePreview = useEditorStore((state) => state.isPrototypePreview);
+    const setActiveAnnotationWidgetId = useEditorStore(
+        (state) => state.setActiveAnnotationWidgetId
+    );
     const { sendCompileWasm, sendImportAsset, sendToggleHotReload } = useExtensionIpc();
 
     const pushCommand = useHistoryStore((state) => state.pushCommand);
@@ -117,6 +138,7 @@ export const ViewportContainer: FC<ViewportContainerProps> = ({
     const panStartRef = useRef<Point | null>(null);
     const dragStartDocRef = useRef<RuxDocument | null>(null);
     const dragStartRectRef = useRef<Rect | null>(null);
+    const pointerMovedRef = useRef(false);
     const viewMenuRef = useRef<HTMLDivElement>(null);
     const [isViewMenuOpen, setIsViewMenuOpen] = useState(false);
 
@@ -293,6 +315,23 @@ export const ViewportContainer: FC<ViewportContainerProps> = ({
         }
 
         if (e.button === 0) {
+            if (isPrototypePreview) {
+                return;
+            }
+
+            if (isAnnotationMode) {
+                const target = e.target as HTMLElement;
+                const nodeEl = target.closest<HTMLElement>("[data-node-id]");
+                if (nodeEl) {
+                    const nodeId = nodeEl.getAttribute("data-node-id");
+                    if (nodeId) {
+                        setSelectedNodeId(nodeId);
+                        setActiveAnnotationWidgetId(nodeId);
+                    }
+                }
+                return;
+            }
+
             if (selectedNodeId) {
                 const currentBounds = nodeBounds.get(selectedNodeId);
                 if (currentBounds) {
@@ -310,6 +349,7 @@ export const ViewportContainer: FC<ViewportContainerProps> = ({
 
                         dragStartDocRef.current = document;
                         dragStartRectRef.current = currentBounds.rect;
+                        pointerMovedRef.current = false;
 
                         startDrag({
                             type: "resize",
@@ -342,6 +382,7 @@ export const ViewportContainer: FC<ViewportContainerProps> = ({
 
                         dragStartDocRef.current = document;
                         dragStartRectRef.current = bounds.rect;
+                        pointerMovedRef.current = false;
 
                         startDrag({
                             type: "move",
@@ -391,6 +432,14 @@ export const ViewportContainer: FC<ViewportContainerProps> = ({
         if (activeDrag) {
             const deltaScreenX = screenPoint.x - activeDrag.startPoint.x;
             const deltaScreenY = screenPoint.y - activeDrag.startPoint.y;
+            if (
+                activeDrag.type === "move" &&
+                !pointerMovedRef.current &&
+                Math.hypot(deltaScreenX, deltaScreenY) < DRAG_THRESHOLD_PX
+            ) {
+                return;
+            }
+            pointerMovedRef.current = true;
             const deltaWorldX = deltaScreenX / camera.zoom;
             const deltaWorldY = deltaScreenY / camera.zoom;
 
@@ -451,14 +500,20 @@ export const ViewportContainer: FC<ViewportContainerProps> = ({
     };
 
     const handlePointerUp = (e: React.PointerEvent) => {
+        const targetEl = e.target as HTMLElement;
+        const releaseIfCaptured = () => {
+            if (
+                typeof targetEl.hasPointerCapture === "function" &&
+                targetEl.hasPointerCapture(e.pointerId)
+            ) {
+                targetEl.releasePointerCapture(e.pointerId);
+            }
+        };
+
         if (isPanning) {
             setIsPanning(false);
             panStartRef.current = null;
-            try {
-                (e.target as HTMLElement).releasePointerCapture(e.pointerId);
-            } catch {
-                
-            }
+            releaseIfCaptured();
             return;
         }
 
@@ -467,57 +522,60 @@ export const ViewportContainer: FC<ViewportContainerProps> = ({
             const nodeId = activeDrag.nodeId;
             const initialRect = dragStartRectRef.current ?? activeDrag.initialRect;
             const initialDoc = dragStartDocRef.current ?? document;
+            const didMove = activeDrag.type === "resize" || pointerMovedRef.current;
 
             const hasChanged =
-                Math.round(finalRect.x) !== Math.round(initialRect.x) ||
-                Math.round(finalRect.y) !== Math.round(initialRect.y) ||
-                Math.round(finalRect.width) !== Math.round(initialRect.width) ||
-                Math.round(finalRect.height) !== Math.round(initialRect.height);
+                didMove &&
+                (Math.round(finalRect.x) !== Math.round(initialRect.x) ||
+                    Math.round(finalRect.y) !== Math.round(initialRect.y) ||
+                    Math.round(finalRect.width) !== Math.round(initialRect.width) ||
+                    Math.round(finalRect.height) !== Math.round(initialRect.height));
 
             if (hasChanged) {
-                const updatedRoot = updateNodeRecursive(
+                const updatedRoot = applyCanvasDragToRoot(
                     initialDoc.root,
                     nodeId,
-                    finalRect
+                    activeDrag.type,
+                    finalRect,
+                    nodeBounds
                 );
-                const updatedDoc: RuxDocument = {
-                    ...initialDoc,
-                    root: updatedRoot,
-                };
+                if (updatedRoot !== initialDoc.root) {
+                    const updatedDoc: RuxDocument = {
+                        ...initialDoc,
+                        root: updatedRoot,
+                    };
 
-                const description =
-                    activeDrag.type === "move"
-                        ? `Move ${nodeId}`
-                        : `Resize ${nodeId}`;
+                    const description =
+                        activeDrag.type === "move"
+                            ? `Move ${nodeId}`
+                            : `Resize ${nodeId}`;
 
-                const applyDoc = (docToApply: RuxDocument, summary: string) => {
-                    const updatedJson = serializeRuxDocument(docToApply);
-                    setRawText(updatedJson);
-                    if (onDocumentChange) {
-                        onDocumentChange(updatedJson, summary);
-                    }
-                };
+                    const applyDoc = (docToApply: RuxDocument, summary: string) => {
+                        const updatedJson = serializeRuxDocument(docToApply);
+                        setRawText(updatedJson);
+                        if (onDocumentChange) {
+                            onDocumentChange(updatedJson, summary);
+                        }
+                    };
 
-                const command = new DocumentMutationCommand(
-                    description,
-                    initialDoc,
-                    updatedDoc,
-                    applyDoc
-                );
+                    const command = new DocumentMutationCommand(
+                        description,
+                        initialDoc,
+                        updatedDoc,
+                        applyDoc
+                    );
 
-                pushCommand(command);
-                command.execute();
+                    pushCommand(command);
+                    command.execute();
+                }
             }
 
             endDrag();
             dragStartDocRef.current = null;
             dragStartRectRef.current = null;
+            pointerMovedRef.current = false;
 
-            try {
-                (e.target as HTMLElement).releasePointerCapture(e.pointerId);
-            } catch {
-                
-            }
+            releaseIfCaptured();
         }
     };
 
@@ -729,7 +787,10 @@ export const ViewportContainer: FC<ViewportContainerProps> = ({
 
     return (
         <div className="flex-1 flex flex-col h-full bg-zinc-950 overflow-hidden relative select-none">
-            <div className="rux-canvas-toolbar-shell shrink-0 z-30 relative">
+            <div
+                style={{ zIndex: Z_INDEX_TOOLBAR }}
+                className="rux-canvas-toolbar-shell shrink-0 relative"
+            >
                 <ViewportControlsToolbar onPresetSelected={handlePresetSelected} />
 
                 <header
@@ -935,6 +996,21 @@ export const ViewportContainer: FC<ViewportContainerProps> = ({
                             >
                                 Rulers
                             </button>
+
+                            <button
+                                type="button"
+                                aria-pressed={showRedlines}
+                                aria-label="Toggle smart guides and redlines"
+                                title="Show Figma-style alignment guides and pixel distance redlines on hover and drag"
+                                onClick={() => setShowRedlines(!showRedlines)}
+                                className={`rux-tb-btn px-2 py-0.5 rounded text-xs border transition-colors ${
+                                    showRedlines
+                                        ? "bg-rose-600/20 border-rose-500/50 text-rose-300 font-medium"
+                                        : "bg-zinc-800/80 border-zinc-700/60 text-zinc-400"
+                                }`}
+                            >
+                                Redlines
+                            </button>
                         </div>
 
                         <div ref={viewMenuRef} className="rux-tb-view-overflow">
@@ -958,7 +1034,8 @@ export const ViewportContainer: FC<ViewportContainerProps> = ({
                             {isViewMenuOpen && (
                                 <div
                                     data-testid="canvas-view-overflow-menu"
-                                    className="absolute right-0 top-full mt-1 w-48 rounded-lg bg-zinc-900 border border-zinc-700 shadow-2xl p-2 space-y-1 z-40"
+                                    style={{ zIndex: Z_INDEX_TOOLBAR_MENU }}
+                                    className="absolute right-0 top-full mt-1 w-48 rounded-lg bg-zinc-900 border border-zinc-700 shadow-2xl p-2 space-y-1"
                                 >
                                     <button
                                         type="button"
@@ -1002,6 +1079,17 @@ export const ViewportContainer: FC<ViewportContainerProps> = ({
                                         <span>Rulers</span>
                                         <span className={`font-mono text-[10px] ${showRulers ? "text-blue-400" : "text-zinc-500"}`}>
                                             {showRulers ? "ON" : "OFF"}
+                                        </span>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        aria-pressed={showRedlines}
+                                        onClick={() => setShowRedlines(!showRedlines)}
+                                        className="w-full px-2 py-1.5 rounded text-left text-xs flex items-center justify-between hover:bg-zinc-800 text-zinc-200"
+                                    >
+                                        <span>Redlines</span>
+                                        <span className={`font-mono text-[10px] ${showRedlines ? "text-rose-400" : "text-zinc-500"}`}>
+                                            {showRedlines ? "ON" : "OFF"}
                                         </span>
                                     </button>
                                     <div className="pt-1 mt-1 border-t border-zinc-800 px-2 py-1 font-mono text-[11px] text-zinc-400 flex items-center justify-between">
@@ -1207,6 +1295,7 @@ export const ViewportContainer: FC<ViewportContainerProps> = ({
                             style={{
                                 transform: `translate3d(${camera.panX}px, ${camera.panY}px, 0) scale(${camera.zoom})`,
                                 transformOrigin: "0 0",
+                                zIndex: Z_INDEX_CANVAS_CONTENT,
                             }}
                         >
                             <DomWidgetRenderer
@@ -1220,6 +1309,12 @@ export const ViewportContainer: FC<ViewportContainerProps> = ({
                             height={containerSize.height}
                             targetWindowRect={targetWindowRect}
                             windowDecorations={document.window?.decorations !== false}
+                        />
+
+                        <FeedbackPinsOverlay
+                            document={document}
+                            containerSize={containerSize}
+                            onDocumentChange={onDocumentChange}
                         />
                     </>
                 )}
@@ -1245,10 +1340,80 @@ function getHandleCursor(handle: ResizeHandleType): string {
     }
 }
 
-function updateNodeRecursive(
+export function applyCanvasDragToRoot(
+    root: WidgetNode,
+    targetId: string,
+    dragType: "move" | "resize",
+    newRect: Rect,
+    nodeBounds?: ReadonlyMap<string, { readonly rect: Rect; readonly parentId?: string }>
+): WidgetNode {
+    const target = findNodeById(root, targetId);
+    if (!target) {
+        return root;
+    }
+    const parent = findParentNode(root, targetId);
+    const isAbsoluteContext =
+        Boolean(target.layout?.absolute) ||
+        parent?.widget_type === "anchor_pane" ||
+        parent?.layout?.container?.type === "absolute";
+
+    if (dragType === "resize") {
+        return updateNodeGeometry(root, targetId, {
+            updateDimensions: true,
+            updateAbsolute: isAbsoluteContext,
+            newRect,
+        });
+    }
+
+    if (isAbsoluteContext) {
+        return updateNodeGeometry(root, targetId, {
+            updateDimensions: false,
+            updateAbsolute: true,
+            newRect,
+        });
+    }
+
+    if (!parent || !parent.children || parent.children.length <= 1 || !nodeBounds) {
+        return root;
+    }
+
+    const isHorizontal =
+        parent.widget_type === "h_box" ||
+        (parent.layout?.container?.type === "flex" &&
+            (parent.layout.container.direction === "row" ||
+                parent.layout.container.direction === "row_reverse"));
+
+    const draggedCenter = isHorizontal
+        ? newRect.x + newRect.width / 2
+        : newRect.y + newRect.height / 2;
+
+    const otherSiblings = parent.children.filter((c) => c.id !== targetId);
+    let targetIndex = otherSiblings.length;
+    for (let i = 0; i < otherSiblings.length; i++) {
+        const sibBounds = nodeBounds.get(otherSiblings[i].id);
+        if (!sibBounds) {
+            continue;
+        }
+        const sibCenter = isHorizontal
+            ? sibBounds.rect.x + sibBounds.rect.width / 2
+            : sibBounds.rect.y + sibBounds.rect.height / 2;
+        if (draggedCenter < sibCenter) {
+            targetIndex = i;
+            break;
+        }
+    }
+
+    return reorderChild(root, parent.id, targetId, targetIndex);
+}
+
+function updateNodeGeometry(
     node: WidgetNode,
     targetId: string,
-    newRect: Rect
+    options: {
+        readonly updateDimensions: boolean;
+        readonly updateAbsolute: boolean;
+        readonly newRect: Rect;
+    }
 ): WidgetNode {
     if (node.id === targetId) {
         const currentLayout = node.layout ?? {};
@@ -1257,21 +1422,24 @@ function updateNodeRecursive(
 
         const updatedLayout = {
             ...currentLayout,
-            absolute: currentAbsolute
+            ...(options.updateAbsolute
                 ? {
-                      ...currentAbsolute,
-                      x: newRect.x,
-                      y: newRect.y,
+                      absolute: {
+                          ...(currentAbsolute ?? {}),
+                          x: Math.round(options.newRect.x),
+                          y: Math.round(options.newRect.y),
+                      },
                   }
-                : {
-                      x: newRect.x,
-                      y: newRect.y,
-                  },
-            dimensions: {
-                ...currentDimensions,
-                width: { type: "fixed" as const, value: newRect.width },
-                height: { type: "fixed" as const, value: newRect.height },
-            },
+                : {}),
+            ...(options.updateDimensions
+                ? {
+                      dimensions: {
+                          ...currentDimensions,
+                          width: { type: "fixed" as const, value: Math.round(options.newRect.width) },
+                          height: { type: "fixed" as const, value: Math.round(options.newRect.height) },
+                      },
+                  }
+                : {}),
         };
 
         return {
@@ -1280,16 +1448,21 @@ function updateNodeRecursive(
         };
     }
 
-    if (node.children) {
-        return {
-            ...node,
-            children: node.children.map((child) =>
-                updateNodeRecursive(child, targetId, newRect)
-            ),
-        };
-    }
+    const nextChildren = node.children?.map((child) =>
+        updateNodeGeometry(child, targetId, options)
+    );
+    const nextBranches = node.branches?.map((branch) => ({
+        ...branch,
+        children: branch.children.map((child) =>
+            updateNodeGeometry(child, targetId, options)
+        ),
+    }));
 
-    return node;
+    return {
+        ...node,
+        ...(nextChildren ? { children: nextChildren } : {}),
+        ...(nextBranches ? { branches: nextBranches } : {}),
+    };
 }
 
 function regenerateNodeIds(

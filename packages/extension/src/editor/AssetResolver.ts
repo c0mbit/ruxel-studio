@@ -18,6 +18,16 @@ export interface AssetResolverOptions {
  * Checks whether targetPath is strictly contained within any of the allowed workspace roots.
  * Prevents directory traversal attacks such as `../../../../etc/passwd` or `..\..\..\Windows\System32`.
  */
+function stripWindowsVerbatim(rawPath: string): string {
+    if (/^\\\\\?\\UNC\\/i.test(rawPath)) {
+        return `\\\\${rawPath.slice(8)}`;
+    }
+    if (/^\\\\\?\\/.test(rawPath)) {
+        return rawPath.slice(4);
+    }
+    return rawPath;
+}
+
 export function isPathContainedInRoots(
     targetPath: string,
     workspaceRoots: readonly string[]
@@ -26,12 +36,12 @@ export function isPathContainedInRoots(
         return false;
     }
 
-    const resolvedTarget = path.normalize(path.resolve(targetPath));
+    const resolvedTarget = path.normalize(path.resolve(stripWindowsVerbatim(targetPath)));
     const isWindows = process.platform === "win32";
 
     for (const root of workspaceRoots) {
         if (!root) continue;
-        const resolvedRoot = path.normalize(path.resolve(root));
+        const resolvedRoot = path.normalize(path.resolve(stripWindowsVerbatim(root)));
 
         if (isWindows) {
             const lowerTarget = resolvedTarget.toLowerCase();
@@ -89,6 +99,15 @@ export function collectAssetPathsFromNode(node?: WidgetNode | null): string[] {
                 walk(child);
             }
         }
+        if (n.branches && Array.isArray(n.branches)) {
+            for (const branch of n.branches) {
+                if (branch.children && Array.isArray(branch.children)) {
+                    for (const child of branch.children) {
+                        walk(child);
+                    }
+                }
+            }
+        }
     }
 
     walk(node);
@@ -129,12 +148,27 @@ export async function resolveAssetPath(
 
     const trimmed = rawPath.trim();
 
-    // Already a web/data/webview URI
-    if (/^(https?|data|vscode-webview-resource):/i.test(trimmed)) {
+    if (/^(https?:\/\/|vscode-(webview-)?resource:)/i.test(trimmed)) {
         return {
             originalPath: rawPath,
             webviewUri: trimmed,
             exists: true,
+        };
+    }
+
+    if (/^data:image\/(png|jpeg|jpg|gif|webp|avif|bmp|x-icon);base64,/i.test(trimmed)) {
+        return {
+            originalPath: rawPath,
+            webviewUri: trimmed,
+            exists: true,
+        };
+    }
+
+    if (/^(data|javascript):/i.test(trimmed)) {
+        return {
+            originalPath: rawPath,
+            webviewUri: "",
+            exists: false,
         };
     }
 

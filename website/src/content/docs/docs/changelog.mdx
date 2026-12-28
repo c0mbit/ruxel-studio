@@ -1,9 +1,21 @@
 ---
 title: Changelog
-description: Release history for Ruxel Studio including v0.7.1, the v0.7.0 release, v0.6.1 stabilization, and v0.6.0 feature milestones.
+description: Release history for Ruxel Studio including v0.8.0, v0.7.1, the v0.7.0 release, v0.6.1 stabilization, and v0.6.0 feature milestones.
 ---
 
 Track Ruxel Studio releases and download VSIX artifacts from [GitHub Releases](https://github.com/c0mbit/ruxel-studio/releases).
+
+## v0.8.0 (2026-12-28)
+
+- **Review-Diff Sync Mode**: `ruxel.syncMode` (`auto-apply` or `review-diff`) with a native `vscode.diff` Apply/Discard preview and external-edit conflict protection. See [Sync and Code Trust](/ruxel-studio/docs/workflows/sync-and-code-trust/).
+- **Condition Switcher**: Multi-branch `if` / `else` / `match` preview and editing.
+- **Lossless Dioxus and Slint Patching**: Byte-exact localized patching (`RsxSpanScanner` for Dioxus) with `insta` round-trip snapshot tests.
+- **Pure `UiModel` IR** via `rux/getUiModel`, and **synchronous Undo/Redo** via `rux/undoSync` and `rux/redoSync`.
+- **AI-Agent Workflow**: Agent-readable wireframe and design system export (JSON and optional SVG) and canvas Feedback Pins with **Copy Agent Prompt**. See [AI-Agent Workflow](/ruxel-studio/docs/workflows/ai-agent-workflow/).
+- **Storyboard and Preview Flow**: Multi-screen routes, generated `router.rs`, and **▶ Preview Flow**. See [Storyboard and Prototyping](/ruxel-studio/docs/workflows/storyboard-prototyping/).
+- **Figma Design Tokens JSON Import**: W3C DTCG and Tokens Studio with `{alias}` resolution into `theme.rs`.
+- **Prefabs, Widgets, and Canvas UX**: Prefabs, `ScrollPane`, `TableView`, `Grid`, `TabPane`, `Tooltip`, Smart Guides and Redlines, and Quick Insert (`/` or `Ctrl+K`). See [Prefabs and Canvas UX](/ruxel-studio/docs/workflows/prefabs-and-canvas-ux/).
+- **Hardening and Example**: Snapshot path validation for sync history and diff previews; `rux/version` returns `0.8.0`; added `examples/v080_studio_showcase/`.
 
 ## v0.7.1 (2026-12-19)
 

@@ -1,6 +1,6 @@
 # Ruxel Studio
 
-[![Version](https://img.shields.io/badge/version-v0.7.1-blue.svg)](https://marketplace.visualstudio.com/items?itemName=c0mbit.ruxel-studio)
+[![Version](https://img.shields.io/badge/version-v0.8.0-blue.svg)](https://marketplace.visualstudio.com/items?itemName=c0mbit.ruxel-studio)
 [![Docs](https://img.shields.io/badge/docs-ruxel--studio-0ea5e9.svg?style=flat)](https://c0mbit.github.io/ruxel-studio/)
 [![Release](https://github.com/c0mbit/ruxel-studio/actions/workflows/release.yml/badge.svg)](https://github.com/c0mbit/ruxel-studio/actions/workflows/release.yml)
 [![License: MIT / Apache-2.0](https://img.shields.io/badge/license-MIT%20%2F%20Apache--2.0-blue.svg)](https://github.com/c0mbit/ruxel-studio/blob/main/LICENSE.md)
@@ -9,7 +9,7 @@
 **Ruxel Studio** is a visual drag-and-drop UI builder and Scene Builder for **Rust desktop applications**, built directly inside Visual Studio Code. Powered by a bundled local AST daemon (`rux-daemon`), it delivers lossless two-way synchronization between `.rux` layout files and idiomatic source code with zero runtime crates and zero vendor lock-in.
 
 > **Official Documentation:** [c0mbit.github.io/ruxel-studio](https://c0mbit.github.io/ruxel-studio/)  
-> [Quickstart](https://c0mbit.github.io/ruxel-studio/docs/getting-started/quickstart/) · [Frameworks](https://c0mbit.github.io/ruxel-studio/docs/frameworks/iced/) · [Widget Reference](https://c0mbit.github.io/ruxel-studio/docs/reference/widgets/) · [Keyboard Shortcuts](https://c0mbit.github.io/ruxel-studio/docs/reference/keyboard-shortcuts/) · [Troubleshooting](https://c0mbit.github.io/ruxel-studio/docs/troubleshooting/) · [Changelog](https://c0mbit.github.io/ruxel-studio/docs/changelog/)
+> [Quickstart](https://c0mbit.github.io/ruxel-studio/docs/getting-started/quickstart/) · [Frameworks](https://c0mbit.github.io/ruxel-studio/docs/frameworks/iced/) · [Widget Reference](https://c0mbit.github.io/ruxel-studio/docs/reference/widgets/) · [Keyboard Shortcuts](https://c0mbit.github.io/ruxel-studio/docs/reference/keyboard-shortcuts/) · [AI-Agent Workflow](https://c0mbit.github.io/ruxel-studio/docs/workflows/ai-agent-workflow/) · [Troubleshooting](https://c0mbit.github.io/ruxel-studio/docs/troubleshooting/) · [Changelog](https://github.com/c0mbit/ruxel-studio/blob/main/CHANGELOG.md)
 
 ---
 
@@ -26,12 +26,17 @@
 
 ---
 
-## What's New in v0.7.0
+## What's New in v0.8.0
 
-- **1-Click Local Sync Server:** Start and stop the bundled `rux-sync-server` directly inside the **Multiplayer Collaboration (CRDT)** modal with automatic `/health` adoption, hardened loopback Webview CSP, and clean shutdown.
-- **Official Documentation Portal & Contextual Help:** Launched [c0mbit.github.io/ruxel-studio](https://c0mbit.github.io/ruxel-studio/) with 23 code-verified guides, Pagefind search, contextual `? Docs ↗` links across onboarding/modals/status pills, and **`Ruxel Studio: Open Documentation`**.
-- **Responsive Canvas Toolbar:** Adaptive container-query breakpoints (`Wide`, `Medium`, `Narrow`) with a **`View ▾`** overflow menu and widened tabular-numeral `W`/`H` viewport inputs so 4-digit dimensions never clip.
-- **Updated Framework Codegen & PR-Based AI Sync:** Synced targets to **Iced `0.14.0`**, **egui `0.38.1`**, **Slint `1.19.1`**, **Dioxus `0.7.12`**, and **Fyne `v2.8.5`**, and switched `ai-framework-sync.yml` to open reviewable `chore/ai-framework-sync` Pull Requests via `gemini-3.5-flash-lite`.
+- **Review-Diff Sync:** Set `ruxel.syncMode` to `review-diff` to preview each code patch in a native VS Code diff and Apply or Discard it. Edits you make to the files while a preview is open are protected.
+- **Condition Switcher:** Preview and edit `if` / `else` / `match` branches on the canvas.
+- **Lossless Dioxus & Slint Patching:** Localized byte-exact patches leave the rest of your source untouched.
+- **Synchronous Undo/Redo:** One `Ctrl+Z` / `Ctrl+Shift+Z` restores canvas and generated code together.
+- **AI-Agent Workflow:** **Agent Export** produces a wireframe and design-token JSON (optional SVG snapshot); **Feedback Pins** on the canvas turn into a prompt with **Copy Agent Prompt**.
+- **Storyboard & Preview Flow:** Add screens, wire button triggers to route transitions, generate `router.rs`, and click **▶ Preview Flow**.
+- **Figma Design Tokens JSON:** Import W3C DTCG or Tokens Studio files (with `{alias}` references) into `theme.rs`.
+- **Prefabs & Quick Insert:** Save a selection as a reusable PascalCase component; press `/` or `Ctrl+K` (`Cmd+K` on macOS) to fuzzy-insert widgets and prefabs.
+- **More Widgets & Precision:** `ScrollPane`, `TableView`, `Grid`, `TabPane`, `Tooltip`, plus Smart Guides & Redlines.
 
 ---
 
@@ -43,6 +48,42 @@
 - **DX Trio:** Jump-to-Code, `rust-analyzer` LSP binding autocomplete, and background Cargo Hot-Reload.
 - **AI Prompt-to-Canvas & Figma Import:** Generate layouts with local Ollama/`llama.cpp` or cloud LLMs (OpenAI, Anthropic, Gemini via `SecretStorage`), or import Figma frames offline/REST.
 - **Cross-Platform Bundled Binaries:** Prebuilt `rux-daemon` and `rux-sync-server` for `win32-x64`, `linux-x64`, `darwin-arm64`, and `darwin-x64`.
+
+---
+
+## Settings
+
+| Setting | Default | Purpose |
+| :--- | :--- | :--- |
+| `ruxel.syncMode` | `auto-apply` | `auto-apply` writes patches directly; `review-diff` opens a diff preview first |
+| `ruxel.defaultFramework` | `iced` | `iced`, `egui`, `slint`, `dioxus`, `fyne`, or `flet` |
+| `ruxel.telemetry.enabled` | `false` | Opt-in anonymous crash reports |
+| `ruxel.wasmAutocompile` | `true` | Background Wasm preview compile |
+| `ruxel.collaboration.enabled` / `ruxel.collaboration.serverUrl` | `false` / `ws://127.0.0.1:4040` | CRDT multiplayer |
+| `ruxel.ai.provider` / `ruxel.ai.endpoint` / `ruxel.ai.model` | `local` / Ollama URL / `llama3.2` | Prompt-to-Canvas |
+| `ruxel.figma.defaultToken` | empty | Optional Figma token |
+| `ruxel.daemonPath` / `ruxel.syncServerPath` | `null` | Custom binary paths (trusted workspaces) |
+
+## Commands
+
+- `Ruxel: Restart AST Daemon`
+- `Ruxel: Validate Active Document`
+- `Ruxel: Format Active Document`
+- `Ruxel: Generate & Export Rust Code (ui_generated.rs & controller.rs)`
+- `Ruxel: Export Agent-Readable Wireframe & Design Tokens`
+- `Ruxel: Toggle Anonymous Crash Telemetry`
+- `Ruxel Studio: Set AI Provider API Key`
+- `Ruxel Studio: Open Documentation`
+
+## Shortcuts
+
+| Shortcut | Action |
+| :--- | :--- |
+| `Ctrl+S` / `Cmd+S` | Save |
+| `Ctrl+Z` / `Ctrl+Shift+Z` (or `Ctrl+Y`) | Undo / Redo canvas and code |
+| `Ctrl+C` / `Ctrl+V` / `Ctrl+D` | Copy / Paste / Duplicate widget |
+| `/` or `Ctrl+K` (`Cmd+K`) | Quick Insert |
+| `Space` + drag | Pan canvas |
 
 ---
 

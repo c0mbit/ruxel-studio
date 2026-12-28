@@ -28,7 +28,17 @@ import {
     moveNode,
     isDescendant,
     normalizeWidgetNode,
+    updateNodeProperty,
 } from "../utils/treeTraversal";
+
+function updateBranchOnNode(root: WidgetNode, targetId: string, branchId: string): WidgetNode {
+    return updateNodeProperty(root, targetId, (node) => ({
+        ...node,
+        active_branch: branchId,
+    }));
+}
+import { resolveTransitionTarget, setActiveScreen } from "../utils/storyboard";
+import { createPrefabInstanceNode } from "../utils/prefabs";
 import {
     collectAllIds,
     createDefaultWidgetNode,
@@ -112,7 +122,7 @@ export const DomWidgetRenderer: FC<DomWidgetRendererProps> = memo(({
 
     const [dragOverContainerId, setDragOverContainerId] = useState<string | null>(null);
 
-    const { executeNodeMutation } = useDocumentMutation(onDocumentChange);
+    const { executeNodeMutation, executeDocumentMutation } = useDocumentMutation(onDocumentChange);
     const validationMap = useMemo(() => validateWidgetTree(document.root), [document.root]);
 
     const { window: winConfig, root, theme } = document;
@@ -266,6 +276,7 @@ export const DomWidgetRenderer: FC<DomWidgetRendererProps> = memo(({
                     dragOverContainerId={dragOverContainerId}
                     setDragOverContainerId={setDragOverContainerId}
                     executeNodeMutation={executeNodeMutation}
+                    executeDocumentMutation={executeDocumentMutation}
                     cameraZoom={cameraZoom}
                 />
             </div>
@@ -287,7 +298,12 @@ interface WidgetDomNodeProps {
         description: string,
         mutator: (root: WidgetNode) => WidgetNode
     ) => void;
+    readonly executeDocumentMutation: (
+        description: string,
+        mutator: (doc: RuxDocument) => RuxDocument
+    ) => void;
     readonly cameraZoom: number;
+    readonly prefabRenderStack?: ReadonlySet<string>;
 }
 
 const WidgetDomNode: FC<WidgetDomNodeProps> = ({
@@ -301,21 +317,29 @@ const WidgetDomNode: FC<WidgetDomNodeProps> = ({
     dragOverContainerId,
     setDragOverContainerId,
     executeNodeMutation,
+    executeDocumentMutation,
     cameraZoom,
+    prefabRenderStack,
 }) => {
     const isSelected = node.id === selectedNodeId;
     const { id, widget_type, properties, layout, children } = node;
-    const theme = useEditorStore((state) => state.document?.theme);
+    const ruxDoc = useEditorStore((state) => state.document);
+    const theme = ruxDoc?.theme;
     const resolvedAssets = useEditorStore((state) => state.resolvedAssets);
     const animationPreviewActive = useEditorStore((state) => state.animationPreviewActive);
     const animationCurrentTimeMs = useEditorStore((state) => state.animationCurrentTimeMs);
+    const isAnnotationMode = useEditorStore((state) => state.isAnnotationMode);
+    const isPrototypePreview = useEditorStore((state) => state.isPrototypePreview);
+    const pushPrototypeScreen = useEditorStore((state) => state.pushPrototypeScreen);
+    const popPrototypeScreen = useEditorStore((state) => state.popPrototypeScreen);
+    const setActiveAnnotationWidgetId = useEditorStore((state) => state.setActiveAnnotationWidgetId);
 
     const isContainer = isContainerWidget(widget_type);
     const isDropTarget = dragOverContainerId === id;
     const errors = validationMap.get(id);
     const hasErrors = errors && errors.length > 0;
 
-    const baseStyle = computeNodeStyle(properties, layout, theme);
+    const baseStyle = computeNodeStyle(properties, layout, theme, widget_type);
     const animatedStyle =
         animationPreviewActive && node.animations && node.animations.length > 0
             ? evaluateNodeAnimatedStyles(node, animationCurrentTimeMs)
@@ -354,6 +378,7 @@ const WidgetDomNode: FC<WidgetDomNodeProps> = ({
             if (!isContainer) return;
             const hasTypes =
                 e.dataTransfer.types.includes("application/ruxel-widget-type") ||
+                e.dataTransfer.types.includes("application/ruxel-prefab-name") ||
                 e.dataTransfer.types.includes("application/ruxel-preset-json") ||
                 e.dataTransfer.types.includes("application/ruxel-tree-node-id");
 
@@ -398,6 +423,9 @@ const WidgetDomNode: FC<WidgetDomNodeProps> = ({
             const widgetType = e.dataTransfer.getData(
                 "application/ruxel-widget-type"
             ) as WidgetType;
+            const prefabName = e.dataTransfer.getData(
+                "application/ruxel-prefab-name"
+            );
             const presetJson = e.dataTransfer.getData(
                 "application/ruxel-preset-json"
             );
@@ -417,7 +445,14 @@ const WidgetDomNode: FC<WidgetDomNodeProps> = ({
 
             const existingIds = collectAllIds(rootNode);
 
-            if (presetJson) {
+            if (prefabName) {
+                const freshNode = createPrefabInstanceNode(prefabName, existingIds);
+                executeNodeMutation(
+                    `Insert Prefab ${prefabName} into ${id}`,
+                    (root) => insertChild(root, id, freshNode)
+                );
+                setSelectedNodeId(freshNode.id);
+            } else if (presetJson) {
                 try {
                     const parsed = normalizeWidgetNode(
                         JSON.parse(presetJson) as Record<string, unknown>
@@ -428,7 +463,8 @@ const WidgetDomNode: FC<WidgetDomNodeProps> = ({
                         (root) => insertChild(root, id, freshNode)
                     );
                     setSelectedNodeId(freshNode.id);
-                } catch {
+                } catch (err) {
+                    console.warn("Failed to parse dropped preset JSON:", err);
                 }
             } else if (widgetType) {
                 const freshNode = createDefaultWidgetNode(widgetType, existingIds);
@@ -448,6 +484,36 @@ const WidgetDomNode: FC<WidgetDomNodeProps> = ({
                 data-node-id={id}
                 onMouseEnter={handleMouseEnter}
                 onMouseLeave={handleMouseLeave}
+                onClick={
+                    isAnnotationMode
+                        ? (e) => {
+                              e.stopPropagation();
+                              setSelectedNodeId(id);
+                              setActiveAnnotationWidgetId(id);
+                          }
+                        : isPrototypePreview && ruxDoc
+                        ? (e) => {
+                              const target = resolveTransitionTarget(ruxDoc, node);
+                              if (!target) return;
+                              e.stopPropagation();
+                              if (target === "pop") {
+                                  const prevId = popPrototypeScreen();
+                                  if (prevId) {
+                                      executeDocumentMutation(`Back to ${prevId}`, (doc) =>
+                                          setActiveScreen(doc, prevId)
+                                      );
+                                  }
+                                  return;
+                              }
+                              const currentScreenId =
+                                  ruxDoc.active_screen ?? ruxDoc.screens?.[0]?.id ?? "home";
+                              pushPrototypeScreen(currentScreenId);
+                              executeDocumentMutation(`Navigate to ${target.name}`, (doc) =>
+                                  setActiveScreen(doc, target.id)
+                              );
+                          }
+                        : undefined
+                }
                 onDragOver={isContainer ? handleContainerDragOver : undefined}
                 onDragEnter={isContainer ? handleContainerDragEnter : undefined}
                 onDragLeave={isContainer ? handleContainerDragLeave : undefined}
@@ -463,7 +529,7 @@ const WidgetDomNode: FC<WidgetDomNodeProps> = ({
                     hasErrors
                         ? "ring-2 ring-red-500/90 shadow-[0_0_12px_rgba(239,68,68,0.5)] border-red-500"
                         : ""
-                } ${getContainerClasses(widget_type, layout)}`}
+                } ${getContainerClasses(widget_type, layout, properties)}`}
             >
                 {isDropTarget && (
                     <div className="absolute top-1 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded bg-blue-600 text-white font-mono text-[9px] font-semibold shadow-lg z-50 pointer-events-none flex items-center gap-1 border border-blue-400 whitespace-nowrap">
@@ -501,26 +567,105 @@ const WidgetDomNode: FC<WidgetDomNodeProps> = ({
                     />
                 )}
 
-                {renderWidgetContent(node, selectedNodeId, setHoveredNodeId, theme, resolvedAssets)}
+                {renderWidgetContent(
+                    node,
+                    selectedNodeId,
+                    setHoveredNodeId,
+                    theme,
+                    resolvedAssets,
+                    executeNodeMutation
+                )}
+
+                {widget_type === "custom_component" &&
+                    node.properties?.custom_type &&
+                    ruxDoc?.components?.[node.properties.custom_type]?.root &&
+                    !(prefabRenderStack?.has(node.properties.custom_type)) && (
+                        <div className="mt-1 pointer-events-none opacity-90">
+                            <WidgetDomNode
+                                node={ruxDoc.components[node.properties.custom_type].root}
+                                rootNode={rootNode}
+                                selectedNodeId={null}
+                                setHoveredNodeId={() => {}}
+                                setSelectedNodeId={() => {}}
+                                validationMap={validationMap}
+                                dragOverContainerId={null}
+                                setDragOverContainerId={() => {}}
+                                executeNodeMutation={() => {}}
+                                executeDocumentMutation={() => {}}
+                                cameraZoom={cameraZoom}
+                                prefabRenderStack={
+                                    new Set([
+                                        ...(prefabRenderStack ?? []),
+                                        node.properties.custom_type,
+                                    ])
+                                }
+                            />
+                        </div>
+                    )}
+
+                {widget_type === "conditional_node" &&
+                    node.branches &&
+                    node.branches.length > 0 &&
+                    (() => {
+                        const activeBranchId = node.active_branch ?? node.branches[0].id;
+                        const activeBranch =
+                            node.branches.find((b) => b.id === activeBranchId) ??
+                            node.branches[0];
+                        return activeBranch.children.map((child) => (
+                            <WidgetDomNode
+                                key={child.id}
+                                node={child}
+                                rootNode={rootNode}
+                                selectedNodeId={selectedNodeId}
+                                setHoveredNodeId={setHoveredNodeId}
+                                setSelectedNodeId={setSelectedNodeId}
+                                validationMap={validationMap}
+                                dragOverContainerId={dragOverContainerId}
+                                setDragOverContainerId={setDragOverContainerId}
+                                executeNodeMutation={executeNodeMutation}
+                    executeDocumentMutation={executeDocumentMutation}
+                                cameraZoom={cameraZoom}
+                            />
+                        ));
+                    })()}
 
                 {children &&
                     children.length > 0 &&
                     !isSpecialSlotContainer(widget_type) &&
-                    children.map((child) => (
-                        <WidgetDomNode
-                            key={child.id}
-                            node={child}
-                            rootNode={rootNode}
-                            selectedNodeId={selectedNodeId}
-                            setHoveredNodeId={setHoveredNodeId}
-                            setSelectedNodeId={setSelectedNodeId}
-                            validationMap={validationMap}
-                            dragOverContainerId={dragOverContainerId}
-                            setDragOverContainerId={setDragOverContainerId}
-                            executeNodeMutation={executeNodeMutation}
-                            cameraZoom={cameraZoom}
-                        />
-                    ))}
+                    !(widget_type === "conditional_node" && node.branches && node.branches.length > 0) &&
+                    (() => {
+                        const visibleChildren =
+                            widget_type === "tab_pane" && children.length > 1
+                                ? [
+                                      children[
+                                          Math.max(
+                                              0,
+                                              Math.min(
+                                                  properties?.active_tab ?? 0,
+                                                  children.length - 1
+                                              )
+                                          )
+                                      ],
+                                  ]
+                                : children;
+                        return visibleChildren.map((child) => (
+                            <WidgetDomNode
+                                key={child.id}
+                                node={child}
+                                rootNode={rootNode}
+                                selectedNodeId={selectedNodeId}
+                                setHoveredNodeId={setHoveredNodeId}
+                                setSelectedNodeId={setSelectedNodeId}
+                                validationMap={validationMap}
+                                dragOverContainerId={dragOverContainerId}
+                                setDragOverContainerId={setDragOverContainerId}
+                                executeNodeMutation={executeNodeMutation}
+                                executeDocumentMutation={executeDocumentMutation}
+                                cameraZoom={cameraZoom}
+                                prefabRenderStack={prefabRenderStack}
+                            />
+                        ));
+                    })()}
 
                 {isSpecialSlotContainer(widget_type) &&
                     renderSlotChildren(
@@ -533,6 +678,7 @@ const WidgetDomNode: FC<WidgetDomNodeProps> = ({
                         dragOverContainerId,
                         setDragOverContainerId,
                         executeNodeMutation,
+                        executeDocumentMutation,
                         cameraZoom
                     )}
             </div>
@@ -585,12 +731,28 @@ function formatGridTrack(track: GridTrack): string {
     }
 }
 
-function computeNodeStyle(
+export function getButtonClasses(): string {
+    return "w-full h-full min-w-[88px] min-h-[36px] px-4 py-2 rounded bg-blue-600 hover:opacity-90 text-white font-medium text-sm whitespace-nowrap inline-flex items-center justify-center transition-all shadow-sm disabled:opacity-50 select-none";
+}
+
+export function computeNodeStyle(
     props?: WidgetProperties,
     layout?: WidgetNode["layout"],
-    theme?: ThemeConfig | null
+    theme?: ThemeConfig | null,
+    widgetType?: WidgetType
 ): React.CSSProperties {
     const style: React.CSSProperties = {};
+
+    if (widgetType === "grid" && props?.grid_columns && props.grid_columns > 0) {
+        style.display = "grid";
+        style.gridTemplateColumns = `repeat(${props.grid_columns}, minmax(0, 1fr))`;
+    }
+    if (widgetType === "button") {
+        style.display = style.display ?? "inline-flex";
+        style.flexShrink = 0;
+    } else if (widgetType === "label" || widgetType === "tab_pane") {
+        style.flexShrink = 0;
+    }
 
     if (!props && !layout) {
         return style;
@@ -753,6 +915,7 @@ function computeNodeStyle(
             const c = layout.container;
             if (c.type === "flex") {
                 const fc = c as unknown as FlexContainer;
+                style.display = "flex";
                 if (fc.direction) {
                     style.flexDirection =
                         fc.direction === "row_reverse"
@@ -780,6 +943,7 @@ function computeNodeStyle(
                 }
             } else if (c.type === "grid") {
                 const gc = c as unknown as GridContainer;
+                style.display = "grid";
                 if (gc.columns && gc.columns.length > 0) {
                     style.gridTemplateColumns = gc.columns.map(formatGridTrack).join(" ");
                 }
@@ -862,9 +1026,10 @@ function computeNodeStyle(
     return style;
 }
 
-function getContainerClasses(
+export function getContainerClasses(
     type: WidgetType,
-    layout?: WidgetNode["layout"]
+    layout?: WidgetNode["layout"],
+    props?: WidgetProperties
 ): string {
     const isFlexWrap =
         layout?.container?.type === "flex" &&
@@ -881,8 +1046,18 @@ function getContainerClasses(
             return "grid grid-rows-[auto_1fr_auto] grid-cols-[auto_1fr_auto] w-full h-full";
         case "grid":
             return "grid gap-2";
+        case "tab_pane":
+            return "flex flex-col gap-2 rounded border border-zinc-700/80 bg-zinc-900/40 shrink-0";
         case "scroll_pane":
-            return "overflow-auto";
+            if (props?.scroll_direction === "horizontal") {
+                return "overflow-x-auto overflow-y-hidden flex flex-row gap-2";
+            }
+            if (props?.scroll_direction === "both") {
+                return "overflow-auto";
+            }
+            return "overflow-y-auto overflow-x-hidden flex flex-col gap-2";
+        case "tooltip":
+            return "relative inline-flex items-center justify-center group";
         case "conditional_node":
             return "flex flex-col gap-2 p-2 rounded border border-dashed border-amber-500/30 bg-amber-950/10";
         case "generic_widget":
@@ -909,6 +1084,10 @@ function renderSlotChildren(
         description: string,
         mutator: (root: WidgetNode) => WidgetNode
     ) => void,
+    executeDocumentMutation: (
+        description: string,
+        mutator: (doc: RuxDocument) => RuxDocument
+    ) => void,
     cameraZoom: number
 ): React.ReactNode {
     const children = node.children ?? [];
@@ -934,6 +1113,7 @@ function renderSlotChildren(
                         dragOverContainerId={dragOverContainerId}
                         setDragOverContainerId={setDragOverContainerId}
                         executeNodeMutation={executeNodeMutation}
+                    executeDocumentMutation={executeDocumentMutation}
                         cameraZoom={cameraZoom}
                     />
                 </div>
@@ -950,6 +1130,7 @@ function renderSlotChildren(
                         dragOverContainerId={dragOverContainerId}
                         setDragOverContainerId={setDragOverContainerId}
                         executeNodeMutation={executeNodeMutation}
+                    executeDocumentMutation={executeDocumentMutation}
                         cameraZoom={cameraZoom}
                     />
                 </div>
@@ -966,6 +1147,7 @@ function renderSlotChildren(
                         dragOverContainerId={dragOverContainerId}
                         setDragOverContainerId={setDragOverContainerId}
                         executeNodeMutation={executeNodeMutation}
+                    executeDocumentMutation={executeDocumentMutation}
                         cameraZoom={cameraZoom}
                     />
                 </div>
@@ -982,6 +1164,7 @@ function renderSlotChildren(
                         dragOverContainerId={dragOverContainerId}
                         setDragOverContainerId={setDragOverContainerId}
                         executeNodeMutation={executeNodeMutation}
+                    executeDocumentMutation={executeDocumentMutation}
                         cameraZoom={cameraZoom}
                     />
                 </div>
@@ -998,6 +1181,7 @@ function renderSlotChildren(
                         dragOverContainerId={dragOverContainerId}
                         setDragOverContainerId={setDragOverContainerId}
                         executeNodeMutation={executeNodeMutation}
+                    executeDocumentMutation={executeDocumentMutation}
                         cameraZoom={cameraZoom}
                     />
                 </div>
@@ -1012,6 +1196,20 @@ interface CanvasImageWidgetProps {
     readonly theme?: ThemeConfig | null;
 }
 
+export function isSafeImageSource(rawPath: string): boolean {
+    if (!rawPath || typeof rawPath !== "string") {
+        return false;
+    }
+    const trimmed = rawPath.trim();
+    if (/^(https?:\/\/|vscode-(webview-)?resource:)/i.test(trimmed)) {
+        return true;
+    }
+    if (/^data:image\/(png|jpeg|jpg|gif|webp|avif|bmp|x-icon);base64,/i.test(trimmed)) {
+        return true;
+    }
+    return false;
+}
+
 const CanvasImageWidget: FC<CanvasImageWidgetProps> = ({ node, resolvedAsset, theme }) => {
     const [hasError, setHasError] = useState(false);
     const rawPath = node.properties?.image_path ?? "";
@@ -1021,12 +1219,12 @@ const CanvasImageWidget: FC<CanvasImageWidgetProps> = ({ node, resolvedAsset, th
         setHasError(false);
     }, [rawPath, resolvedAsset?.webviewUri]);
 
-    const isHttpOrData =
-        rawPath.startsWith("data:") ||
-        rawPath.startsWith("http://") ||
-        rawPath.startsWith("https://");
-
-    const effectiveSrc = resolvedAsset?.webviewUri || (isHttpOrData ? rawPath : null);
+    const isHttpOrData = isSafeImageSource(rawPath);
+    const safeResolvedUri =
+        resolvedAsset?.webviewUri && isSafeImageSource(resolvedAsset.webviewUri)
+            ? resolvedAsset.webviewUri
+            : null;
+    const effectiveSrc = safeResolvedUri || (isHttpOrData ? rawPath : null);
     const isMissingOrFailed =
         !rawPath ||
         hasError ||
@@ -1118,7 +1316,11 @@ function renderWidgetContent(
     _selectedNodeId: string | null,
     _setHoveredNodeId: (id: string | null) => void,
     theme?: ThemeConfig | null,
-    resolvedAssets?: Readonly<Record<string, { readonly webviewUri: string; readonly exists: boolean }>>
+    resolvedAssets?: Readonly<Record<string, { readonly webviewUri: string; readonly exists: boolean }>>,
+    executeNodeMutation?: (
+        description: string,
+        mutator: (root: WidgetNode) => WidgetNode
+    ) => void
 ): React.ReactNode {
     const { widget_type, properties } = node;
 
@@ -1149,7 +1351,7 @@ function renderWidgetContent(
                         ...(btnColor ? { color: btnColor } : {}),
                         ...(btnRadius !== undefined ? { borderRadius: `${btnRadius}px` } : {}),
                     }}
-                    className="px-4 py-2 rounded bg-blue-600 hover:opacity-90 text-white font-medium text-sm transition-all shadow-sm disabled:opacity-50 select-none"
+                    className={getButtonClasses()}
                 >
                     {resolvePropertyValue(properties?.text, "Button")}
                 </button>
@@ -1161,7 +1363,7 @@ function renderWidgetContent(
             return (
                 <span
                     style={labelColor ? { color: labelColor } : undefined}
-                    className="text-sm text-zinc-200 select-none"
+                    className="block text-sm text-zinc-200 leading-snug select-none"
                 >
                     {resolvePropertyValue(properties?.text, "Label")}
                 </span>
@@ -1619,8 +1821,75 @@ function renderWidgetContent(
                 />
             );
         }
+        case "tab_pane": {
+            const palette = resolveActivePalette(theme);
+            const tabs =
+                node.properties?.tabs && node.properties.tabs.length > 0
+                    ? node.properties.tabs
+                    : ["Tab 1", "Tab 2"];
+            const activeTab = node.properties?.active_tab ?? 0;
+            return (
+                <div
+                    style={{ borderColor: palette?.outline ?? "#3f3f46" }}
+                    className="w-full px-1.5 py-1 border-b flex flex-wrap items-center gap-1"
+                    onPointerDown={(e) => e.stopPropagation()}
+                >
+                    {tabs.map((label, idx) => {
+                        const isActive = idx === activeTab;
+                        return (
+                            <button
+                                key={`${node.id}-tab-${idx}`}
+                                type="button"
+                                data-testid={`tab-pill-${node.id}-${idx}`}
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    executeNodeMutation?.(
+                                        `Switch ${node.id} active tab to ${label}`,
+                                        (root) =>
+                                            updateNodeProperty(root, node.id, (n) => ({
+                                                ...n,
+                                                properties: {
+                                                    ...(n.properties ?? {}),
+                                                    active_tab: idx,
+                                                },
+                                            }))
+                                    );
+                                }}
+                                className={`px-2 py-0.5 rounded text-[10px] font-medium transition-colors ${
+                                    isActive
+                                        ? "bg-blue-600 text-white"
+                                        : "bg-zinc-800/80 text-zinc-400 hover:text-zinc-100"
+                                }`}
+                            >
+                                {label}
+                            </button>
+                        );
+                    })}
+                </div>
+            );
+        }
+        case "tooltip": {
+            const tipText = node.properties?.tooltip_text ?? "Tooltip";
+            const pos = node.properties?.tooltip_position ?? "top";
+            const posClass =
+                pos === "bottom"
+                    ? "top-full left-1/2 -translate-x-1/2 mt-1"
+                    : pos === "left"
+                    ? "right-full top-1/2 -translate-y-1/2 mr-1"
+                    : pos === "right"
+                    ? "left-full top-1/2 -translate-y-1/2 ml-1"
+                    : "bottom-full left-1/2 -translate-x-1/2 mb-1";
+            return (
+                <div
+                    className={`pointer-events-none absolute ${posClass} z-40 px-2 py-0.5 rounded bg-zinc-950 border border-zinc-600 text-zinc-100 text-[10px] font-mono whitespace-nowrap shadow-lg ${
+                        _selectedNodeId === node.id ? "opacity-100" : "opacity-0 group-hover:opacity-100"
+                    } transition-opacity`}
+                >
+                    {tipText}
+                </div>
+            );
+        }
         case "split_pane":
-        case "tab_pane":
         case "accordion": {
             const palette = resolveActivePalette(theme);
             return (
@@ -1652,15 +1921,52 @@ function renderWidgetContent(
                 </div>
             );
         }
-        case "conditional_node":
+        case "conditional_node": {
+            const branches = node.branches ?? [];
+            const activeBranchId = node.active_branch ?? branches[0]?.id;
             return (
-                <div className="w-full flex flex-col p-2 rounded border border-dashed border-amber-500/50 bg-amber-950/20 text-amber-300">
-                    <div className="flex items-center gap-1.5 text-xs font-mono font-semibold px-2 py-1 bg-amber-500/20 rounded w-fit mb-1 border border-amber-500/30">
-                        <span>🔀 Condition Switcher:</span>
-                        <span className="text-amber-100">{node.properties?.condition ?? "if condition"}</span>
+                <div className="w-full flex flex-col p-2 rounded border border-dashed border-amber-500/50 bg-amber-950/20 text-amber-300 gap-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 text-xs font-mono font-semibold px-2 py-0.5 bg-amber-500/20 rounded w-fit border border-amber-500/30">
+                            <span>🔀 Condition:</span>
+                            <span className="text-amber-100">{node.properties?.condition ?? "state.status"}</span>
+                        </div>
+                        {branches.length > 0 && (
+                            <div
+                                className="flex items-center gap-1 bg-zinc-950/80 p-0.5 rounded border border-amber-500/30"
+                                onPointerDown={(e) => e.stopPropagation()}
+                            >
+                                {branches.map((branch) => {
+                                    const isActive = branch.id === activeBranchId;
+                                    return (
+                                        <button
+                                            key={branch.id}
+                                            type="button"
+                                            data-testid={`branch-pill-${node.id}-${branch.id}`}
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                executeNodeMutation?.(
+                                                    `Switch ${node.id} preview branch to ${branch.label}`,
+                                                    (root) =>
+                                                        updateBranchOnNode(root, node.id, branch.id)
+                                                );
+                                            }}
+                                            className={`px-1.5 py-0.5 rounded text-[10px] font-mono transition-colors ${
+                                                isActive
+                                                    ? "bg-amber-500 text-zinc-950 font-bold"
+                                                    : "text-amber-200/80 hover:bg-amber-500/20"
+                                            }`}
+                                        >
+                                            {branch.label}
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        )}
                     </div>
                 </div>
             );
+        }
         case "generic_widget":
             return (
                 <GenericWidgetPlaceholder

@@ -1,6 +1,6 @@
+use crate::error::AutopatchError;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
-use crate::error::AutopatchError;
 
 #[derive(Debug, Clone)]
 pub struct HttpResponse {
@@ -29,7 +29,12 @@ impl HttpResponse {
 
 pub trait HttpTransport: Send + Sync {
     fn get(&self, url: &str, headers: &[(&str, &str)]) -> Result<HttpResponse, AutopatchError>;
-    fn post(&self, url: &str, headers: &[(&str, &str)], body: &str) -> Result<HttpResponse, AutopatchError>;
+    fn post(
+        &self,
+        url: &str,
+        headers: &[(&str, &str)],
+        body: &str,
+    ) -> Result<HttpResponse, AutopatchError>;
 }
 
 pub struct UreqHttpTransport;
@@ -115,7 +120,12 @@ impl HttpTransport for UreqHttpTransport {
         }
     }
 
-    fn post(&self, url: &str, headers: &[(&str, &str)], body: &str) -> Result<HttpResponse, AutopatchError> {
+    fn post(
+        &self,
+        url: &str,
+        headers: &[(&str, &str)],
+        body: &str,
+    ) -> Result<HttpResponse, AutopatchError> {
         let mut request = ureq::post(url);
         for (k, v) in headers {
             request = request.set(k, v);
@@ -150,7 +160,8 @@ impl HttpTransport for UreqHttpTransport {
     }
 }
 
-type MockHandler = Box<dyn Fn(&str, &str, &str) -> Result<HttpResponse, AutopatchError> + Send + Sync>;
+type MockHandler =
+    Box<dyn Fn(&str, &str, &str) -> Result<HttpResponse, AutopatchError> + Send + Sync>;
 
 #[derive(Default)]
 pub struct MockHttpTransport {
@@ -194,10 +205,18 @@ impl HttpTransport for MockHttpTransport {
             }
         }
 
-        Err(AutopatchError::Http(format!("No mock response for GET {}", url)))
+        Err(AutopatchError::Http(format!(
+            "No mock response for GET {}",
+            url
+        )))
     }
 
-    fn post(&self, url: &str, _headers: &[(&str, &str)], body: &str) -> Result<HttpResponse, AutopatchError> {
+    fn post(
+        &self,
+        url: &str,
+        _headers: &[(&str, &str)],
+        body: &str,
+    ) -> Result<HttpResponse, AutopatchError> {
         let map = self.exact_responses.lock().unwrap();
         if let Some(resp) = map.get(url) {
             return Ok(resp.clone());
@@ -210,7 +229,9 @@ impl HttpTransport for MockHttpTransport {
             }
         }
 
-        Err(AutopatchError::Http(format!("No mock response for POST {}", url)))
+        Err(AutopatchError::Http(format!(
+            "No mock response for POST {}",
+            url
+        )))
     }
 }
-

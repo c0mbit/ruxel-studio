@@ -5,9 +5,7 @@ use rux_ast::widget::{
     EventHandler, PropertyValue, WidgetBindings, WidgetEvents, WidgetNode, WidgetProperties,
     WidgetType,
 };
-use syn::{
-    Expr, ExprCall, ExprClosure, ExprIf, ExprLit, File, Item, ItemFn, Lit, Stmt,
-};
+use syn::{Expr, ExprCall, ExprClosure, ExprIf, ExprLit, File, Item, ItemFn, Lit, Stmt};
 
 use crate::controller_merge::{generate_initial_controller, merge_controller};
 use crate::error::CodegenError;
@@ -30,8 +28,9 @@ impl EguiPlugin {
     }
 
     pub fn reverse_parse_egui(code: &str) -> Result<WidgetNode, CodegenError> {
-        let syntax_file: File = syn::parse_str(code)
-            .map_err(|e| CodegenError::SynParseError(format!("Failed to parse egui source: {}", e)))?;
+        let syntax_file: File = syn::parse_str(code).map_err(|e| {
+            CodegenError::SynParseError(format!("Failed to parse egui source: {}", e))
+        })?;
 
         let mut root_node = WidgetNode {
             id: "root".to_string(),
@@ -43,6 +42,8 @@ impl EguiPlugin {
             bindings: WidgetBindings::default(),
             animations: Vec::new(),
             children: Vec::new(),
+            branches: Vec::new(),
+            active_branch: None,
         };
 
         let mut counter = 0;
@@ -101,8 +102,7 @@ impl EguiPlugin {
             Self::reconcile_egui_node(&mut target.children[i], &parsed.children[i], patches);
         }
         if parsed.children.len() > target.children.len() {
-            for i in target.children.len()..parsed.children.len() {
-                let new_child = parsed.children[i].clone();
+            for new_child in parsed.children.iter().skip(target.children.len()).cloned() {
                 patches.push(PropertyPatch {
                     widget_id: new_child.id.clone(),
                     property_name: "created".to_string(),
@@ -114,11 +114,7 @@ impl EguiPlugin {
         }
     }
 
-    fn parse_egui_stmts_into_node(
-        parent: &mut WidgetNode,
-        stmts: &[Stmt],
-        counter: &mut usize,
-    ) {
+    fn parse_egui_stmts_into_node(parent: &mut WidgetNode, stmts: &[Stmt], counter: &mut usize) {
         for stmt in stmts {
             match stmt {
                 Stmt::Expr(expr, _) => {
@@ -134,11 +130,7 @@ impl EguiPlugin {
         }
     }
 
-    fn parse_egui_expr_into_node(
-        parent: &mut WidgetNode,
-        expr: &Expr,
-        counter: &mut usize,
-    ) {
+    fn parse_egui_expr_into_node(parent: &mut WidgetNode, expr: &Expr, counter: &mut usize) {
         match expr {
             Expr::Closure(ExprClosure { body, .. }) => {
                 if let Expr::Block(b) = &**body {
@@ -150,9 +142,17 @@ impl EguiPlugin {
             Expr::Block(b) => {
                 Self::parse_egui_stmts_into_node(parent, &b.block.stmts, counter);
             }
-            Expr::If(ExprIf { cond, then_branch, else_branch, .. }) => {
+            Expr::If(ExprIf {
+                cond,
+                then_branch,
+                else_branch,
+                ..
+            }) => {
                 let cond_str = quote::quote!(#cond).to_string();
-                if cond_str.contains(".clicked()") || cond_str.contains(".button(") || cond_str.contains("Button::new") {
+                if cond_str.contains(".clicked()")
+                    || cond_str.contains(".button(")
+                    || cond_str.contains("Button::new")
+                {
                     *counter += 1;
                     let mut btn = WidgetNode {
                         id: format!("button_{}", counter),
@@ -171,6 +171,8 @@ impl EguiPlugin {
                         bindings: WidgetBindings::default(),
                         animations: Vec::new(),
                         children: Vec::new(),
+                        branches: Vec::new(),
+                        active_branch: None,
                     };
                     if let Some(txt) = extract_string_literal(cond) {
                         btn.properties.text = Some(PropertyValue::Static(txt));
@@ -191,6 +193,8 @@ impl EguiPlugin {
                         bindings: WidgetBindings::default(),
                         animations: Vec::new(),
                         children: Vec::new(),
+                        branches: Vec::new(),
+                        active_branch: None,
                     };
                     Self::parse_egui_stmts_into_node(&mut cond_node, &then_branch.stmts, counter);
                     if let Some((_, else_expr)) = else_branch {
@@ -201,11 +205,20 @@ impl EguiPlugin {
             }
             Expr::MethodCall(m) => {
                 let method = m.method.to_string();
-                if method == "vertical" || method == "horizontal" || method == "group" || method == "scope" || method == "show" {
+                if method == "vertical"
+                    || method == "horizontal"
+                    || method == "group"
+                    || method == "scope"
+                    || method == "show"
+                {
                     *counter += 1;
                     let wtype = if method == "horizontal" {
                         WidgetType::HBox
-                    } else if method == "show" && quote::quote!(#m.receiver).to_string().contains("ScrollArea") {
+                    } else if method == "show"
+                        && quote::quote!(#m.receiver)
+                            .to_string()
+                            .contains("ScrollArea")
+                    {
                         WidgetType::ScrollPane
                     } else {
                         WidgetType::VBox
@@ -220,13 +233,23 @@ impl EguiPlugin {
                         bindings: WidgetBindings::default(),
                         animations: Vec::new(),
                         children: Vec::new(),
+                        branches: Vec::new(),
+                        active_branch: None,
                     };
                     for arg in &m.args {
                         if let Expr::Closure(closure) = arg {
                             if let Expr::Block(b) = &*closure.body {
-                                Self::parse_egui_stmts_into_node(&mut container, &b.block.stmts, counter);
+                                Self::parse_egui_stmts_into_node(
+                                    &mut container,
+                                    &b.block.stmts,
+                                    counter,
+                                );
                             } else {
-                                Self::parse_egui_expr_into_node(&mut container, &closure.body, counter);
+                                Self::parse_egui_expr_into_node(
+                                    &mut container,
+                                    &closure.body,
+                                    counter,
+                                );
                             }
                         }
                     }
@@ -243,6 +266,8 @@ impl EguiPlugin {
                         bindings: WidgetBindings::default(),
                         animations: Vec::new(),
                         children: Vec::new(),
+                        branches: Vec::new(),
+                        active_branch: None,
                     };
                     if let Some(txt) = m.args.first().and_then(extract_string_literal) {
                         btn.properties.text = Some(PropertyValue::Static(txt));
@@ -260,6 +285,8 @@ impl EguiPlugin {
                         bindings: WidgetBindings::default(),
                         animations: Vec::new(),
                         children: Vec::new(),
+                        branches: Vec::new(),
+                        active_branch: None,
                     };
                     if let Some(txt) = m.args.first().and_then(extract_string_literal) {
                         lbl.properties.text = Some(PropertyValue::Static(txt));
@@ -277,6 +304,8 @@ impl EguiPlugin {
                         bindings: WidgetBindings::default(),
                         animations: Vec::new(),
                         children: Vec::new(),
+                        branches: Vec::new(),
+                        active_branch: None,
                     };
                     if let Some(txt) = m.args.iter().find_map(extract_string_literal) {
                         chk.properties.text = Some(PropertyValue::Static(txt));
@@ -302,6 +331,8 @@ impl EguiPlugin {
                         bindings: WidgetBindings::default(),
                         animations: Vec::new(),
                         children: Vec::new(),
+                        branches: Vec::new(),
+                        active_branch: None,
                     };
                     parent.children.push(img);
                 } else if method == "add" || method == "add_sized" {
@@ -332,10 +363,13 @@ impl EguiPlugin {
                             bindings: WidgetBindings::default(),
                             animations: Vec::new(),
                             children: Vec::new(),
+                            branches: Vec::new(),
+                            active_branch: None,
                         };
                         if let Some(txt) = txt_opt {
                             if node.widget_type == WidgetType::Image {
-                                node.properties.image_path = Some(rux_ast::asset::normalize_image_path(&txt));
+                                node.properties.image_path =
+                                    Some(rux_ast::asset::normalize_image_path(&txt));
                             } else {
                                 node.properties.text = Some(PropertyValue::Static(txt));
                             }
@@ -357,7 +391,9 @@ impl Default for EguiPlugin {
 
 fn extract_string_literal(expr: &Expr) -> Option<String> {
     match expr {
-        Expr::Lit(ExprLit { lit: Lit::Str(s), .. }) => Some(s.value()),
+        Expr::Lit(ExprLit {
+            lit: Lit::Str(s), ..
+        }) => Some(s.value()),
         Expr::Call(ExprCall { args, .. }) => {
             for arg in args {
                 if let Some(s) = extract_string_literal(arg) {
@@ -386,21 +422,25 @@ impl EguiPlugin {
             .map(|child| self.generate_widget_stmts(child, events))
             .collect();
 
-        let anim_stmts: Vec<TokenStream> = node.animations.iter().map(|anim| {
-            let anim_id_str = format!("{}_{}", node.id, anim.id);
-            let duration_sec = (anim.duration_ms / 1000.0) as f32;
-            let target_val = match &anim.to_value {
-                serde_json::Value::Number(n) => n.as_f64().unwrap_or(1.0) as f32,
-                _ => 1.0f32,
-            };
-            quote! {
-                let _ = ui.ctx().animate_value_with_time(
-                    egui::Id::new(#anim_id_str),
-                    #target_val,
-                    #duration_sec,
-                );
-            }
-        }).collect();
+        let anim_stmts: Vec<TokenStream> = node
+            .animations
+            .iter()
+            .map(|anim| {
+                let anim_id_str = format!("{}_{}", node.id, anim.id);
+                let duration_sec = (anim.duration_ms / 1000.0) as f32;
+                let target_val = match &anim.to_value {
+                    serde_json::Value::Number(n) => n.as_f64().unwrap_or(1.0) as f32,
+                    _ => 1.0f32,
+                };
+                quote! {
+                    let _ = ui.ctx().animate_value_with_time(
+                        egui::Id::new(#anim_id_str),
+                        #target_val,
+                        #duration_sec,
+                    );
+                }
+            })
+            .collect();
 
         let widget_tokens = match node.widget_type {
             WidgetType::VBox => {
@@ -418,13 +458,86 @@ impl EguiPlugin {
                 }
             }
             WidgetType::ScrollPane => {
+                let direction = node
+                    .properties
+                    .scroll_direction
+                    .as_deref()
+                    .unwrap_or("vertical");
+                match direction {
+                    "horizontal" => quote! {
+                        egui::ScrollArea::horizontal().show(ui, |ui| {
+                            ui.horizontal(|ui| {
+                                #(#child_stmts)*
+                            });
+                        });
+                    },
+                    "both" => quote! {
+                        egui::ScrollArea::both().show(ui, |ui| {
+                            #(#child_stmts)*
+                        });
+                    },
+                    _ => quote! {
+                        egui::ScrollArea::vertical().show(ui, |ui| {
+                            #(#child_stmts)*
+                        });
+                    },
+                }
+            }
+            WidgetType::TabPane => {
+                let tab_var = make_ident(&format!("{}_active_tab", to_snake_case(&node.id)));
+                let tabs = if node.properties.tabs.is_empty() {
+                    vec!["Tab 1".to_string(), "Tab 2".to_string()]
+                } else {
+                    node.properties.tabs.clone()
+                };
+                let tab_btns: Vec<TokenStream> = tabs
+                    .iter()
+                    .enumerate()
+                    .map(|(idx, label)| {
+                        quote! {
+                            ui.selectable_value(&mut #tab_var, #idx, #label);
+                        }
+                    })
+                    .collect();
+                let active_idx = node.properties.active_tab.unwrap_or(0);
                 quote! {
-                    egui::ScrollArea::vertical().show(ui, |ui| {
+                    {
+                        let mut #tab_var: usize = #active_idx;
+                        ui.horizontal(|ui| {
+                            #(#tab_btns)*
+                        });
                         #(#child_stmts)*
+                    }
+                }
+            }
+            WidgetType::Grid => {
+                let grid_id = node.id.as_str();
+                let cols = node.properties.grid_columns.unwrap_or(2).max(1);
+                let mut rows_tokens = Vec::new();
+                for chunk in child_stmts.chunks(cols) {
+                    rows_tokens.push(quote! {
+                        #(#chunk)*
+                        ui.end_row();
+                    });
+                }
+                quote! {
+                    egui::Grid::new(#grid_id).striped(true).show(ui, |ui| {
+                        #(#rows_tokens)*
                     });
                 }
             }
-            WidgetType::AnchorPane | WidgetType::BorderPane | WidgetType::Grid | WidgetType::TabPane | WidgetType::SplitPane | WidgetType::Accordion => {
+            WidgetType::Tooltip => {
+                let tip_text = node.properties.tooltip_text.as_deref().unwrap_or("Tooltip");
+                quote! {
+                    ui.scope(|ui| {
+                        #(#child_stmts)*
+                    }).response.on_hover_text(#tip_text);
+                }
+            }
+            WidgetType::AnchorPane
+            | WidgetType::BorderPane
+            | WidgetType::SplitPane
+            | WidgetType::Accordion => {
                 quote! {
                     ui.vertical(|ui| {
                         #(#child_stmts)*
@@ -435,11 +548,7 @@ impl EguiPlugin {
                 let btn_text_expr = if let Some(key) = &node.properties.text_key {
                     quote!(t!(#key))
                 } else {
-                    let txt = node
-                        .properties
-                        .text
-                        .as_deref()
-                        .unwrap_or(node.id.as_str());
+                    let txt = node.properties.text.as_deref().unwrap_or(node.id.as_str());
                     quote!(#txt)
                 };
 
@@ -450,9 +559,10 @@ impl EguiPlugin {
                     .and_then(|e| e.navigate_to.as_ref())
                     .or(node.events.navigate.as_ref());
 
-                let on_press_handler = events
-                    .iter()
-                    .find(|ev| ev.widget_id == node.id && (ev.event_kind == "on_click" || ev.event_kind == "on_press"));
+                let on_press_handler = events.iter().find(|ev| {
+                    ev.widget_id == node.id
+                        && (ev.event_kind == "on_click" || ev.event_kind == "on_press")
+                });
                 let on_hover_handler = events
                     .iter()
                     .find(|ev| ev.widget_id == node.id && ev.event_kind == "on_hover");
@@ -538,11 +648,7 @@ impl EguiPlugin {
                         ui.label(t!(#key))
                     }
                 } else {
-                    let lbl_text = node
-                        .properties
-                        .text
-                        .as_deref()
-                        .unwrap_or(node.id.as_str());
+                    let lbl_text = node.properties.text.as_deref().unwrap_or(node.id.as_str());
                     quote! {
                         ui.label(#lbl_text)
                     }
@@ -583,14 +689,15 @@ impl EguiPlugin {
                 };
 
                 let on_input_handler = events.iter().find(|ev| {
-                    ev.widget_id == node.id && (ev.event_kind == "on_change" || ev.event_kind == "on_input")
+                    ev.widget_id == node.id
+                        && (ev.event_kind == "on_change" || ev.event_kind == "on_input")
                 });
-                let on_submit_handler = events.iter().find(|ev| {
-                    ev.widget_id == node.id && ev.event_kind == "on_submit"
-                });
-                let on_focus_handler = events.iter().find(|ev| {
-                    ev.widget_id == node.id && ev.event_kind == "on_focus"
-                });
+                let on_submit_handler = events
+                    .iter()
+                    .find(|ev| ev.widget_id == node.id && ev.event_kind == "on_submit");
+                let on_focus_handler = events
+                    .iter()
+                    .find(|ev| ev.widget_id == node.id && ev.event_kind == "on_focus");
 
                 let change_stmt = if let Some(ev) = on_input_handler {
                     let msg_variant = make_ident(&ev.message_variant);
@@ -625,7 +732,10 @@ impl EguiPlugin {
                     quote! {}
                 };
 
-                if on_input_handler.is_some() || on_submit_handler.is_some() || on_focus_handler.is_some() {
+                if on_input_handler.is_some()
+                    || on_submit_handler.is_some()
+                    || on_focus_handler.is_some()
+                {
                     quote! {
                         let input_res = ui.text_edit_singleline(&mut state.#field_ident);
                         #change_stmt
@@ -639,11 +749,7 @@ impl EguiPlugin {
                 }
             }
             WidgetType::Checkbox => {
-                let label = node
-                    .properties
-                    .text
-                    .as_deref()
-                    .unwrap_or(node.id.as_str());
+                let label = node.properties.text.as_deref().unwrap_or(node.id.as_str());
 
                 let field_ident = if let Some(binding) = &node.bindings.value {
                     make_ident(&to_snake_case(binding))
@@ -652,7 +758,8 @@ impl EguiPlugin {
                 };
 
                 let on_toggle_handler = events.iter().find(|ev| {
-                    ev.widget_id == node.id && (ev.event_kind == "on_change" || ev.event_kind == "on_click")
+                    ev.widget_id == node.id
+                        && (ev.event_kind == "on_change" || ev.event_kind == "on_click")
                 });
 
                 if let Some(ev) = on_toggle_handler {
@@ -669,11 +776,7 @@ impl EguiPlugin {
                 }
             }
             WidgetType::RadioButton => {
-                let label = node
-                    .properties
-                    .text
-                    .as_deref()
-                    .unwrap_or(node.id.as_str());
+                let label = node.properties.text.as_deref().unwrap_or(node.id.as_str());
 
                 let field_ident = if let Some(binding) = &node.bindings.value {
                     make_ident(&to_snake_case(binding))
@@ -701,11 +804,7 @@ impl EguiPlugin {
             WidgetType::Slider => {
                 let min = node.properties.min_value.unwrap_or(0.0);
                 let max = node.properties.max_value.unwrap_or(100.0);
-                let label = node
-                    .properties
-                    .text
-                    .as_deref()
-                    .unwrap_or(node.id.as_str());
+                let label = node.properties.text.as_deref().unwrap_or(node.id.as_str());
 
                 let field_ident = if let Some(binding) = &node.bindings.value {
                     make_ident(&to_snake_case(binding))
@@ -823,7 +922,11 @@ impl EguiPlugin {
                         });
                 }
             }
-            WidgetType::Chart | WidgetType::LineChart | WidgetType::BarChart | WidgetType::PieChart | WidgetType::ScatterChart => {
+            WidgetType::Chart
+            | WidgetType::LineChart
+            | WidgetType::BarChart
+            | WidgetType::PieChart
+            | WidgetType::ScatterChart => {
                 let chart_id = &node.id;
                 let series_name = node.properties.text.as_deref().unwrap_or("Series 1");
                 quote! {
@@ -857,7 +960,11 @@ impl EguiPlugin {
                 }
             }
             WidgetType::Viewport3D | WidgetType::Canvas3D => {
-                let model_path = node.properties.model_3d_path.as_deref().unwrap_or("assets/model.gltf");
+                let model_path = node
+                    .properties
+                    .model_3d_path
+                    .as_deref()
+                    .unwrap_or("assets/model.gltf");
                 let fov = node.properties.camera_fov.unwrap_or(60.0);
                 quote! {
                     ui.group(|ui| {
@@ -867,18 +974,112 @@ impl EguiPlugin {
             }
             WidgetType::ConditionalNode => {
                 let cond_str = node.properties.condition.as_deref().unwrap_or("true");
-                let cond_tokens: TokenStream = syn::parse_str(cond_str).unwrap_or_else(|_| quote!(#cond_str));
-                quote! {
-                    if #cond_tokens {
-                        #(#child_stmts)*
+                if !node.branches.is_empty() {
+                    let is_bool_pair = node.branches.len() == 2
+                        && node
+                            .branches
+                            .iter()
+                            .any(|b| b.id == "true" || b.label.eq_ignore_ascii_case("true"))
+                        && node
+                            .branches
+                            .iter()
+                            .any(|b| b.id == "false" || b.label.eq_ignore_ascii_case("false"));
+                    if is_bool_pair {
+                        let clean_cond = cond_str.strip_prefix("if ").unwrap_or(cond_str);
+                        let cond_tokens: TokenStream =
+                            syn::parse_str(clean_cond).unwrap_or_else(|_| quote!(#clean_cond));
+                        let then_branch = node
+                            .branches
+                            .iter()
+                            .find(|b| b.id == "true" || b.label.eq_ignore_ascii_case("true"))
+                            .unwrap();
+                        let else_branch = node
+                            .branches
+                            .iter()
+                            .find(|b| b.id == "false" || b.label.eq_ignore_ascii_case("false"))
+                            .unwrap();
+                        let then_stmts: Vec<TokenStream> = then_branch
+                            .children
+                            .iter()
+                            .map(|c| self.generate_widget_stmts(c, events))
+                            .collect();
+                        let else_stmts: Vec<TokenStream> = else_branch
+                            .children
+                            .iter()
+                            .map(|c| self.generate_widget_stmts(c, events))
+                            .collect();
+                        quote! {
+                            if #cond_tokens {
+                                #(#then_stmts)*
+                            } else {
+                                #(#else_stmts)*
+                            }
+                        }
+                    } else {
+                        let clean_expr = cond_str.strip_prefix("match ").unwrap_or(cond_str);
+                        let expr_tokens: TokenStream =
+                            syn::parse_str(clean_expr).unwrap_or_else(|_| quote!(state.status));
+                        let arms: Vec<TokenStream> = node
+                            .branches
+                            .iter()
+                            .map(|branch| {
+                                let pat_str =
+                                    branch.condition_expr.as_deref().unwrap_or(&branch.label);
+                                let pat_tokens: TokenStream = syn::parse_str(pat_str)
+                                    .unwrap_or_else(|_| {
+                                        let id = make_ident(&to_pascal_case(&branch.label));
+                                        quote!(#id)
+                                    });
+                                let arm_stmts: Vec<TokenStream> = branch
+                                    .children
+                                    .iter()
+                                    .map(|c| self.generate_widget_stmts(c, events))
+                                    .collect();
+                                quote! {
+                                    #pat_tokens => {
+                                        #(#arm_stmts)*
+                                    }
+                                }
+                            })
+                            .collect();
+                        let has_wildcard = node
+                            .branches
+                            .iter()
+                            .any(|b| b.condition_expr.as_deref() == Some("_") || b.label == "_");
+                        let wildcard_arm = if has_wildcard {
+                            quote!()
+                        } else {
+                            quote!(_ => {})
+                        };
+                        quote! {
+                            match #expr_tokens {
+                                #(#arms)*
+                                #wildcard_arm
+                            }
+                        }
+                    }
+                } else {
+                    let clean_cond = cond_str.strip_prefix("if ").unwrap_or(cond_str);
+                    let cond_tokens: TokenStream =
+                        syn::parse_str(clean_cond).unwrap_or_else(|_| quote!(#clean_cond));
+                    quote! {
+                        if #cond_tokens {
+                            #(#child_stmts)*
+                        }
                     }
                 }
             }
             WidgetType::GenericWidget => {
-                let custom_str = node.properties.custom_type.as_deref().unwrap_or("GenericWidget::new");
-                let custom_tokens: TokenStream = syn::parse_str(custom_str).unwrap_or_else(|_| quote!(#custom_str));
+                let custom_str = node
+                    .properties
+                    .custom_type
+                    .as_deref()
+                    .unwrap_or("GenericWidget::new");
+                let custom_tokens: TokenStream =
+                    syn::parse_str(custom_str).unwrap_or_else(|_| quote!(#custom_str));
                 if let Some(ref raw_args) = node.properties.raw_args {
-                    let args_tokens: TokenStream = syn::parse_str(raw_args).unwrap_or_else(|_| quote!(#raw_args));
+                    let args_tokens: TokenStream =
+                        syn::parse_str(raw_args).unwrap_or_else(|_| quote!(#raw_args));
                     quote! {
                         #custom_tokens(ui, #args_tokens);
                     }
@@ -889,27 +1090,29 @@ impl EguiPlugin {
                 }
             }
             WidgetType::CustomComponent => {
-                let comp_name = node.properties.custom_type.as_deref().unwrap_or("CustomComponent");
+                let comp_name = node
+                    .properties
+                    .custom_type
+                    .as_deref()
+                    .unwrap_or("CustomComponent");
                 if let Some(ref raw_args) = node.properties.raw_args {
-                    let call_tokens: TokenStream = syn::parse_str(raw_args).unwrap_or_else(|_| quote!(#raw_args));
+                    let call_tokens: TokenStream =
+                        syn::parse_str(raw_args).unwrap_or_else(|_| quote!(#raw_args));
                     quote! { #call_tokens; }
                 } else {
-                    let comp_ident: TokenStream = syn::parse_str(comp_name).unwrap_or_else(|_| quote!(#comp_name));
+                    let pascal = crate::sanitizer::to_pascal_case(comp_name);
+                    let comp_ident: TokenStream =
+                        syn::parse_str(&pascal).unwrap_or_else(|_| quote!(#pascal));
                     quote! { #comp_ident::show(ui); }
                 }
             }
             _ => {
-                if let Some(img_path) = node
-                    .properties
-                    .image_path
-                    .as_deref()
-                    .or_else(|| {
-                        node.properties
-                            .custom_properties
-                            .get("image_path")
-                            .and_then(|v| v.as_str())
-                    })
-                {
+                if let Some(img_path) = node.properties.image_path.as_deref().or_else(|| {
+                    node.properties
+                        .custom_properties
+                        .get("image_path")
+                        .and_then(|v| v.as_str())
+                }) {
                     quote! {
                         ui.add(egui::Image::from_bytes(#img_path, include_bytes!(#img_path)));
                     }
@@ -981,11 +1184,15 @@ impl CodeGenerator for EguiPlugin {
             #render_tokens
         };
 
-        let syntax_file: File = syn::parse2(file_tokens)
-            .map_err(|e| CodegenError::SynParseError(format!("{}", e)))?;
+        let syntax_file: File =
+            syn::parse2(file_tokens).map_err(|e| CodegenError::SynParseError(format!("{}", e)))?;
         let mut ui_generated_code = if let Some(ref existing) = _options.existing_ui_code {
             if !existing.trim().is_empty() {
-                match crate::patcher::AstPatcher::patch_ui_source(existing, doc, TargetFramework::Egui) {
+                match crate::patcher::AstPatcher::patch_ui_source(
+                    existing,
+                    doc,
+                    TargetFramework::Egui,
+                ) {
                     Ok(patched) => patched,
                     Err(_) => prettyplease::unparse(&syntax_file),
                 }
@@ -997,7 +1204,10 @@ impl CodeGenerator for EguiPlugin {
         };
 
         if !doc.components.is_empty() && !ui_generated_code.contains("pub mod components;") {
-            ui_generated_code = format!("pub mod components;\npub use components::*;\n\n{}", ui_generated_code);
+            ui_generated_code = format!(
+                "pub mod components;\npub use components::*;\n\n{}",
+                ui_generated_code
+            );
         }
 
         let mut diagnostics = Vec::new();
@@ -1028,7 +1238,9 @@ impl CodeGenerator for EguiPlugin {
 
         let theme_file = crate::view::generate_theme_file(doc, TargetFramework::Egui);
         let mut auxiliary_files = vec![theme_file];
-        if let Some(anim_file) = crate::animations::generate_animations_file(doc, TargetFramework::Egui) {
+        if let Some(anim_file) =
+            crate::animations::generate_animations_file(doc, TargetFramework::Egui)
+        {
             auxiliary_files.push(anim_file);
         }
         let mut i18n_files = crate::view::generate_localization_files(doc);
@@ -1043,14 +1255,25 @@ impl CodeGenerator for EguiPlugin {
 
         if !doc.components.is_empty() {
             let mut mod_exports = String::new();
+            let mut seen_pascal = std::collections::HashSet::new();
             for (comp_name, comp_def) in &doc.components {
                 let snake = crate::sanitizer::to_snake_case(comp_name);
+                let file_stem = snake.trim_start_matches("r#");
+                let pascal = crate::sanitizer::to_pascal_case(comp_name);
+                if !seen_pascal.insert(pascal.clone()) {
+                    continue;
+                }
                 let comp_tokens = self.generate_widget_stmts(&comp_def.root, events);
                 let comp_code = format!(
                     "use egui::Ui;\n\npub struct {};\n\nimpl {} {{\n    pub fn show(ui: &mut Ui) {{\n        {}\n    }}\n}}\n",
-                    comp_name, comp_name, comp_tokens
+                    pascal, pascal, comp_tokens
                 );
-                let filename = comp_def.file_path.clone().unwrap_or_else(|| format!("src/components/{}.rs", snake));
+                let filename = comp_def
+                    .file_path
+                    .as_deref()
+                    .filter(|p| crate::patcher::is_safe_relative_path(std::path::Path::new(p)))
+                    .map(ToString::to_string)
+                    .unwrap_or_else(|| format!("src/components/{}.rs", file_stem));
                 auxiliary_files.push(GeneratedFile {
                     filename,
                     content: comp_code,

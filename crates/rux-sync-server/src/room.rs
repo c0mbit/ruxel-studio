@@ -47,7 +47,10 @@ impl RoomManager {
         }
     }
 
-    pub async fn get_or_create_room(&self, room_id: &str) -> (Arc<RwLock<Room>>, broadcast::Receiver<RoomEvent>) {
+    pub async fn get_or_create_room(
+        &self,
+        room_id: &str,
+    ) -> (Arc<RwLock<Room>>, broadcast::Receiver<RoomEvent>) {
         let mut rooms = self.rooms.write().await;
         if let Some(room) = rooms.get(room_id) {
             let rx = room.read().await.tx.subscribe();

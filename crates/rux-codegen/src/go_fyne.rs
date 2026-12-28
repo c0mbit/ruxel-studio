@@ -24,7 +24,10 @@ pub fn generate_go_ui_code(doc: &RuxDocument) -> Result<String, CodegenError> {
     let mut image_assets = Vec::new();
     collect_image_assets(&doc.root, &mut image_assets);
     for (path, alias) in &image_assets {
-        out.push_str(&format!("//go:embed {}\nvar asset_{} []byte\n\n", path, alias));
+        out.push_str(&format!(
+            "//go:embed {}\nvar asset_{} []byte\n\n",
+            path, alias
+        ));
     }
 
     generate_go_app_state(&mut out, &fields);
@@ -38,11 +41,18 @@ pub fn generate_go_ui_code(doc: &RuxDocument) -> Result<String, CodegenError> {
 
 fn collect_image_assets<'a>(node: &'a WidgetNode, list: &mut Vec<(&'a str, String)>) {
     if node.widget_type == WidgetType::Image {
-        let path = node.properties.image_path.as_deref().unwrap_or("assets/image.png");
+        let path = node
+            .properties
+            .image_path
+            .as_deref()
+            .unwrap_or("assets/image.png");
         let alias = to_snake_case(&node.id);
         list.push((path, alias));
     } else if let Some(path) = node.properties.image_path.as_deref().or_else(|| {
-        node.properties.custom_properties.get("image_path").and_then(|v| v.as_str())
+        node.properties
+            .custom_properties
+            .get("image_path")
+            .and_then(|v| v.as_str())
     }) {
         let alias = to_snake_case(&node.id);
         list.push((path, alias));
@@ -150,13 +160,22 @@ fn generate_go_handler_interface(out: &mut String, events: &[BoundEvent]) {
                 out.push_str(&format!("\t{}(state *AppState)\n", method_name));
             }
             EventPayloadType::String => {
-                out.push_str(&format!("\t{}(state *AppState, value string)\n", method_name));
+                out.push_str(&format!(
+                    "\t{}(state *AppState, value string)\n",
+                    method_name
+                ));
             }
             EventPayloadType::Bool => {
-                out.push_str(&format!("\t{}(state *AppState, checked bool)\n", method_name));
+                out.push_str(&format!(
+                    "\t{}(state *AppState, checked bool)\n",
+                    method_name
+                ));
             }
             EventPayloadType::F64 => {
-                out.push_str(&format!("\t{}(state *AppState, value float64)\n", method_name));
+                out.push_str(&format!(
+                    "\t{}(state *AppState, value float64)\n",
+                    method_name
+                ));
             }
         }
     }
@@ -296,7 +315,10 @@ fn generate_node_go_expr(
             }
         }
         WidgetType::Label => {
-            out.push_str(&format!("\t{} := widget.NewLabel({})\n", var_name, text_val));
+            out.push_str(&format!(
+                "\t{} := widget.NewLabel({})\n",
+                var_name, text_val
+            ));
         }
         WidgetType::DataGrid => {
             let row_count = node.properties.total_rows.unwrap_or(100);
@@ -310,8 +332,16 @@ fn generate_node_go_expr(
                 var_name, row_count, col_count
             ));
         }
-        WidgetType::Chart | WidgetType::LineChart | WidgetType::BarChart | WidgetType::PieChart | WidgetType::ScatterChart => {
-            let title = node.properties.text.as_deref().unwrap_or("Analytical Chart");
+        WidgetType::Chart
+        | WidgetType::LineChart
+        | WidgetType::BarChart
+        | WidgetType::PieChart
+        | WidgetType::ScatterChart => {
+            let title = node
+                .properties
+                .text
+                .as_deref()
+                .unwrap_or("Analytical Chart");
             out.push_str(&format!(
                 "\t{} := widget.NewLabelWithStyle(\"{}\", fyne.TextAlignCenter, fyne.TextStyle{{Bold: true}})\n",
                 var_name, title
@@ -325,7 +355,11 @@ fn generate_node_go_expr(
             ));
         }
         WidgetType::Viewport3D | WidgetType::Canvas3D => {
-            let model_path = node.properties.model_3d_path.as_deref().unwrap_or("assets/model.gltf");
+            let model_path = node
+                .properties
+                .model_3d_path
+                .as_deref()
+                .unwrap_or("assets/model.gltf");
             out.push_str(&format!(
                 "\t{} := widget.NewLabelWithStyle(\"3D Viewport: {}\", fyne.TextAlignCenter, fyne.TextStyle{{Monospace: true}})\n",
                 var_name, model_path
@@ -409,7 +443,10 @@ pub fn generate_go_initial_controller(events: &[BoundEvent]) -> String {
         let method = to_pascal_case(&ev.handler_name);
         match ev.payload_type {
             EventPayloadType::Unit => {
-                out.push_str(&format!("func (c *Controller) {}(state *AppState) {{\n}}\n\n", method));
+                out.push_str(&format!(
+                    "func (c *Controller) {}(state *AppState) {{\n}}\n\n",
+                    method
+                ));
             }
             EventPayloadType::String => {
                 out.push_str(&format!(
@@ -474,4 +511,3 @@ pub fn merge_go_controller(existing: &str, events: &[BoundEvent]) -> Result<Stri
 
     Ok(out)
 }
-

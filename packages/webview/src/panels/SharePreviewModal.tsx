@@ -1,8 +1,9 @@
-import { FC, useEffect, useState } from "react";
+import { FC, useEffect, useRef, useState } from "react";
 import { DOCS_URLS, serializeRuxDocument, type TargetFramework } from "@ruxel/shared-types";
 import { DocsLinkButton } from "../components/DocsLinkButton";
 import { useEditorStore } from "../state/editorStore";
 import { useExtensionIpc } from "../hooks/useExtensionIpc";
+import { copyTextWithFallback } from "../utils/clipboard";
 
 export const SharePreviewModal: FC = () => {
     const isSharePreviewOpen = useEditorStore((state) => state.isSharePreviewOpen);
@@ -28,6 +29,15 @@ export const SharePreviewModal: FC = () => {
     const [bundleOutputDir, setBundleOutputDir] = useState("wasm-bundle");
     const [copiedUrl, setCopiedUrl] = useState(false);
     const [isExportingBundle, setIsExportingBundle] = useState(false);
+    const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    useEffect(() => {
+        return () => {
+            if (copyTimerRef.current) {
+                clearTimeout(copyTimerRef.current);
+            }
+        };
+    }, []);
 
     useEffect(() => {
         if (targetFramework === "egui" || targetFramework === "dioxus") {
@@ -68,13 +78,15 @@ export const SharePreviewModal: FC = () => {
 
     const handleCopyUrl = async () => {
         if (!wasmPreviewUrl) return;
-        try {
-            await navigator.clipboard.writeText(wasmPreviewUrl);
-            setCopiedUrl(true);
-            setTimeout(() => setCopiedUrl(false), 1800);
-        } catch {
-            setCopiedUrl(false);
+        await copyTextWithFallback(wasmPreviewUrl);
+        setCopiedUrl(true);
+        if (copyTimerRef.current) {
+            clearTimeout(copyTimerRef.current);
         }
+        copyTimerRef.current = setTimeout(() => {
+            copyTimerRef.current = null;
+            setCopiedUrl(false);
+        }, 1800);
     };
 
     return (

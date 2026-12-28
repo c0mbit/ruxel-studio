@@ -21,6 +21,25 @@ export interface ComponentDefinition {
     readonly name: string;
     readonly root: WidgetNode;
     readonly file_path?: string;
+    readonly description?: string;
+    readonly props?: readonly string[];
+}
+
+export interface CanvasAnnotation {
+    readonly id: string;
+    readonly widget_id: string;
+    readonly note: string;
+    readonly category?: string;
+    readonly resolved: boolean;
+    readonly created_at?: string;
+}
+
+export interface ScreenDefinition {
+    readonly id: string;
+    readonly name: string;
+    readonly route: string;
+    readonly root: WidgetNode;
+    readonly transition?: string;
 }
 
 export interface RuxDocument {
@@ -34,6 +53,9 @@ export interface RuxDocument {
     readonly theme: ThemeConfig;
     readonly root: WidgetNode;
     readonly components?: Readonly<Record<string, ComponentDefinition>>;
+    readonly annotations?: readonly CanvasAnnotation[];
+    readonly screens?: readonly ScreenDefinition[];
+    readonly active_screen?: string;
     readonly type?: WidgetType;
     readonly props?: WidgetProperties;
     readonly children?: readonly WidgetNode[];
@@ -46,16 +68,32 @@ function stripInternalCrdtKeysFromNode(
         return node as WidgetNode;
     }
     const raw = node as Record<string, unknown>;
-    const { _order: _crdtOrder, children: rawChildren, ...rest } = raw;
-    if (Array.isArray(rawChildren)) {
-        return {
-            ...rest,
-            children: (rawChildren as (WidgetNode | Record<string, unknown>)[]).map((child) =>
-                stripInternalCrdtKeysFromNode(child)
-            ),
-        } as unknown as WidgetNode;
-    }
-    return rest as unknown as WidgetNode;
+    const {
+        _order: _crdtOrder,
+        children: rawChildren,
+        branches: rawBranches,
+        ...rest
+    } = raw;
+    const cleanedChildren = Array.isArray(rawChildren)
+        ? (rawChildren as (WidgetNode | Record<string, unknown>)[]).map((child) =>
+              stripInternalCrdtKeysFromNode(child)
+          )
+        : undefined;
+    const cleanedBranches = Array.isArray(rawBranches)
+        ? (rawBranches as Record<string, unknown>[]).map((branch) => ({
+              ...branch,
+              children: Array.isArray(branch.children)
+                  ? (branch.children as (WidgetNode | Record<string, unknown>)[]).map((child) =>
+                        stripInternalCrdtKeysFromNode(child)
+                    )
+                  : [],
+          }))
+        : undefined;
+    return {
+        ...rest,
+        ...(cleanedChildren !== undefined ? { children: cleanedChildren } : {}),
+        ...(cleanedBranches !== undefined ? { branches: cleanedBranches } : {}),
+    } as unknown as WidgetNode;
 }
 
 export interface ParsedRuxResult {
@@ -246,6 +284,9 @@ function parseRuxDocumentNormalized(record: Record<string, unknown>): RuxDocumen
             theme: _docTheme,
             root: _docRoot,
             components: _docComponents,
+            annotations: _docAnnotations,
+            screens: _docScreens,
+            active_screen: _docActiveScreen,
             i18n: _docI18n,
             type: _docLegacyType,
             props: _docLegacyProps,
@@ -267,6 +308,21 @@ function parseRuxDocumentNormalized(record: Record<string, unknown>): RuxDocumen
                   )
                 : undefined;
 
+        const parsedAnnotations = Array.isArray(record.annotations)
+            ? (record.annotations as readonly CanvasAnnotation[])
+            : undefined;
+        const parsedScreens = Array.isArray(record.screens)
+            ? (record.screens as Record<string, unknown>[]).map((s) => ({
+                  id: String(s.id ?? ""),
+                  name: String(s.name ?? s.id ?? ""),
+                  route: String(s.route ?? "/"),
+                  root: stripInternalCrdtKeysFromNode((s.root ?? { id: "root", widget_type: "v_box", properties: {}, children: [] }) as WidgetNode),
+                  ...(typeof s.transition === "string" ? { transition: s.transition } : {}),
+              }))
+            : undefined;
+        const parsedActiveScreen =
+            typeof record.active_screen === "string" ? record.active_screen : undefined;
+
         return {
             ...unknownTopKeys,
             $schema:
@@ -280,6 +336,13 @@ function parseRuxDocumentNormalized(record: Record<string, unknown>): RuxDocumen
             ...(parsedComponents
                 ? { components: parsedComponents as Record<string, ComponentDefinition> }
                 : {}),
+            ...(parsedAnnotations && parsedAnnotations.length > 0
+                ? { annotations: parsedAnnotations }
+                : {}),
+            ...(parsedScreens && parsedScreens.length > 0
+                ? { screens: parsedScreens }
+                : {}),
+            ...(parsedActiveScreen ? { active_screen: parsedActiveScreen } : {}),
             ...(record.i18n && typeof record.i18n === "object"
                 ? { i18n: record.i18n as I18nConfig }
                 : {}),
@@ -495,6 +558,8 @@ export function cleanWidgetNodeForSerialization(
         bindings: rawBindings,
         animations: rawAnimations,
         children: rawChildren,
+        branches: rawBranches,
+        active_branch: rawActiveBranch,
         _order: _crdtOrder,
         ...unknownKeys
     } = raw;
@@ -523,6 +588,25 @@ export function cleanWidgetNodeForSerialization(
                       (c) => cleanWidgetNodeForSerialization(c)
                   ),
               }
+            : {}),
+        ...(Array.isArray(rawBranches)
+            ? {
+                  branches: (rawBranches as Record<string, unknown>[]).map((b) => ({
+                      id: String(b.id ?? ""),
+                      label: String(b.label ?? b.id ?? ""),
+                      ...(typeof b.condition_expr === "string"
+                          ? { condition_expr: b.condition_expr }
+                          : {}),
+                      children: Array.isArray(b.children)
+                          ? (b.children as (WidgetNode | Record<string, unknown>)[]).map((c) =>
+                                cleanWidgetNodeForSerialization(c)
+                            )
+                          : [],
+                  })),
+              }
+            : {}),
+        ...(typeof rawActiveBranch === "string"
+            ? { active_branch: rawActiveBranch }
             : {}),
     };
 
@@ -611,6 +695,9 @@ export function cleanDocumentForSerialization(
         theme: _docTheme,
         root: _docRoot,
         components: _docComponents,
+        annotations: _docAnnotations,
+        screens: _docScreens,
+        active_screen: _docActiveScreen,
         type: _docLegacyType,
         props: _docLegacyProps,
         children: _docLegacyChildren,
@@ -646,6 +733,8 @@ export function cleanDocumentForSerialization(
                               name: compName,
                               root: compRoot,
                               file_path: compFilePath,
+                              description: compDescription,
+                              props: compProps,
                               ...unknownCompKeys
                           } = comp;
                           return [
@@ -655,11 +744,34 @@ export function cleanDocumentForSerialization(
                                   name: compName || k,
                                   root: cleanWidgetNodeForSerialization(compRoot),
                                   ...(compFilePath ? { file_path: compFilePath } : {}),
+                                  ...(compDescription ? { description: compDescription } : {}),
+                                  ...(Array.isArray(compProps) && compProps.length > 0
+                                      ? { props: compProps }
+                                      : {}),
                               },
                           ];
                       })
                   ),
               }
+            : {}),
+        ...(Array.isArray(raw.annotations) && raw.annotations.length > 0
+            ? { annotations: raw.annotations as readonly CanvasAnnotation[] }
+            : {}),
+        ...(Array.isArray(raw.screens) && raw.screens.length > 0
+            ? {
+                  screens: (raw.screens as Record<string, unknown>[]).map((s) => ({
+                      id: String(s.id ?? ""),
+                      name: String(s.name ?? s.id ?? ""),
+                      route: String(s.route ?? "/"),
+                      root: cleanWidgetNodeForSerialization(
+                          (s.root ?? { id: "root", widget_type: "v_box", properties: {}, children: [] }) as WidgetNode
+                      ),
+                      ...(typeof s.transition === "string" ? { transition: s.transition } : {}),
+                  })),
+              }
+            : {}),
+        ...(typeof raw.active_screen === "string" && raw.active_screen.length > 0
+            ? { active_screen: raw.active_screen }
             : {}),
     };
 

@@ -70,6 +70,67 @@ export interface DaemonCodegenResult {
     readonly framework_version?: string;
 }
 
+export type SyncMode = "auto-apply" | "review-diff";
+
+export interface ProposedFileDiff {
+    readonly path: string;
+    readonly relative_path: string;
+    readonly original_content: string;
+    readonly proposed_content: string;
+    readonly has_changes: boolean;
+    readonly unified_diff: string;
+}
+
+export interface DaemonPreviewExportDiffParams {
+    readonly content: string;
+    readonly output_dir: string;
+    readonly rux_path?: string;
+    readonly target_language?: TargetLanguage;
+    readonly target_framework?: TargetFramework;
+}
+
+export interface DaemonPreviewExportDiffResult {
+    readonly files: readonly ProposedFileDiff[];
+    readonly has_any_changes: boolean;
+    readonly target_language?: TargetLanguage;
+    readonly target_framework?: TargetFramework;
+    readonly framework_version?: string;
+}
+
+export interface DaemonExportAgentWireframeParams {
+    readonly content: string;
+    readonly target_framework?: TargetFramework;
+}
+
+export interface DaemonExportAgentWireframeResult {
+    readonly json: string;
+    readonly compact_markdown: string;
+    readonly svg_snapshot: string;
+    readonly token_count_estimate: number;
+}
+
+export interface DaemonBuildAgentFeedbackPromptParams {
+    readonly content: string;
+    readonly source_dir?: string;
+    readonly rux_path?: string;
+    readonly target_framework?: TargetFramework;
+}
+
+export interface DaemonBuildAgentFeedbackPromptResult {
+    readonly pin_count: number;
+    readonly prompt: string;
+    readonly pins: readonly {
+        readonly index: number;
+        readonly id: string;
+        readonly widget_id: string;
+        readonly note: string;
+        readonly category?: string;
+        readonly source_file?: string;
+        readonly line?: number;
+        readonly widget_type?: string;
+    }[];
+}
+
 export interface DaemonExportCodeParams {
     readonly content: string;
     readonly output_dir: string;
@@ -161,6 +222,7 @@ export type ExtensionToWebviewMessage =
           readonly parseError?: string;
           readonly collaborationEnabled?: boolean;
           readonly defaultFramework?: TargetFramework;
+          readonly syncMode?: SyncMode;
       }
     | {
           readonly type: "DOCUMENT_UPDATE";
@@ -174,6 +236,7 @@ export type ExtensionToWebviewMessage =
           readonly type: "CONFIG_UPDATE";
           readonly collaborationEnabled: boolean;
           readonly defaultFramework?: TargetFramework;
+          readonly syncMode?: SyncMode;
       }
     | {
           readonly type: "VALIDATION_RESULT";
@@ -338,6 +401,58 @@ export type ExtensionToWebviewMessage =
           readonly state: SyncServerState;
           readonly url: string;
           readonly pid?: number;
+          readonly error?: string;
+      }
+    | {
+          readonly type: "DIFF_PREVIEW_PENDING";
+          readonly previewId: string;
+          readonly files: readonly ProposedFileDiff[];
+          readonly outputDir: string;
+          readonly targetFramework?: TargetFramework;
+      }
+    | {
+          readonly type: "DIFF_PREVIEW_RESOLVED";
+          readonly previewId: string;
+          readonly applied: boolean;
+          readonly message?: string;
+      }
+    | {
+          readonly type: "EXPORT_AGENT_WIREFRAME_RESULT";
+          readonly success: boolean;
+          readonly destination: "clipboard" | "file";
+          readonly filePath?: string;
+          readonly snapshotPath?: string;
+          readonly json?: string;
+          readonly error?: string;
+      }
+    | {
+          readonly type: "AGENT_FEEDBACK_PROMPT_RESULT";
+          readonly success: boolean;
+          readonly pinCount: number;
+          readonly prompt?: string;
+          readonly error?: string;
+      }
+    | {
+          readonly type: "FIGMA_TOKENS_IMPORT_RESULT";
+          readonly success: boolean;
+          readonly document?: RuxDocument;
+          readonly theme?: RuxDocument["theme"];
+          readonly themeFile?: GeneratedFile;
+          readonly themeFilePath?: string;
+          readonly importedCounts?: FigmaTokenImportCounts;
+          readonly warnings?: readonly string[];
+          readonly error?: string;
+      }
+    | {
+          readonly type: "SYNC_HISTORY_RESULT";
+          readonly direction: "undo" | "redo";
+          readonly applied: boolean;
+          readonly summary?: string;
+          readonly ruxContent?: string;
+          readonly document?: RuxDocument;
+          readonly restoredFiles: readonly string[];
+          readonly canUndo: boolean;
+          readonly canRedo: boolean;
           readonly error?: string;
       };
 
@@ -507,6 +622,44 @@ export type WebviewToExtensionMessage =
     | {
           readonly type: "OPEN_DOCS_URL";
           readonly url: string;
+      }
+    | {
+          readonly type: "CONFIRM_DIFF_PREVIEW";
+          readonly previewId: string;
+      }
+    | {
+          readonly type: "DISCARD_DIFF_PREVIEW";
+          readonly previewId: string;
+      }
+    | {
+          readonly type: "EXPORT_AGENT_WIREFRAME_REQUEST";
+          readonly rawText: string;
+          readonly destination: "clipboard" | "file";
+          readonly includeSnapshot?: boolean;
+          readonly targetFramework?: TargetFramework;
+          readonly outputPath?: string;
+      }
+    | {
+          readonly type: "COPY_AGENT_FEEDBACK_PROMPT";
+          readonly rawText: string;
+          readonly targetFramework?: TargetFramework;
+      }
+    | {
+          readonly type: "FIGMA_TOKENS_IMPORT_REQUEST";
+          readonly rawText: string;
+          readonly tokensJson: string;
+          readonly writeThemeFile?: boolean;
+          readonly targetFramework?: TargetFramework;
+      }
+    | {
+          readonly type: "SYNC_UNDO_REQUEST";
+      }
+    | {
+          readonly type: "SYNC_REDO_REQUEST";
+      }
+    | {
+          readonly type: "COPY_TO_CLIPBOARD";
+          readonly text: string;
       };
 
 export interface JsonRpcRequest<T = unknown> {
@@ -659,6 +812,7 @@ export interface DaemonPatchMultiFileParams {
     readonly rux_path: string;
     readonly target_framework?: TargetFramework;
     readonly patches: readonly PropertyPatch[];
+    readonly dry_run?: boolean;
 }
 
 export interface DaemonPatchMultiFileResult {
@@ -693,6 +847,61 @@ export interface DaemonCrdtApplyDeltaResult {
 export interface DaemonGenerateThemeParams {
     readonly content: string;
     readonly target_framework?: TargetFramework;
+}
+
+export interface FigmaTokenImportCounts {
+    readonly colors: number;
+    readonly typography: number;
+    readonly spacing: number;
+    readonly border_radii: number;
+    readonly shadows: number;
+}
+
+export interface DaemonImportFigmaTokensParams {
+    readonly content?: string;
+    readonly tokens_json: string;
+    readonly target_framework?: TargetFramework;
+}
+
+export interface DaemonImportFigmaTokensResult {
+    readonly document: RuxDocument;
+    readonly theme: RuxDocument["theme"];
+    readonly theme_file: GeneratedFile;
+    readonly imported_counts: FigmaTokenImportCounts;
+    readonly warnings: readonly string[];
+}
+
+export interface SyncHistoryFileSnapshot {
+    readonly path: string;
+    readonly before: string | null;
+    readonly after: string;
+}
+
+export interface DaemonRecordSyncHistoryParams {
+    readonly doc_key: string;
+    readonly summary: string;
+    readonly rux_before: string;
+    readonly rux_after: string;
+    readonly files: readonly SyncHistoryFileSnapshot[];
+}
+
+export interface DaemonRecordSyncHistoryResult {
+    readonly id: number;
+    readonly can_undo: boolean;
+    readonly can_redo: boolean;
+}
+
+export interface DaemonSyncHistoryKeyParams {
+    readonly doc_key: string;
+}
+
+export interface DaemonSyncHistoryOutcome {
+    readonly applied: boolean;
+    readonly summary?: string;
+    readonly rux_content?: string;
+    readonly restored_files: readonly string[];
+    readonly can_undo: boolean;
+    readonly can_redo: boolean;
 }
 
 export interface DaemonWasmBundleResult {

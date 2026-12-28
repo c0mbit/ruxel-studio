@@ -102,8 +102,17 @@ pub fn make_ident(name: &str) -> Ident {
         }
     }
     let trimmed = sanitized.trim_matches('_');
-    let candidate = if trimmed.is_empty() { "widget_node" } else { trimmed };
-    if is_rust_keyword(candidate) || candidate == "crate" || candidate == "self" || candidate == "super" || candidate == "Self" {
+    let candidate = if trimmed.is_empty() {
+        "widget_node"
+    } else {
+        trimmed
+    };
+    if is_rust_keyword(candidate)
+        || candidate == "crate"
+        || candidate == "self"
+        || candidate == "super"
+        || candidate == "Self"
+    {
         syn::parse_str::<Ident>(&format!("r#{}", candidate))
             .unwrap_or_else(|_| Ident::new("field_item", Span::call_site()))
     } else {
@@ -167,4 +176,3 @@ fn is_rust_keyword(word: &str) -> bool {
             | "try"
     )
 }
-

@@ -1,0 +1,46 @@
+---
+title: AI-Agent Workflow
+description: Export an agent-readable wireframe and design system as JSON and SVG, and use canvas Feedback Pins with Copy Agent Prompt to pair Ruxel Studio with coding agents.
+---
+
+Ruxel Studio gives coding agents a precise view of your UI and a structured way to receive your feedback.
+
+## Agent-Readable Wireframe and Design System Export
+
+Click **Agent Export** in the canvas toolbar, or run **`Ruxel: Export Agent-Readable Wireframe & Design Tokens`** (`ruxel.exportAgentWireframe`).
+
+The export contains:
+
+- A JSON widget tree with each node's `id`, `widget_type`, layout metrics, props, events, bindings, and children.
+- Condition Switcher `active_branch` and `branches`, plus a summary of active states.
+- Design tokens, screens (with routes), and prefab names.
+- An optional SVG snapshot, enabled with **Include SVG snapshot file**.
+
+Send the result to the clipboard or save it as a workspace file. It is produced by the `rux/exportAgentWireframe` RPC.
+
+## Canvas Feedback Pins
+
+Pins attach notes to a widget so you can describe changes visually.
+
+1. Select a widget and open its feedback pin popover.
+2. Pick a category: `layout`, `spacing`, `token`, or `component`.
+3. Type a note and press `Enter`.
+
+Pins show as markers on the canvas with a count of active pins. You can resolve or delete each pin.
+
+## Copy Agent Prompt
+
+**Copy Agent Prompt** builds a Markdown prompt from all active pins. Each entry includes its category, widget id and type, your note, and source file and line spans, so an agent can edit the right code. The prompt comes from the `rux/buildAgentFeedbackPrompt` RPC.
+
+## Practical Tips
+
+- Export the wireframe first so the agent knows the structure and tokens, then paste the pin prompt for specific changes.
+- Prefer `token` pins for color or spacing changes so the agent edits `theme.rs` instead of hard-coding values.
+- Set `ruxel.syncMode` to `review-diff` when an agent edits generated files, so you approve changes in a diff.
+- Resolve pins as the agent finishes each item to keep the next prompt short.
+
+## Related Pages
+
+- [Sync and Code Trust](/ruxel-studio/docs/workflows/sync-and-code-trust/)
+- [Design System](/ruxel-studio/docs/workflows/design-system/)
+- [Settings and Commands](/ruxel-studio/docs/reference/settings-and-commands/)

@@ -47,7 +47,12 @@ fn test_examples_library_documents_validate_and_generate_clean_code() {
         // 2. Code Generation
         let options = CodegenOptions::default();
         let output = CodeGenerator::generate_for_framework(&doc, framework, None, &options)
-            .unwrap_or_else(|e| panic!("Codegen failed for {} with framework {:?}: {}", folder_name, framework, e));
+            .unwrap_or_else(|e| {
+                panic!(
+                    "Codegen failed for {} with framework {:?}: {}",
+                    folder_name, framework, e
+                )
+            });
 
         assert_eq!(output.target_framework, framework);
         assert!(!output.ui_generated_code.is_empty());
@@ -71,7 +76,8 @@ fn test_examples_library_documents_validate_and_generate_clean_code() {
         );
 
         // 4. Reverse Parser Roundtrip Verification
-        let patch_res = ReverseParser::patch_document(&mut doc, &output.ui_generated_code, Some(framework));
+        let patch_res =
+            ReverseParser::patch_document(&mut doc, &output.ui_generated_code, Some(framework));
         assert!(
             patch_res.is_ok(),
             "Reverse parser must successfully roundtrip code for {}: {:?}",

@@ -47,7 +47,8 @@ impl HttpTransport for CurlHttpTransport {
             .arg(url);
 
         for (header_name, header_value) in headers {
-            cmd.arg("-H").arg(format!("{}: {}", header_name, header_value));
+            cmd.arg("-H")
+                .arg(format!("{}: {}", header_name, header_value));
         }
 
         let output = cmd.output().map_err(|e| {
@@ -100,7 +101,8 @@ impl HttpTransport for CurlHttpTransport {
             .arg(url);
 
         for (header_name, header_value) in headers {
-            cmd.arg("-H").arg(format!("{}: {}", header_name, header_value));
+            cmd.arg("-H")
+                .arg(format!("{}: {}", header_name, header_value));
         }
 
         let output = cmd.output().map_err(|e| {
@@ -283,4 +285,3 @@ impl FigmaClient {
         self.transport.download_to_file(url, &headers, destination)
     }
 }
-

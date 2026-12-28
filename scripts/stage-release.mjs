@@ -23,7 +23,65 @@ function parseTargetArg(argv) {
     return null;
 }
 
-const targetPlatformArch = parseTargetArg(process.argv.slice(2));
+const rawArgs = process.argv.slice(2);
+const targetPlatformArch = parseTargetArg(rawArgs);
+const isLocal = rawArgs.includes("--local");
+const noBuild = rawArgs.includes("--no-build");
+
+function getLatestRustSourceMtimeMs(baseDir) {
+    let latest = 0;
+    const checkFile = (filePath) => {
+        if (!fs.existsSync(filePath)) {
+            return;
+        }
+        const stat = fs.statSync(filePath);
+        if (stat.mtimeMs > latest) {
+            latest = stat.mtimeMs;
+        }
+    };
+    const walkDir = (dir) => {
+        if (!fs.existsSync(dir)) {
+            return;
+        }
+        const entries = fs.readdirSync(dir, { withFileTypes: true });
+        for (const entry of entries) {
+            if (entry.name === "target" || entry.name === "node_modules" || entry.name === ".git") {
+                continue;
+            }
+            const fullPath = path.join(dir, entry.name);
+            if (entry.isDirectory()) {
+                walkDir(fullPath);
+            } else if (entry.name.endsWith(".rs") || entry.name === "Cargo.toml") {
+                checkFile(fullPath);
+            }
+        }
+    };
+    checkFile(path.join(baseDir, "Cargo.toml"));
+    checkFile(path.join(baseDir, "Cargo.lock"));
+    walkDir(path.join(baseDir, "crates"));
+    return latest;
+}
+
+function checkReleaseBinariesFreshness(releaseDir, binNames, latestSourceMtimeMs) {
+    const missing = [];
+    const stale = [];
+    for (const binName of binNames) {
+        const binPath = path.join(releaseDir, binName);
+        if (!fs.existsSync(binPath)) {
+            missing.push(binName);
+            continue;
+        }
+        const stat = fs.statSync(binPath);
+        if (stat.mtimeMs < latestSourceMtimeMs) {
+            stale.push(binName);
+        }
+    }
+    return {
+        fresh: missing.length === 0 && stale.length === 0,
+        missing,
+        stale,
+    };
+}
 
 function runCommand(command, args, cwd) {
     const cmdLine = `${command} ${args.join(" ")}`;
@@ -118,8 +176,8 @@ function enforceExecutablePermissions(dir) {
         } else if (!entry.name.endsWith(".exe")) {
             try {
                 fs.chmodSync(fullPath, 0o755);
-            } catch {
-                continue;
+            } catch (err) {
+                console.warn(`Warning: failed to set executable mode on ${fullPath}: ${err instanceof Error ? err.message : String(err)}`);
             }
         }
     }
@@ -192,12 +250,41 @@ if (targetPlatformArch) {
     }
 
     const targetRelease = path.join(rootDir, "target", "release");
+    const hostKey = getHostPlatformArchKey();
+    const hostBinNames = getBinaryNamesForTarget(hostKey);
+    const shouldCheckHostFreshness = isLocal || !fs.existsSync(artifactsDir);
+
+    if (shouldCheckHostFreshness) {
+        const latestSourceMtimeMs = getLatestRustSourceMtimeMs(rootDir);
+        const freshness = checkReleaseBinariesFreshness(
+            targetRelease,
+            hostBinNames,
+            latestSourceMtimeMs
+        );
+        if (!freshness.fresh) {
+            const reasons = [];
+            if (freshness.missing.length > 0) {
+                reasons.push(`missing: ${freshness.missing.join(", ")}`);
+            }
+            if (freshness.stale.length > 0) {
+                reasons.push(`stale: ${freshness.stale.join(", ")}`);
+            }
+            const summary = reasons.join("; ");
+            if (noBuild) {
+                throw new Error(
+                    `Release binaries in ${targetRelease} are not fresh (${summary}). Run: cargo build --release -p rux-daemon -p rux-sync-server`
+                );
+            }
+            console.log(`Rebuilding release binaries (${summary})...`);
+            runCommand("cargo", ["build", "--release", "-p", "rux-daemon", "-p", "rux-sync-server"], rootDir);
+        }
+    }
+
     if (fs.existsSync(targetRelease)) {
-        const hostKey = getHostPlatformArchKey();
         const hostBinDir = path.join(extensionBinDir, hostKey);
         fs.mkdirSync(hostBinDir, { recursive: true });
 
-        for (const binName of getBinaryNamesForTarget(hostKey)) {
+        for (const binName of hostBinNames) {
             const srcBin = path.join(targetRelease, binName);
             if (fs.existsSync(srcBin)) {
                 const targetArchPath = path.join(hostBinDir, binName);
@@ -226,6 +313,11 @@ const requiredChecks = [
 if (targetPlatformArch) {
     for (const binName of getBinaryNamesForTarget(targetPlatformArch)) {
         requiredChecks.push(path.join(extensionBinDir, targetPlatformArch, binName));
+    }
+} else if (isLocal || !fs.existsSync(artifactsDir)) {
+    const hostKey = getHostPlatformArchKey();
+    for (const binName of getBinaryNamesForTarget(hostKey)) {
+        requiredChecks.push(path.join(extensionBinDir, hostKey, binName));
     }
 }
 

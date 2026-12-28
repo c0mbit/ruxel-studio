@@ -1,8 +1,8 @@
-use std::sync::Arc;
-use serde::Deserialize;
 use crate::error::AutopatchError;
 use crate::http::HttpTransport;
 use crate::version_config::{FrameworkMeta, FrameworkVersionsConfig};
+use serde::Deserialize;
+use std::sync::Arc;
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct GitHubRelease {

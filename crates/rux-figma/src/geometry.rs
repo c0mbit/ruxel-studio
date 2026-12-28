@@ -40,10 +40,17 @@ impl GeometryResolver {
         let is_grid = is_wrap || name_lower.contains("grid") || mode == "GRID";
 
         if is_grid {
-            let col_gap = figma_node.item_spacing.or(figma_node.spacing).unwrap_or(0.0).max(0.0);
+            let col_gap = figma_node
+                .item_spacing
+                .or(figma_node.spacing)
+                .unwrap_or(0.0)
+                .max(0.0);
             let row_gap = figma_node.counter_axis_spacing.unwrap_or(col_gap).max(0.0);
             return Some(ContainerLayout::Grid(rux_ast::layout::GridContainer {
-                columns: vec![rux_ast::layout::GridTrack::Fr(1.0), rux_ast::layout::GridTrack::Fr(1.0)],
+                columns: vec![
+                    rux_ast::layout::GridTrack::Fr(1.0),
+                    rux_ast::layout::GridTrack::Fr(1.0),
+                ],
                 rows: vec![rux_ast::layout::GridTrack::Auto],
                 column_gap: col_gap,
                 row_gap,
@@ -55,12 +62,22 @@ impl GeometryResolver {
         match mode {
             "HORIZONTAL" => {
                 let justify_content = self.map_primary_align(
-                    figma_node.primary_axis_align_items.as_deref().unwrap_or("MIN"),
+                    figma_node
+                        .primary_axis_align_items
+                        .as_deref()
+                        .unwrap_or("MIN"),
                 );
                 let align_items = self.map_counter_align(
-                    figma_node.counter_axis_align_items.as_deref().unwrap_or("MIN"),
+                    figma_node
+                        .counter_axis_align_items
+                        .as_deref()
+                        .unwrap_or("MIN"),
                 );
-                let gap = figma_node.item_spacing.or(figma_node.spacing).unwrap_or(0.0).max(0.0);
+                let gap = figma_node
+                    .item_spacing
+                    .or(figma_node.spacing)
+                    .unwrap_or(0.0)
+                    .max(0.0);
 
                 Some(ContainerLayout::Flex(FlexContainer {
                     direction: FlexDirection::Row,
@@ -72,12 +89,22 @@ impl GeometryResolver {
             }
             "VERTICAL" => {
                 let justify_content = self.map_primary_align(
-                    figma_node.primary_axis_align_items.as_deref().unwrap_or("MIN"),
+                    figma_node
+                        .primary_axis_align_items
+                        .as_deref()
+                        .unwrap_or("MIN"),
                 );
                 let align_items = self.map_counter_align(
-                    figma_node.counter_axis_align_items.as_deref().unwrap_or("MIN"),
+                    figma_node
+                        .counter_axis_align_items
+                        .as_deref()
+                        .unwrap_or("MIN"),
                 );
-                let gap = figma_node.item_spacing.or(figma_node.spacing).unwrap_or(0.0).max(0.0);
+                let gap = figma_node
+                    .item_spacing
+                    .or(figma_node.spacing)
+                    .unwrap_or(0.0)
+                    .max(0.0);
 
                 Some(ContainerLayout::Flex(FlexContainer {
                     direction: FlexDirection::Column,
@@ -132,16 +159,20 @@ impl GeometryResolver {
         if figma_node.layout_grow == Some(1.0)
             || figma_node.fill_width == Some(true)
             || figma_node.layout_sizing_horizontal.as_deref() == Some("FILL")
-            || (figma_node.layout_mode.as_deref() == Some("HORIZONTAL") && figma_node.layout_grow == Some(1.0))
-            || (figma_node.layout_mode.as_deref() == Some("VERTICAL") && figma_node.layout_align.as_deref() == Some("STRETCH"))
+            || (figma_node.layout_mode.as_deref() == Some("HORIZONTAL")
+                && figma_node.layout_grow == Some(1.0))
+            || (figma_node.layout_mode.as_deref() == Some("VERTICAL")
+                && figma_node.layout_align.as_deref() == Some("STRETCH"))
         {
             dimensions.width = Size::Fill(1.0);
         }
 
         if figma_node.fill_height == Some(true)
             || figma_node.layout_sizing_vertical.as_deref() == Some("FILL")
-            || (figma_node.layout_mode.as_deref() == Some("VERTICAL") && figma_node.layout_grow == Some(1.0))
-            || (figma_node.layout_mode.as_deref() == Some("HORIZONTAL") && figma_node.layout_align.as_deref() == Some("STRETCH"))
+            || (figma_node.layout_mode.as_deref() == Some("VERTICAL")
+                && figma_node.layout_grow == Some(1.0))
+            || (figma_node.layout_mode.as_deref() == Some("HORIZONTAL")
+                && figma_node.layout_align.as_deref() == Some("STRETCH"))
         {
             dimensions.height = Size::Fill(1.0);
         }
@@ -150,10 +181,26 @@ impl GeometryResolver {
     }
 
     pub fn resolve_spacing(&self, figma_node: &FigmaNode) -> Spacing {
-        let pad_top = figma_node.padding_top.or(figma_node.padding).unwrap_or(0.0).max(0.0);
-        let pad_right = figma_node.padding_right.or(figma_node.padding).unwrap_or(0.0).max(0.0);
-        let pad_bottom = figma_node.padding_bottom.or(figma_node.padding).unwrap_or(0.0).max(0.0);
-        let pad_left = figma_node.padding_left.or(figma_node.padding).unwrap_or(0.0).max(0.0);
+        let pad_top = figma_node
+            .padding_top
+            .or(figma_node.padding)
+            .unwrap_or(0.0)
+            .max(0.0);
+        let pad_right = figma_node
+            .padding_right
+            .or(figma_node.padding)
+            .unwrap_or(0.0)
+            .max(0.0);
+        let pad_bottom = figma_node
+            .padding_bottom
+            .or(figma_node.padding)
+            .unwrap_or(0.0)
+            .max(0.0);
+        let pad_left = figma_node
+            .padding_left
+            .or(figma_node.padding)
+            .unwrap_or(0.0)
+            .max(0.0);
 
         let padding = RectOffsets {
             top: pad_top,
@@ -285,6 +332,8 @@ impl GeometryResolver {
                     bindings: Default::default(),
                     animations: Vec::new(),
                     children,
+                    branches: Vec::new(),
+                    active_branch: None,
                 };
 
                 resolved_band_nodes.push(row_wrapper);
@@ -294,19 +343,16 @@ impl GeometryResolver {
         resolved_band_nodes
     }
 
-    fn check_2d_collisions(
-        &self,
-        items: &[(WidgetNode, FigmaBoundingBox)],
-    ) -> bool {
+    fn check_2d_collisions(&self, items: &[(WidgetNode, FigmaBoundingBox)]) -> bool {
         for i in 0..items.len() {
             for j in (i + 1)..items.len() {
                 let box_a = &items[i].1;
                 let box_b = &items[j].1;
 
-                let overlap_x = (box_a.x + box_a.width).min(box_b.x + box_b.width)
-                    - box_a.x.max(box_b.x);
-                let overlap_y = (box_a.y + box_a.height).min(box_b.y + box_b.height)
-                    - box_a.y.max(box_b.y);
+                let overlap_x =
+                    (box_a.x + box_a.width).min(box_b.x + box_b.width) - box_a.x.max(box_b.x);
+                let overlap_y =
+                    (box_a.y + box_a.height).min(box_b.y + box_b.height) - box_a.y.max(box_b.y);
 
                 if overlap_x > 8.0 && overlap_y > 8.0 {
                     let area_a = box_a.width * box_a.height;
@@ -453,6 +499,8 @@ impl GeometryResolver {
             bindings: Default::default(),
             animations: Vec::new(),
             children: overlay_children,
+            branches: Vec::new(),
+            active_branch: None,
         };
 
         vec![anchor_pane]

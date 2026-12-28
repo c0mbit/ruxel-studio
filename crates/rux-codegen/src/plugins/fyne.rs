@@ -3,9 +3,7 @@ use rux_ast::document::RuxDocument;
 use crate::error::CodegenError;
 use crate::events::BoundEvent;
 use crate::generator::CodegenDiagnostic;
-use crate::go_fyne::{
-    generate_go_initial_controller, generate_go_ui_code, merge_go_controller,
-};
+use crate::go_fyne::{generate_go_initial_controller, generate_go_ui_code, merge_go_controller};
 use crate::plugin::{
     CodeGenerator, CodegenOptions, CodegenOutput, FrameworkProfile, TargetFramework,
 };
@@ -104,4 +102,3 @@ impl CodeGenerator for FynePlugin {
         })
     }
 }
-

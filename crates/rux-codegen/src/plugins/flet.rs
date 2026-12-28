@@ -1,7 +1,7 @@
-use std::collections::{BTreeMap, HashSet};
 use rux_ast::document::RuxDocument;
 use rux_ast::layout::{ContainerLayout, Size};
 use rux_ast::widget::{WidgetNode, WidgetType};
+use std::collections::{BTreeMap, HashSet};
 
 use crate::error::CodegenError;
 use crate::events::{BoundEvent, EventPayloadType};
@@ -154,19 +154,31 @@ impl FletPlugin {
         for (name, payload) in unique_handlers {
             match payload {
                 EventPayloadType::Unit => {
-                    out.push_str(&format!("    def {}(self, state: AppState) -> None:\n", name));
+                    out.push_str(&format!(
+                        "    def {}(self, state: AppState) -> None:\n",
+                        name
+                    ));
                     out.push_str("        ...\n\n");
                 }
                 EventPayloadType::String => {
-                    out.push_str(&format!("    def {}(self, state: AppState, value: str) -> None:\n", name));
+                    out.push_str(&format!(
+                        "    def {}(self, state: AppState, value: str) -> None:\n",
+                        name
+                    ));
                     out.push_str("        ...\n\n");
                 }
                 EventPayloadType::Bool => {
-                    out.push_str(&format!("    def {}(self, state: AppState, value: bool) -> None:\n", name));
+                    out.push_str(&format!(
+                        "    def {}(self, state: AppState, value: bool) -> None:\n",
+                        name
+                    ));
                     out.push_str("        ...\n\n");
                 }
                 EventPayloadType::F64 => {
-                    out.push_str(&format!("    def {}(self, state: AppState, value: float) -> None:\n", name));
+                    out.push_str(&format!(
+                        "    def {}(self, state: AppState, value: float) -> None:\n",
+                        name
+                    ));
                     out.push_str("        ...\n\n");
                 }
             }
@@ -203,7 +215,9 @@ impl FletPlugin {
         doc: &RuxDocument,
         events: &[BoundEvent],
     ) {
-        out.push_str("def build_view(page: ft.Page, state: AppState, handler: UiHandler) -> ft.Control:\n");
+        out.push_str(
+            "def build_view(page: ft.Page, state: AppState, handler: UiHandler) -> ft.Control:\n",
+        );
         out.push_str("    return ");
         self.generate_python_node(out, &doc.root, events, 1);
         out.push('\n');
@@ -220,7 +234,13 @@ impl FletPlugin {
         let next_indent = "    ".repeat(indent_level + 1);
 
         match node.widget_type {
-            WidgetType::VBox | WidgetType::AnchorPane | WidgetType::BorderPane | WidgetType::Grid | WidgetType::TabPane | WidgetType::SplitPane | WidgetType::Accordion => {
+            WidgetType::VBox
+            | WidgetType::AnchorPane
+            | WidgetType::BorderPane
+            | WidgetType::Grid
+            | WidgetType::TabPane
+            | WidgetType::SplitPane
+            | WidgetType::Accordion => {
                 let gap = get_gap(node);
                 out.push_str(&format!("ft.Column(\n{}controls=[\n", next_indent));
                 for child in &node.children {
@@ -228,7 +248,10 @@ impl FletPlugin {
                     self.generate_python_node(out, child, events, indent_level + 2);
                     out.push_str(",\n");
                 }
-                out.push_str(&format!("{}],\n{}spacing={:.1},\n", next_indent, next_indent, gap));
+                out.push_str(&format!(
+                    "{}],\n{}spacing={:.1},\n",
+                    next_indent, next_indent, gap
+                ));
                 if let Some(w) = get_width(node) {
                     out.push_str(&format!("{}width={:.1},\n", next_indent, w));
                 }
@@ -245,7 +268,10 @@ impl FletPlugin {
                     self.generate_python_node(out, child, events, indent_level + 2);
                     out.push_str(",\n");
                 }
-                out.push_str(&format!("{}],\n{}spacing={:.1},\n", next_indent, next_indent, gap));
+                out.push_str(&format!(
+                    "{}],\n{}spacing={:.1},\n",
+                    next_indent, next_indent, gap
+                ));
                 if let Some(w) = get_width(node) {
                     out.push_str(&format!("{}width={:.1},\n", next_indent, w));
                 }
@@ -255,7 +281,10 @@ impl FletPlugin {
                 out.push_str(&format!("{})\n", indent));
             }
             WidgetType::ScrollPane => {
-                out.push_str(&format!("ft.Column(\n{}scroll=ft.ScrollMode.AUTO,\n{}controls=[\n", next_indent, next_indent));
+                out.push_str(&format!(
+                    "ft.Column(\n{}scroll=ft.ScrollMode.AUTO,\n{}controls=[\n",
+                    next_indent, next_indent
+                ));
                 for child in &node.children {
                     out.push_str(&format!("{}    ", next_indent));
                     self.generate_python_node(out, child, events, indent_level + 2);
@@ -274,11 +303,7 @@ impl FletPlugin {
                 let txt = if let Some(key) = &node.properties.text_key {
                     format!("i18n.get(\"{}\")", key)
                 } else {
-                    let raw = node
-                        .properties
-                        .text
-                        .as_deref()
-                        .unwrap_or(node.id.as_str());
+                    let raw = node.properties.text.as_deref().unwrap_or(node.id.as_str());
                     format!("\"{}\"", raw)
                 };
 
@@ -316,15 +341,17 @@ impl FletPlugin {
 
                 if let Some(binding) = &node.bindings.value {
                     let prop_name = to_snake_case(binding);
-                    out.push_str(&format!("ft.Text(value=str(state.{}{}))", prop_name, tooltip_attr));
+                    out.push_str(&format!(
+                        "ft.Text(value=str(state.{}{}))",
+                        prop_name, tooltip_attr
+                    ));
                 } else if let Some(key) = &node.properties.text_key {
-                    out.push_str(&format!("ft.Text(value=i18n.get(\"{}\"){})", key, tooltip_attr));
+                    out.push_str(&format!(
+                        "ft.Text(value=i18n.get(\"{}\"){})",
+                        key, tooltip_attr
+                    ));
                 } else {
-                    let txt = node
-                        .properties
-                        .text
-                        .as_deref()
-                        .unwrap_or(node.id.as_str());
+                    let txt = node.properties.text.as_deref().unwrap_or(node.id.as_str());
                     out.push_str(&format!("ft.Text(value=\"{}\"{})", txt, tooltip_attr));
                 }
             }
@@ -343,7 +370,8 @@ impl FletPlugin {
                 };
 
                 let on_change = events.iter().find(|ev| {
-                    ev.widget_id == node.id && (ev.event_kind == "on_change" || ev.event_kind == "on_input")
+                    ev.widget_id == node.id
+                        && (ev.event_kind == "on_change" || ev.event_kind == "on_input")
                 });
 
                 if let Some(ev) = on_change {
@@ -360,11 +388,7 @@ impl FletPlugin {
                 }
             }
             WidgetType::Checkbox => {
-                let label = node
-                    .properties
-                    .text
-                    .as_deref()
-                    .unwrap_or(node.id.as_str());
+                let label = node.properties.text.as_deref().unwrap_or(node.id.as_str());
 
                 let prop_name = if let Some(binding) = &node.bindings.value {
                     to_snake_case(binding)
@@ -373,7 +397,8 @@ impl FletPlugin {
                 };
 
                 let on_toggle = events.iter().find(|ev| {
-                    ev.widget_id == node.id && (ev.event_kind == "on_change" || ev.event_kind == "on_click")
+                    ev.widget_id == node.id
+                        && (ev.event_kind == "on_change" || ev.event_kind == "on_click")
                 });
 
                 if let Some(ev) = on_toggle {
@@ -390,11 +415,7 @@ impl FletPlugin {
                 }
             }
             WidgetType::RadioButton => {
-                let label = node
-                    .properties
-                    .text
-                    .as_deref()
-                    .unwrap_or(node.id.as_str());
+                let label = node.properties.text.as_deref().unwrap_or(node.id.as_str());
                 out.push_str(&format!("ft.Radio(label=\"{}\")", label));
             }
             WidgetType::Slider => {
@@ -449,9 +470,12 @@ impl FletPlugin {
             }
             WidgetType::DataGrid => {
                 let columns_code = if !node.properties.columns.is_empty() {
-                    let cols: Vec<String> = node.properties.columns.iter().map(|c| {
-                        format!("ft.DataColumn(ft.Text(\"{}\"))", c.title)
-                    }).collect();
+                    let cols: Vec<String> = node
+                        .properties
+                        .columns
+                        .iter()
+                        .map(|c| format!("ft.DataColumn(ft.Text(\"{}\"))", c.title))
+                        .collect();
                     cols.join(", ")
                 } else {
                     "ft.DataColumn(ft.Text(\"ID\")), ft.DataColumn(ft.Text(\"Name\")), ft.DataColumn(ft.Text(\"Status\"))".to_string()
@@ -461,7 +485,11 @@ impl FletPlugin {
                     columns_code
                 ));
             }
-            WidgetType::Chart | WidgetType::LineChart | WidgetType::BarChart | WidgetType::PieChart | WidgetType::ScatterChart => {
+            WidgetType::Chart
+            | WidgetType::LineChart
+            | WidgetType::BarChart
+            | WidgetType::PieChart
+            | WidgetType::ScatterChart => {
                 out.push_str("ft.LineChart(data_series=[ft.LineChartData(data_points=[ft.LineChartDataPoint(0, 10), ft.LineChartDataPoint(1, 25), ft.LineChartDataPoint(2, 40)])], animate=True)");
             }
             WidgetType::TreeView => {
@@ -472,7 +500,11 @@ impl FletPlugin {
                 ));
             }
             WidgetType::Viewport3D => {
-                let model = node.properties.model_3d_path.as_deref().unwrap_or("assets/model.gltf");
+                let model = node
+                    .properties
+                    .model_3d_path
+                    .as_deref()
+                    .unwrap_or("assets/model.gltf");
                 out.push_str(&format!("ft.Container(content=ft.Text(\"3D Viewport [{}]\"), bgcolor=\"#0f172a\", padding=10)", model));
             }
             WidgetType::Image => {
@@ -508,7 +540,8 @@ impl FletPlugin {
         if events.is_empty() {
             out.push_str("        pass\n\n");
         } else {
-            let mut unique_dispatches: BTreeMap<String, (String, &EventPayloadType)> = BTreeMap::new();
+            let mut unique_dispatches: BTreeMap<String, (String, &EventPayloadType)> =
+                BTreeMap::new();
             for ev in events {
                 let variant = Self::to_screaming_snake_case(&ev.message_variant);
                 let method_name = to_snake_case(&ev.handler_name);
@@ -543,13 +576,22 @@ impl FletPlugin {
         for (name, payload) in unique_handlers {
             match payload {
                 EventPayloadType::Unit => {
-                    out.push_str(&format!("    def {}(self, state: AppState) -> None:\n        pass\n\n", name));
+                    out.push_str(&format!(
+                        "    def {}(self, state: AppState) -> None:\n        pass\n\n",
+                        name
+                    ));
                 }
                 EventPayloadType::String => {
-                    out.push_str(&format!("    def {}(self, state: AppState, value: str) -> None:\n        pass\n\n", name));
+                    out.push_str(&format!(
+                        "    def {}(self, state: AppState, value: str) -> None:\n        pass\n\n",
+                        name
+                    ));
                 }
                 EventPayloadType::Bool => {
-                    out.push_str(&format!("    def {}(self, state: AppState, value: bool) -> None:\n        pass\n\n", name));
+                    out.push_str(&format!(
+                        "    def {}(self, state: AppState, value: bool) -> None:\n        pass\n\n",
+                        name
+                    ));
                 }
                 EventPayloadType::F64 => {
                     out.push_str(&format!("    def {}(self, state: AppState, value: float) -> None:\n        pass\n\n", name));
@@ -598,13 +640,22 @@ impl FletPlugin {
         for (name, payload) in missing_methods {
             match payload {
                 EventPayloadType::Unit => {
-                    merged.push_str(&format!("    def {}(self, state: AppState) -> None:\n        pass\n\n", name));
+                    merged.push_str(&format!(
+                        "    def {}(self, state: AppState) -> None:\n        pass\n\n",
+                        name
+                    ));
                 }
                 EventPayloadType::String => {
-                    merged.push_str(&format!("    def {}(self, state: AppState, value: str) -> None:\n        pass\n\n", name));
+                    merged.push_str(&format!(
+                        "    def {}(self, state: AppState, value: str) -> None:\n        pass\n\n",
+                        name
+                    ));
                 }
                 EventPayloadType::Bool => {
-                    merged.push_str(&format!("    def {}(self, state: AppState, value: bool) -> None:\n        pass\n\n", name));
+                    merged.push_str(&format!(
+                        "    def {}(self, state: AppState, value: bool) -> None:\n        pass\n\n",
+                        name
+                    ));
                 }
                 EventPayloadType::F64 => {
                     merged.push_str(&format!("    def {}(self, state: AppState, value: float) -> None:\n        pass\n\n", name));

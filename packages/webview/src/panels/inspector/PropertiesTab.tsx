@@ -1,4 +1,4 @@
-import { FC, useCallback, useState, useMemo } from "react";
+import { FC, useCallback, useEffect, useState, useMemo, useRef } from "react";
 import type {
     WidgetNode,
     WidgetProperties,
@@ -122,6 +122,58 @@ function extractPropString(val: unknown): string {
     }
     return String(val);
 }
+
+interface BufferedTextInputProps {
+    readonly value: string;
+    readonly nodeId: string;
+    readonly placeholder?: string;
+    readonly onChange: (value: string) => void;
+    readonly className?: string;
+}
+
+const BufferedTextInput: FC<BufferedTextInputProps> = ({
+    value,
+    nodeId,
+    placeholder,
+    onChange,
+    className,
+}) => {
+    const [draft, setDraft] = useState(value);
+    const isFocusedRef = useRef(false);
+    const lastNodeIdRef = useRef(nodeId);
+
+    useEffect(() => {
+        if (lastNodeIdRef.current !== nodeId) {
+            lastNodeIdRef.current = nodeId;
+            setDraft(value);
+            return;
+        }
+        if (!isFocusedRef.current) {
+            setDraft(value);
+        }
+    }, [nodeId, value]);
+
+    return (
+        <input
+            type="text"
+            value={draft}
+            placeholder={placeholder}
+            onFocus={() => {
+                isFocusedRef.current = true;
+            }}
+            onBlur={() => {
+                isFocusedRef.current = false;
+                setDraft(value);
+            }}
+            onChange={(e) => {
+                const nextValue = e.target.value;
+                setDraft(nextValue);
+                onChange(nextValue);
+            }}
+            className={className}
+        />
+    );
+};
 
 interface BoundPropertyRowProps {
     readonly label: string;
@@ -306,11 +358,160 @@ export const PropertiesTab: FC<PropertiesTabProps> = ({
                         <input
                             type="text"
                             value={props.condition ?? ""}
-                            placeholder="e.g. if state.is_logged_in"
+                            placeholder="e.g. match state.status"
                             onChange={(e) => updateProperty("condition", e.target.value)}
                             className="flex-1 h-6 px-2 rounded bg-zinc-950 border border-amber-500/60 font-mono text-xs text-amber-200 outline-none focus:border-amber-400"
                         />
                     </PropertyRow>
+                    <div className="px-2 pt-2 pb-1 space-y-2">
+                        <div className="flex items-center justify-between">
+                            <span className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                                Preview Branches
+                            </span>
+                            <div className="flex items-center gap-1">
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        executeNodeMutation(`Set boolean branches on ${selectedNode.id}`, (root) =>
+                                            updateNodeInTreeForProperties(root, selectedNode.id, (n) => ({
+                                                ...n,
+                                                active_branch: "true",
+                                                branches: [
+                                                    { id: "true", label: "true", condition_expr: "true", children: n.branches?.[0]?.children ?? [] },
+                                                    { id: "false", label: "false", condition_expr: "false", children: n.branches?.[1]?.children ?? [] },
+                                                ],
+                                            }))
+                                        )
+                                    }
+                                    className="px-1.5 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-[10px] text-zinc-300"
+                                >
+                                    bool
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        executeNodeMutation(`Set Option branches on ${selectedNode.id}`, (root) =>
+                                            updateNodeInTreeForProperties(root, selectedNode.id, (n) => ({
+                                                ...n,
+                                                active_branch: "some",
+                                                branches: [
+                                                    { id: "some", label: "Some", condition_expr: "Some(_)", children: n.branches?.[0]?.children ?? [] },
+                                                    { id: "none", label: "None", condition_expr: "None", children: n.branches?.[1]?.children ?? [] },
+                                                ],
+                                            }))
+                                        )
+                                    }
+                                    className="px-1.5 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-[10px] text-zinc-300"
+                                >
+                                    Option
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() =>
+                                        executeNodeMutation(`Set Async branches on ${selectedNode.id}`, (root) =>
+                                            updateNodeInTreeForProperties(root, selectedNode.id, (n) => ({
+                                                ...n,
+                                                active_branch: "loading",
+                                                branches: [
+                                                    { id: "loading", label: "Loading", condition_expr: "ViewState::Loading", children: [] },
+                                                    { id: "error", label: "Error", condition_expr: "ViewState::Error", children: [] },
+                                                    { id: "success", label: "Success", condition_expr: "ViewState::Success", children: [] },
+                                                ],
+                                            }))
+                                        )
+                                    }
+                                    className="px-1.5 py-0.5 rounded bg-zinc-800 hover:bg-zinc-700 text-[10px] text-zinc-300"
+                                >
+                                    Async
+                                </button>
+                            </div>
+                        </div>
+                        <div className="flex flex-col gap-1">
+                            {(selectedNode.branches ?? []).map((branch) => {
+                                const isActive = (selectedNode.active_branch ?? selectedNode.branches?.[0]?.id) === branch.id;
+                                return (
+                                    <div key={branch.id} className="flex items-center gap-1">
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                executeNodeMutation(`Switch branch to ${branch.label}`, (root) =>
+                                                    updateNodeInTreeForProperties(root, selectedNode.id, (n) => ({
+                                                        ...n,
+                                                        active_branch: branch.id,
+                                                    }))
+                                                )
+                                            }
+                                            className={`px-1.5 py-0.5 rounded text-[10px] font-mono border shrink-0 ${
+                                                isActive
+                                                    ? "bg-amber-500 border-amber-400 text-zinc-950 font-bold"
+                                                    : "bg-zinc-950 border-zinc-700 text-zinc-300 hover:border-amber-500/60"
+                                            }`}
+                                        >
+                                            {isActive ? "●" : "○"}
+                                        </button>
+                                        <input
+                                            type="text"
+                                            value={branch.label}
+                                            onChange={(e) => {
+                                                const nextLabel = e.target.value;
+                                                executeNodeMutation(`Rename branch ${branch.id}`, (root) =>
+                                                    updateNodeInTreeForProperties(root, selectedNode.id, (n) => ({
+                                                        ...n,
+                                                        branches: (n.branches ?? []).map((b) =>
+                                                            b.id === branch.id ? { ...b, label: nextLabel } : b
+                                                        ),
+                                                    }))
+                                                );
+                                            }}
+                                            className="flex-1 h-6 px-1.5 rounded bg-zinc-950 border border-zinc-700 text-[11px] font-mono text-zinc-200 outline-none focus:border-amber-400"
+                                        />
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                executeNodeMutation(`Remove branch ${branch.label}`, (root) =>
+                                                    updateNodeInTreeForProperties(root, selectedNode.id, (n) => {
+                                                        const nextBranches = (n.branches ?? []).filter((b) => b.id !== branch.id);
+                                                        return {
+                                                            ...n,
+                                                            branches: nextBranches,
+                                                            active_branch:
+                                                                n.active_branch === branch.id
+                                                                    ? nextBranches[0]?.id
+                                                                    : n.active_branch,
+                                                        };
+                                                    })
+                                                )
+                                            }
+                                            className="w-5 h-6 rounded hover:bg-rose-900/50 text-zinc-500 hover:text-rose-300 text-xs"
+                                            title="Delete branch"
+                                        >
+                                            ×
+                                        </button>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                const count = (selectedNode.branches?.length ?? 0) + 1;
+                                const newId = `branch_${count}`;
+                                executeNodeMutation(`Add branch ${newId}`, (root) =>
+                                    updateNodeInTreeForProperties(root, selectedNode.id, (n) => ({
+                                        ...n,
+                                        active_branch: n.active_branch ?? newId,
+                                        branches: [
+                                            ...(n.branches ?? []),
+                                            { id: newId, label: `Branch ${count}`, condition_expr: `State::Variant${count}`, children: [] },
+                                        ],
+                                    }))
+                                );
+                            }}
+                            className="w-full py-1 rounded bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-200 text-[11px] font-medium"
+                        >
+                            + Add Branch
+                        </button>
+                    </div>
                 </CollapsibleSection>
             )}
 
@@ -355,14 +556,14 @@ export const PropertiesTab: FC<PropertiesTabProps> = ({
                         defaultBindingVar="self.counter"
                         onChange={(val) => updateProperty("text", val)}
                         renderStatic={() => (
-                            <input
-                                type="text"
+                            <BufferedTextInput
+                                nodeId={selectedNode.id}
                                 value={extractPropString(props.text)}
                                 placeholder="Static text..."
-                                onChange={(e) =>
+                                onChange={(nextValue) =>
                                     updateProperty("text", {
                                         type: "static",
-                                        value: e.target.value,
+                                        value: nextValue,
                                     })
                                 }
                                 className="w-full h-6 px-2 rounded bg-zinc-950 border border-zinc-700 text-xs text-zinc-200 outline-none focus:border-blue-500/70"
@@ -391,14 +592,14 @@ export const PropertiesTab: FC<PropertiesTabProps> = ({
                             defaultBindingVar="self.placeholder"
                             onChange={(val) => updateProperty("placeholder", val)}
                             renderStatic={() => (
-                                <input
-                                    type="text"
+                                <BufferedTextInput
+                                    nodeId={selectedNode.id}
                                     value={extractPropString(props.placeholder)}
                                     placeholder="Placeholder text..."
-                                    onChange={(e) =>
+                                    onChange={(nextValue) =>
                                         updateProperty("placeholder", {
                                             type: "static",
-                                            value: e.target.value,
+                                            value: nextValue,
                                         })
                                     }
                                     className="w-full h-6 px-2 rounded bg-zinc-950 border border-zinc-700 text-xs text-zinc-200 outline-none focus:border-blue-500/70"
@@ -1087,6 +1288,121 @@ export const PropertiesTab: FC<PropertiesTabProps> = ({
                     />
                 </PropertyRow>
             </CollapsibleSection>
+
+            {selectedNode.widget_type === "scroll_pane" && (
+                <CollapsibleSection
+                    title="Scrollable"
+                    sectionKey="control"
+                    expanded={expandedSections.has("control")}
+                    onToggle={toggleSection}
+                >
+                    <PropertyRow label="Direction">
+                        <SegmentedControl
+                            value={props.scroll_direction ?? "vertical"}
+                            options={["vertical", "horizontal", "both"]}
+                            onChange={(val) =>
+                                updateProperty(
+                                    "scroll_direction",
+                                    val as "vertical" | "horizontal" | "both"
+                                )
+                            }
+                        />
+                    </PropertyRow>
+                </CollapsibleSection>
+            )}
+
+            {selectedNode.widget_type === "grid" && (
+                <CollapsibleSection
+                    title="Grid"
+                    sectionKey="control"
+                    expanded={expandedSections.has("control")}
+                    onToggle={toggleSection}
+                >
+                    <PropertyRow label="Columns">
+                        <NumericInput
+                            value={props.grid_columns ?? 2}
+                            min={1}
+                            max={12}
+                            step={1}
+                            onChange={(val) =>
+                                updateProperty(
+                                    "grid_columns",
+                                    Math.max(1, Math.round(val ?? 2))
+                                )
+                            }
+                        />
+                    </PropertyRow>
+                </CollapsibleSection>
+            )}
+
+            {selectedNode.widget_type === "tab_pane" && (
+                <CollapsibleSection
+                    title="Tabs"
+                    sectionKey="control"
+                    expanded={expandedSections.has("control")}
+                    onToggle={toggleSection}
+                >
+                    <PropertyRow label="Tab Labels">
+                        <input
+                            type="text"
+                            value={(props.tabs ?? ["Tab 1", "Tab 2"]).join(", ")}
+                            placeholder="Overview, Settings, Logs"
+                            onChange={(e) => {
+                                const parsed = e.target.value
+                                    .split(",")
+                                    .map((s) => s.trim())
+                                    .filter((s) => s.length > 0);
+                                updateProperty("tabs", parsed);
+                            }}
+                            className="flex-1 h-6 px-2 rounded bg-zinc-950 border border-zinc-700 text-xs text-zinc-200 outline-none focus:border-blue-500/70"
+                        />
+                    </PropertyRow>
+                    <PropertyRow label="Active Tab">
+                        <NumericInput
+                            value={props.active_tab ?? 0}
+                            min={0}
+                            max={Math.max(0, (props.tabs?.length ?? 2) - 1)}
+                            step={1}
+                            onChange={(val) =>
+                                updateProperty("active_tab", Math.max(0, Math.round(val ?? 0)))
+                            }
+                        />
+                    </PropertyRow>
+                </CollapsibleSection>
+            )}
+
+            {selectedNode.widget_type === "tooltip" && (
+                <CollapsibleSection
+                    title="Tooltip"
+                    sectionKey="control"
+                    expanded={expandedSections.has("control")}
+                    onToggle={toggleSection}
+                >
+                    <PropertyRow label="Text">
+                        <input
+                            type="text"
+                            value={props.tooltip_text ?? ""}
+                            placeholder="Helpful hint..."
+                            onChange={(e) =>
+                                updateProperty("tooltip_text", e.target.value)
+                            }
+                            className="flex-1 h-6 px-2 rounded bg-zinc-950 border border-zinc-700 text-xs text-zinc-200 outline-none focus:border-blue-500/70"
+                        />
+                    </PropertyRow>
+                    <PropertyRow label="Position">
+                        <SegmentedControl
+                            value={props.tooltip_position ?? "top"}
+                            options={["top", "bottom", "left", "right"]}
+                            onChange={(val) =>
+                                updateProperty(
+                                    "tooltip_position",
+                                    val as "top" | "bottom" | "left" | "right"
+                                )
+                            }
+                        />
+                    </PropertyRow>
+                </CollapsibleSection>
+            )}
         </div>
     );
 };
@@ -1658,12 +1974,20 @@ function updateNodeInTreeForProperties(
     if (root.id === nodeId) {
         return updater(root);
     }
-    if (root.children) {
+    const nextChildren = root.children?.map((child) =>
+        updateNodeInTreeForProperties(child, nodeId, updater)
+    );
+    const nextBranches = root.branches?.map((branch) => ({
+        ...branch,
+        children: branch.children.map((child) =>
+            updateNodeInTreeForProperties(child, nodeId, updater)
+        ),
+    }));
+    if (nextChildren || nextBranches) {
         return {
             ...root,
-            children: root.children.map((child) =>
-                updateNodeInTreeForProperties(child, nodeId, updater)
-            ),
+            ...(nextChildren ? { children: nextChildren } : {}),
+            ...(nextBranches ? { branches: nextBranches } : {}),
         };
     }
     return root;

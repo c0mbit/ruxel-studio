@@ -21,7 +21,9 @@ function cleanPayloadText(rawText: string): string {
         if (parsed && typeof parsed === "object") {
             return serializeRuxDocument(parsed as Record<string, unknown>);
         }
-    } catch {}
+    } catch {
+        return rawText;
+    }
     return rawText;
 }
 
@@ -59,6 +61,12 @@ export const KNOWN_EXTENSION_MESSAGE_TYPES: ReadonlySet<ExtensionToWebviewMessag
     "AI_UI_GENERATION_RESULT",
     "EXPORT_WASM_BUNDLE_RESULT",
     "SYNC_SERVER_STATUS",
+    "DIFF_PREVIEW_PENDING",
+    "DIFF_PREVIEW_RESOLVED",
+    "EXPORT_AGENT_WIREFRAME_RESULT",
+    "AGENT_FEEDBACK_PROMPT_RESULT",
+    "FIGMA_TOKENS_IMPORT_RESULT",
+    "SYNC_HISTORY_RESULT",
 ]);
 
 export function isValidExtensionMessage(data: unknown): data is ExtensionToWebviewMessage {
@@ -171,6 +179,7 @@ export function dispatchIncomingExtensionMessage(
                     parseError: message.parseError,
                     collaborationEnabled: message.collaborationEnabled,
                     defaultFramework: message.defaultFramework,
+                    syncMode: message.syncMode,
                 }
             );
             break;
@@ -199,6 +208,7 @@ export function dispatchIncomingExtensionMessage(
             useEditorStore.getState().setConfigFlags({
                 collaborationEnabled: message.collaborationEnabled,
                 defaultFramework: message.defaultFramework,
+                syncMode: message.syncMode,
             });
             break;
         case "SAVE_COMPLETE":
@@ -325,6 +335,108 @@ export function dispatchIncomingExtensionMessage(
                 pid: message.pid,
                 error: message.error,
             });
+            break;
+        case "DIFF_PREVIEW_PENDING":
+            useEditorStore.getState().setPendingDiffPreview({
+                previewId: message.previewId,
+                files: message.files,
+                outputDir: message.outputDir,
+                targetFramework: message.targetFramework,
+            });
+            break;
+        case "DIFF_PREVIEW_RESOLVED":
+            useEditorStore.getState().setPendingDiffPreview(null);
+            if (message.message) {
+                useEditorStore.getState().setUiNotice({
+                    type: message.applied ? "success" : "info",
+                    message: message.message,
+                });
+            }
+            break;
+        case "EXPORT_AGENT_WIREFRAME_RESULT":
+            useEditorStore.getState().setLastAgentWireframeExport({
+                success: message.success,
+                destination: message.destination,
+                filePath: message.filePath,
+                snapshotPath: message.snapshotPath,
+                error: message.error,
+            });
+            useEditorStore.getState().setUiNotice({
+                type: message.success ? "success" : "error",
+                message: message.success
+                    ? message.destination === "clipboard"
+                        ? "Copied AI agent wireframe context to clipboard."
+                        : `Exported AI wireframe to ${message.filePath ?? "workspace"}.`
+                    : message.error ?? "Failed to export AI wireframe.",
+            });
+            break;
+        case "AGENT_FEEDBACK_PROMPT_RESULT":
+            useEditorStore.getState().setUiNotice({
+                type: message.success ? "success" : "error",
+                message: message.success
+                    ? `Copied agent prompt with ${message.pinCount} feedback pin(s).`
+                    : message.error ?? "Failed to build feedback prompt.",
+            });
+            break;
+        case "FIGMA_TOKENS_IMPORT_RESULT":
+            useEditorStore.getState().setLastFigmaTokensImportResult({
+                success: message.success,
+                importedCounts: message.importedCounts,
+                warnings: message.warnings,
+                themeFilePath: message.themeFilePath,
+                error: message.error,
+            });
+            if (message.success && message.theme) {
+                const currentDoc = useEditorStore.getState().document;
+                if (currentDoc) {
+                    const updatedDoc = { ...currentDoc, theme: message.theme };
+                    const serialized = serializeRuxDocument(updatedDoc);
+                    useEditorStore.getState().setRawText(serialized);
+                    vscodeApi.postMessage({
+                        type: "DOCUMENT_CHANGE",
+                        rawText: serialized,
+                        summary: "Import Figma Design Tokens",
+                    });
+                }
+                const c = message.importedCounts;
+                const total = c
+                    ? c.colors + c.typography + c.spacing + c.border_radii + c.shadows
+                    : 0;
+                useEditorStore.getState().setUiNotice({
+                    type: "success",
+                    message: message.themeFilePath
+                        ? `Imported ${total} token(s) and updated ${message.themeFilePath}.`
+                        : `Imported ${total} Figma design token(s) into theme.`,
+                });
+            } else {
+                useEditorStore.getState().setUiNotice({
+                    type: "error",
+                    message: message.error ?? "Failed to import Figma design tokens.",
+                });
+            }
+            break;
+        case "SYNC_HISTORY_RESULT":
+            if (message.applied && message.document && message.ruxContent) {
+                useEditorStore
+                    .getState()
+                    .reconcileAstFromCode(message.document, message.ruxContent);
+                useEditorStore.getState().setUiNotice({
+                    type: "info",
+                    message: `${message.direction === "undo" ? "Undid" : "Redid"} ${message.summary ?? "sync patch"} (${message.restoredFiles.length} file(s)).`,
+                });
+            } else if (!message.applied) {
+                const historyStore = useHistoryStore.getState();
+                if (message.direction === "undo") {
+                    historyStore.undo();
+                } else {
+                    historyStore.redo();
+                }
+            } else if (message.error) {
+                useEditorStore.getState().setUiNotice({
+                    type: "error",
+                    message: message.error,
+                });
+            }
             break;
         case "EXPORT_THEME_RESULT":
             useEditorStore.getState().setLastThemeExportResult({
@@ -769,6 +881,78 @@ export function useExtensionIpc() {
         [postMessage]
     );
 
+    const sendConfirmDiffPreview = useCallback(
+        (previewId: string) => {
+            postMessage({ type: "CONFIRM_DIFF_PREVIEW", previewId });
+        },
+        [postMessage]
+    );
+
+    const sendDiscardDiffPreview = useCallback(
+        (previewId: string) => {
+            postMessage({ type: "DISCARD_DIFF_PREVIEW", previewId });
+        },
+        [postMessage]
+    );
+
+    const sendExportAgentWireframe = useCallback(
+        (
+            rawText: string,
+            destination: "clipboard" | "file",
+            includeSnapshot = false,
+            targetFramework?: TargetFramework,
+            outputPath?: string
+        ) => {
+            postMessage({
+                type: "EXPORT_AGENT_WIREFRAME_REQUEST",
+                rawText: cleanPayloadText(rawText),
+                destination,
+                includeSnapshot,
+                targetFramework,
+                outputPath,
+            });
+        },
+        [postMessage]
+    );
+
+    const sendCopyAgentFeedbackPrompt = useCallback(
+        (rawText: string, targetFramework?: TargetFramework) => {
+            postMessage({
+                type: "COPY_AGENT_FEEDBACK_PROMPT",
+                rawText: cleanPayloadText(rawText),
+                targetFramework,
+            });
+        },
+        [postMessage]
+    );
+
+    const sendImportFigmaTokens = useCallback(
+        (
+            rawText: string,
+            tokensJson: string,
+            writeThemeFile = true,
+            targetFramework?: TargetFramework
+        ) => {
+            useEditorStore.getState().setLastFigmaTokensImportResult(null);
+            postMessage({
+                type: "FIGMA_TOKENS_IMPORT_REQUEST",
+                rawText: cleanPayloadText(rawText),
+                tokensJson,
+                writeThemeFile,
+                targetFramework,
+            });
+        },
+        [postMessage]
+    );
+
+    const sendSyncUndo = useCallback(() => {
+        postMessage({ type: "SYNC_UNDO_REQUEST" });
+    }, [postMessage]);
+
+    const sendSyncRedo = useCallback(() => {
+        postMessage({ type: "SYNC_REDO_REQUEST" });
+    }, [postMessage]);
+
     return {
         sendDocumentChange,
         sendCrdtDelta,
@@ -801,5 +985,12 @@ export function useExtensionIpc() {
         sendStartLocalSyncServer,
         sendStopLocalSyncServer,
         sendOpenDocsUrl,
+        sendConfirmDiffPreview,
+        sendDiscardDiffPreview,
+        sendExportAgentWireframe,
+        sendCopyAgentFeedbackPrompt,
+        sendImportFigmaTokens,
+        sendSyncUndo,
+        sendSyncRedo,
     };
 }

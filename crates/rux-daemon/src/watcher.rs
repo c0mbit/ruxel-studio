@@ -37,9 +37,9 @@ fn is_monitored_file(path: &Path) -> bool {
         }
 
         // Support multi-file architecture: monitor .rs and .slint files inside components directories
-        let in_components = path.ancestors().any(|p| {
-            p.file_name().and_then(|s| s.to_str()) == Some("components")
-        });
+        let in_components = path
+            .ancestors()
+            .any(|p| p.file_name().and_then(|s| s.to_str()) == Some("components"));
         if in_components && (file_name.ends_with(".rs") || file_name.ends_with(".slint")) {
             return true;
         }
@@ -52,8 +52,10 @@ impl DebouncedFileWatcher {
     where
         F: Fn(SettledFileEvent) + Send + Sync + 'static,
     {
-        let (raw_sender, raw_receiver): (SyncSender<notify::Result<Event>>, Receiver<notify::Result<Event>>) =
-            sync_channel(512);
+        let (raw_sender, raw_receiver): (
+            SyncSender<notify::Result<Event>>,
+            Receiver<notify::Result<Event>>,
+        ) = sync_channel(512);
 
         let watcher = RecommendedWatcher::new(
             move |res: notify::Result<Event>| {
@@ -81,16 +83,16 @@ impl DebouncedFileWatcher {
             while !thread_stop.load(Ordering::SeqCst) {
                 while let Ok(event_res) = raw_receiver.try_recv() {
                     if let Ok(event) = event_res {
-                        let is_modify_or_create = matches!(
-                            event.kind,
-                            EventKind::Modify(_) | EventKind::Create(_)
-                        );
+                        let is_modify_or_create =
+                            matches!(event.kind, EventKind::Modify(_) | EventKind::Create(_));
 
                         if is_modify_or_create {
                             for path in event.paths {
                                 if is_monitored_file(&path) {
                                     // Memory management: enforce bounded capacity on pending modifications map
-                                    if pending_modifications.len() >= 128 && !pending_modifications.contains_key(&path) {
+                                    if pending_modifications.len() >= 128
+                                        && !pending_modifications.contains_key(&path)
+                                    {
                                         if let Some(oldest_key) = pending_modifications
                                             .iter()
                                             .min_by_key(|(_, t)| *t)

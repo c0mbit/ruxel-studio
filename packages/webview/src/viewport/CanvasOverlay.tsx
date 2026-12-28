@@ -4,6 +4,8 @@ import { useCrdtStore } from "../state/crdtStore";
 import { useEditorStore } from "../state/editorStore";
 import { useViewportStore } from "../state/viewportStore";
 import { getResizeHandles, rectToScreen, worldToScreen } from "./geometry";
+import { CANVAS_OVERLAY_POINTER_EVENTS, Z_INDEX_CANVAS_OVERLAY } from "./layers";
+import { computeHoverRedlines } from "./snapping";
 import type { Camera, Rect } from "./types";
 
 interface CanvasOverlayProps {
@@ -74,6 +76,7 @@ export const CanvasOverlay: FC<CanvasOverlayProps> = ({
     const camera = useViewportStore((state) => state.camera);
     const showGrid = useViewportStore((state) => state.showGrid);
     const showRulers = useViewportStore((state) => state.showRulers);
+    const showRedlines = useViewportStore((state) => state.showRedlines);
     const activeGuides = useViewportStore((state) => state.activeGuides);
     const distanceIndicators = useViewportStore(
         (state) => state.distanceIndicators
@@ -167,6 +170,29 @@ export const CanvasOverlay: FC<CanvasOverlayProps> = ({
             drawDistanceIndicators(ctx, distanceIndicators, camera);
         }
 
+        if (showRedlines && currentSelectedRect && !activeDrag && selectedNodeId) {
+            const selectedBounds = nodeBounds.get(selectedNodeId);
+            const parentRect =
+                selectedBounds?.parentId
+                    ? nodeBounds.get(selectedBounds.parentId)?.rect ?? targetWindowRect
+                    : targetWindowRect;
+            const hoveredRect =
+                hoveredNodeId && hoveredNodeId !== selectedNodeId
+                    ? nodeBounds.get(hoveredNodeId)?.rect ?? null
+                    : null;
+            const redlines = computeHoverRedlines(
+                currentSelectedRect,
+                hoveredRect,
+                parentRect
+            );
+            if (redlines.guides.length > 0) {
+                drawSmartGuides(ctx, redlines.guides, camera);
+            }
+            if (redlines.distanceIndicators.length > 0) {
+                drawDistanceIndicators(ctx, redlines.distanceIndicators, camera);
+            }
+        }
+
         for (const peer of peers) {
             if (peer.cursor) {
                 drawRemoteCursor(ctx, peer.cursor, camera, peer);
@@ -182,6 +208,7 @@ export const CanvasOverlay: FC<CanvasOverlayProps> = ({
         camera,
         showGrid,
         showRulers,
+        showRedlines,
         activeGuides,
         distanceIndicators,
         activeDrag,
@@ -196,8 +223,14 @@ export const CanvasOverlay: FC<CanvasOverlayProps> = ({
     return (
         <canvas
             ref={canvasRef}
-            className="absolute inset-0 pointer-events-none select-none z-10"
-            style={{ width: `${width}px`, height: `${height}px` }}
+            data-testid="canvas-overlay"
+            className="absolute inset-0 pointer-events-none select-none"
+            style={{
+                width: `${width}px`,
+                height: `${height}px`,
+                zIndex: Z_INDEX_CANVAS_OVERLAY,
+                pointerEvents: CANVAS_OVERLAY_POINTER_EVENTS,
+            }}
         />
     );
 };

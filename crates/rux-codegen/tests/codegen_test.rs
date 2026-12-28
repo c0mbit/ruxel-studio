@@ -19,6 +19,8 @@ fn create_test_node(id: &str, widget_type: WidgetType) -> WidgetNode {
         bindings: WidgetBindings::default(),
         animations: Vec::new(),
         children: Vec::new(),
+        branches: Vec::new(),
+        active_branch: None,
     }
 }
 
@@ -78,11 +80,16 @@ fn test_state_inference_explicit_bindings() {
 #[test]
 fn test_state_inference_implicit_controls() {
     let mut root = create_test_node("root", WidgetType::VBox);
-    root.children.push(create_test_node("email_field", WidgetType::TextInput));
-    root.children.push(create_test_node("remember_me", WidgetType::Checkbox));
-    root.children.push(create_test_node("brightness", WidgetType::Slider));
-    root.children.push(create_test_node("country_select", WidgetType::ComboBox));
-    root.children.push(create_test_node("data_grid", WidgetType::TableView));
+    root.children
+        .push(create_test_node("email_field", WidgetType::TextInput));
+    root.children
+        .push(create_test_node("remember_me", WidgetType::Checkbox));
+    root.children
+        .push(create_test_node("brightness", WidgetType::Slider));
+    root.children
+        .push(create_test_node("country_select", WidgetType::ComboBox));
+    root.children
+        .push(create_test_node("data_grid", WidgetType::TableView));
 
     let doc = create_minimal_doc(root);
     let fields = StateInferenceEngine::infer_document(&doc);
@@ -180,7 +187,10 @@ fn test_generate_initial_controller_compilation() {
 
     let code = generate_initial_controller(&events);
     let parsed: Result<syn::File, _> = syn::parse_file(&code);
-    assert!(parsed.is_ok(), "Initial controller must parse into valid syn::File");
+    assert!(
+        parsed.is_ok(),
+        "Initial controller must parse into valid syn::File"
+    );
     assert!(code.contains("pub struct Controller"));
     assert!(code.contains("impl UiHandler for Controller"));
     assert!(code.contains("fn on_save_click"));
@@ -237,7 +247,10 @@ impl UiHandler for Controller {
 
     let merged = merge_controller(existing_source, &events).expect("Merge must succeed");
     let parsed: Result<syn::File, _> = syn::parse_file(&merged);
-    assert!(parsed.is_ok(), "Merged code must parse into valid syn::File");
+    assert!(
+        parsed.is_ok(),
+        "Merged code must parse into valid syn::File"
+    );
 
     assert!(merged.contains("pub custom_counter: usize"));
     assert!(merged.contains("pub custom_name: String"));
@@ -258,21 +271,37 @@ fn test_full_codegen_pipeline_sample_app() {
     assert!(!result.controller_code.is_empty());
 
     let parsed_ui: Result<syn::File, _> = syn::parse_file(&result.ui_generated_code);
-    assert!(parsed_ui.is_ok(), "ui_generated.rs must parse into valid syn::File");
+    assert!(
+        parsed_ui.is_ok(),
+        "ui_generated.rs must parse into valid syn::File"
+    );
 
     let parsed_ctrl: Result<syn::File, _> = syn::parse_file(&result.controller_code);
-    assert!(parsed_ctrl.is_ok(), "controller.rs must parse into valid syn::File");
+    assert!(
+        parsed_ctrl.is_ok(),
+        "controller.rs must parse into valid syn::File"
+    );
 
     assert!(result.ui_generated_code.contains("pub struct AppState"));
-    assert!(result.ui_generated_code.contains("pub search_query: String"));
-    assert!(result.ui_generated_code.contains("pub project_tree_nodes: Vec<String>"));
+    assert!(result
+        .ui_generated_code
+        .contains("pub search_query: String"));
+    assert!(result
+        .ui_generated_code
+        .contains("pub project_tree_nodes: Vec<String>"));
     assert!(result.ui_generated_code.contains("pub enum UiMessage"));
-    assert!(result.ui_generated_code.contains("SearchQueryChanged(String)"));
+    assert!(result
+        .ui_generated_code
+        .contains("SearchQueryChanged(String)"));
     assert!(result.ui_generated_code.contains("BuildTriggered"));
     assert!(result.ui_generated_code.contains("pub trait UiHandler"));
-    assert!(result.ui_generated_code.contains("fn dispatch(&mut self, state: &mut AppState, message: UiMessage)"));
+    assert!(result
+        .ui_generated_code
+        .contains("fn dispatch(&mut self, state: &mut AppState, message: UiMessage)"));
     assert!(result.ui_generated_code.contains("pub struct WidgetIds"));
-    assert!(result.ui_generated_code.contains("pub fn build_view(state: &AppState) -> ViewNode"));
+    assert!(result
+        .ui_generated_code
+        .contains("pub fn build_view(state: &AppState) -> ViewNode"));
 
     assert!(!result.ui_generated_code.contains("//"));
     assert!(!result.controller_code.contains("//"));
@@ -290,11 +319,17 @@ fn test_go_fyne_codegen_pipeline_sample_app() {
 
     assert!(result.ui_generated_code.contains("package main"));
     assert!(result.ui_generated_code.contains("type AppState struct"));
-    assert!(result.ui_generated_code.contains("type UiHandler interface"));
-    assert!(result.ui_generated_code.contains("func BuildView(window fyne.Window, state *AppState, handler UiHandler) fyne.CanvasObject"));
+    assert!(result
+        .ui_generated_code
+        .contains("type UiHandler interface"));
+    assert!(result.ui_generated_code.contains(
+        "func BuildView(window fyne.Window, state *AppState, handler UiHandler) fyne.CanvasObject"
+    ));
     assert!(result.controller_code.contains("package main"));
     assert!(result.controller_code.contains("type Controller struct"));
-    assert!(result.controller_code.contains("func (c *Controller) Dispatch(state *AppState, msg UiMessage)"));
+    assert!(result
+        .controller_code
+        .contains("func (c *Controller) Dispatch(state *AppState, msg UiMessage)"));
 
     assert!(!result.ui_generated_code.contains("//"));
     assert!(!result.controller_code.contains("//"));
@@ -310,9 +345,15 @@ fn test_theme_token_codegen_in_view() {
     let doc = create_minimal_doc(root);
     let result = CodeGenerator::generate_all(&doc, None).expect("Codegen must succeed");
 
-    assert!(result.ui_generated_code.contains("background: Some(\"theme:primary\")"));
-    assert!(result.ui_generated_code.contains("border_color: Some(\"theme:outline\")"));
-    assert!(result.ui_generated_code.contains("text_color: Some(\"theme:on_primary\")"));
+    assert!(result
+        .ui_generated_code
+        .contains("background: Some(\"theme:primary\")"));
+    assert!(result
+        .ui_generated_code
+        .contains("border_color: Some(\"theme:outline\")"));
+    assert!(result
+        .ui_generated_code
+        .contains("text_color: Some(\"theme:on_primary\")"));
 }
 
 #[test]
@@ -321,27 +362,39 @@ fn test_plugin_registry_discovery() {
     let profiles = registry.available_profiles();
     assert_eq!(profiles.len(), 6);
 
-    let iced = registry.get(TargetFramework::Iced).expect("Iced plugin must be registered");
+    let iced = registry
+        .get(TargetFramework::Iced)
+        .expect("Iced plugin must be registered");
     assert_eq!(iced.profile().version, "0.14");
     assert_eq!(iced.profile().language, "rust");
 
-    let egui = registry.get(TargetFramework::Egui).expect("Egui plugin must be registered");
+    let egui = registry
+        .get(TargetFramework::Egui)
+        .expect("Egui plugin must be registered");
     assert_eq!(egui.profile().version, "0.38");
     assert_eq!(egui.profile().language, "rust");
 
-    let slint = registry.get(TargetFramework::Slint).expect("Slint plugin must be registered");
+    let slint = registry
+        .get(TargetFramework::Slint)
+        .expect("Slint plugin must be registered");
     assert_eq!(slint.profile().version, "1.19");
     assert_eq!(slint.profile().language, "rust");
 
-    let dioxus = registry.get(TargetFramework::Dioxus).expect("Dioxus plugin must be registered");
+    let dioxus = registry
+        .get(TargetFramework::Dioxus)
+        .expect("Dioxus plugin must be registered");
     assert_eq!(dioxus.profile().version, "0.7");
     assert_eq!(dioxus.profile().language, "rust");
 
-    let fyne = registry.get(TargetFramework::Fyne).expect("Fyne plugin must be registered");
+    let fyne = registry
+        .get(TargetFramework::Fyne)
+        .expect("Fyne plugin must be registered");
     assert_eq!(fyne.profile().version, "v2.8");
     assert_eq!(fyne.profile().language, "go");
 
-    let flet = registry.get(TargetFramework::Flet).expect("Flet plugin must be registered");
+    let flet = registry
+        .get(TargetFramework::Flet)
+        .expect("Flet plugin must be registered");
     assert_eq!(flet.profile().version, "0.24");
     assert_eq!(flet.profile().language, "python");
 }
@@ -361,16 +414,24 @@ fn test_iced_plugin_generation() {
     assert_eq!(output.framework_version, "0.14");
 
     let parsed_ui: Result<syn::File, _> = syn::parse_file(&output.ui_generated_code);
-    assert!(parsed_ui.is_ok(), "Iced ui_generated.rs must parse as syn::File");
+    assert!(
+        parsed_ui.is_ok(),
+        "Iced ui_generated.rs must parse as syn::File"
+    );
 
     let parsed_ctrl: Result<syn::File, _> = syn::parse_file(&output.controller_code);
-    assert!(parsed_ctrl.is_ok(), "Iced controller.rs must parse as syn::File");
+    assert!(
+        parsed_ctrl.is_ok(),
+        "Iced controller.rs must parse as syn::File"
+    );
 
     assert!(output.ui_generated_code.contains("pub struct AppState"));
     assert!(output.ui_generated_code.contains("pub enum UiMessage"));
     assert!(output.ui_generated_code.contains("pub trait UiHandler"));
     assert!(output.ui_generated_code.contains("iced::widget::"));
-    assert!(output.ui_generated_code.contains("iced::Element<'a, UiMessage>"));
+    assert!(output
+        .ui_generated_code
+        .contains("iced::Element<'a, UiMessage>"));
     assert!(output.ui_generated_code.contains("pub fn view"));
 
     assert!(!output.ui_generated_code.contains("//"));
@@ -392,15 +453,23 @@ fn test_egui_plugin_generation() {
     assert_eq!(output.framework_version, "0.38");
 
     let parsed_ui: Result<syn::File, _> = syn::parse_file(&output.ui_generated_code);
-    assert!(parsed_ui.is_ok(), "Egui ui_generated.rs must parse as syn::File");
+    assert!(
+        parsed_ui.is_ok(),
+        "Egui ui_generated.rs must parse as syn::File"
+    );
 
     let parsed_ctrl: Result<syn::File, _> = syn::parse_file(&output.controller_code);
-    assert!(parsed_ctrl.is_ok(), "Egui controller.rs must parse as syn::File");
+    assert!(
+        parsed_ctrl.is_ok(),
+        "Egui controller.rs must parse as syn::File"
+    );
 
     assert!(output.ui_generated_code.contains("pub struct AppState"));
     assert!(output.ui_generated_code.contains("pub enum UiMessage"));
     assert!(output.ui_generated_code.contains("pub trait UiHandler"));
-    assert!(output.ui_generated_code.contains("pub fn render_ui<H: UiHandler>"));
+    assert!(output
+        .ui_generated_code
+        .contains("pub fn render_ui<H: UiHandler>"));
     assert!(output.ui_generated_code.contains("ui.vertical"));
     assert!(output.ui_generated_code.contains("ui.horizontal"));
 
@@ -414,8 +483,9 @@ fn test_slint_plugin_generation() {
     let doc: RuxDocument = serde_json::from_str(sample_json).expect("Sample app must parse");
 
     let options = CodegenOptions::default();
-    let output = CodeGenerator::generate_for_framework(&doc, TargetFramework::Slint, None, &options)
-        .expect("Slint codegen must succeed");
+    let output =
+        CodeGenerator::generate_for_framework(&doc, TargetFramework::Slint, None, &options)
+            .expect("Slint codegen must succeed");
 
     assert_eq!(output.ui_generated_filename, "ui_generated.rs");
     assert_eq!(output.controller_filename, "controller.rs");
@@ -427,14 +497,22 @@ fn test_slint_plugin_generation() {
     assert_eq!(output.auxiliary_files[1].filename, "theme.rs");
     assert!(output.auxiliary_files[0].content.contains("HorizontalBox"));
     assert!(output.auxiliary_files[0].content.contains("VerticalBox"));
-    assert!(output.auxiliary_files[0].content.contains("import { Button, CheckBox, HorizontalBox, LineEdit, ProgressIndicator, ScrollView, Slider, VerticalBox } from \"std-widgets.slint\";"));
-    assert!(output.auxiliary_files[0].content.contains("export component MainWindow inherits Window"));
+    assert!(output.auxiliary_files[0].content.contains("import { Button, CheckBox, HorizontalBox, LineEdit, ProgressIndicator, ScrollView, Slider, TabWidget, VerticalBox } from \"std-widgets.slint\";"));
+    assert!(output.auxiliary_files[0]
+        .content
+        .contains("export component MainWindow inherits Window"));
 
     let parsed_ui: Result<syn::File, _> = syn::parse_file(&output.ui_generated_code);
-    assert!(parsed_ui.is_ok(), "Slint ui_generated.rs must parse as syn::File");
+    assert!(
+        parsed_ui.is_ok(),
+        "Slint ui_generated.rs must parse as syn::File"
+    );
 
     let parsed_ctrl: Result<syn::File, _> = syn::parse_file(&output.controller_code);
-    assert!(parsed_ctrl.is_ok(), "Slint controller.rs must parse as syn::File");
+    assert!(
+        parsed_ctrl.is_ok(),
+        "Slint controller.rs must parse as syn::File"
+    );
 
     assert!(output.ui_generated_code.contains("pub struct AppState"));
     assert!(output.ui_generated_code.contains("pub enum UiMessage"));
@@ -452,8 +530,9 @@ fn test_dioxus_plugin_generation() {
     let doc: RuxDocument = serde_json::from_str(sample_json).expect("Sample app must parse");
 
     let options = CodegenOptions::default();
-    let output = CodeGenerator::generate_for_framework(&doc, TargetFramework::Dioxus, None, &options)
-        .expect("Dioxus codegen must succeed");
+    let output =
+        CodeGenerator::generate_for_framework(&doc, TargetFramework::Dioxus, None, &options)
+            .expect("Dioxus codegen must succeed");
 
     assert_eq!(output.ui_generated_filename, "ui_generated.rs");
     assert_eq!(output.controller_filename, "controller.rs");
@@ -461,10 +540,16 @@ fn test_dioxus_plugin_generation() {
     assert_eq!(output.framework_version, "0.7");
 
     let parsed_ui: Result<syn::File, _> = syn::parse_file(&output.ui_generated_code);
-    assert!(parsed_ui.is_ok(), "Dioxus ui_generated.rs must parse as syn::File");
+    assert!(
+        parsed_ui.is_ok(),
+        "Dioxus ui_generated.rs must parse as syn::File"
+    );
 
     let parsed_ctrl: Result<syn::File, _> = syn::parse_file(&output.controller_code);
-    assert!(parsed_ctrl.is_ok(), "Dioxus controller.rs must parse as syn::File");
+    assert!(
+        parsed_ctrl.is_ok(),
+        "Dioxus controller.rs must parse as syn::File"
+    );
 
     assert!(output.ui_generated_code.contains("pub struct AppState"));
     assert!(output.ui_generated_code.contains("pub enum UiMessage"));
@@ -492,12 +577,18 @@ fn test_fyne_plugin_generation() {
 
     assert!(output.ui_generated_code.contains("package main"));
     assert!(output.ui_generated_code.contains("type AppState struct"));
-    assert!(output.ui_generated_code.contains("type UiHandler interface"));
-    assert!(output.ui_generated_code.contains("func BuildView(window fyne.Window, state *AppState, handler UiHandler) fyne.CanvasObject"));
+    assert!(output
+        .ui_generated_code
+        .contains("type UiHandler interface"));
+    assert!(output.ui_generated_code.contains(
+        "func BuildView(window fyne.Window, state *AppState, handler UiHandler) fyne.CanvasObject"
+    ));
 
     assert!(output.controller_code.contains("package main"));
     assert!(output.controller_code.contains("type Controller struct"));
-    assert!(output.controller_code.contains("func (c *Controller) Dispatch(state *AppState, msg UiMessage)"));
+    assert!(output
+        .controller_code
+        .contains("func (c *Controller) Dispatch(state *AppState, msg UiMessage)"));
 
     assert!(!output.ui_generated_code.contains("//"));
     assert!(!output.controller_code.contains("//"));
@@ -518,13 +609,21 @@ fn test_flet_plugin_generation() {
     assert_eq!(output.framework_version, "0.24");
 
     assert!(output.ui_generated_code.contains("import flet as ft"));
-    assert!(output.ui_generated_code.contains("@dataclass\nclass AppState:"));
+    assert!(output
+        .ui_generated_code
+        .contains("@dataclass\nclass AppState:"));
     assert!(output.ui_generated_code.contains("class UiMessage(Enum):"));
-    assert!(output.ui_generated_code.contains("class UiHandler(Protocol):"));
-    assert!(output.ui_generated_code.contains("def build_view(page: ft.Page, state: AppState, handler: UiHandler) -> ft.Control:"));
+    assert!(output
+        .ui_generated_code
+        .contains("class UiHandler(Protocol):"));
+    assert!(output.ui_generated_code.contains(
+        "def build_view(page: ft.Page, state: AppState, handler: UiHandler) -> ft.Control:"
+    ));
 
     assert!(output.controller_code.contains("class Controller"));
-    assert!(output.controller_code.contains("def dispatch(self, state: AppState, message: UiMessage, payload: Any = None) -> None:"));
+    assert!(output.controller_code.contains(
+        "def dispatch(self, state: AppState, message: UiMessage, payload: Any = None) -> None:"
+    ));
 
     assert!(!output.ui_generated_code.contains("//"));
     assert!(!output.controller_code.contains("//"));
@@ -556,8 +655,12 @@ class Controller:
     .expect("Flet codegen with merge must succeed");
 
     assert!(output.controller_code.contains("self.custom_counter = 100"));
-    assert!(output.controller_code.contains("def custom_method(self) -> int:"));
-    assert!(output.controller_code.contains("return self.custom_counter * 2"));
+    assert!(output
+        .controller_code
+        .contains("def custom_method(self) -> int:"));
+    assert!(output
+        .controller_code
+        .contains("return self.custom_counter * 2"));
     assert!(output.controller_code.contains("def on_"));
 
     assert!(!output.controller_code.contains("//"));
@@ -596,20 +699,34 @@ fn test_latest_stable_framework_api_signatures() {
     let doc = create_minimal_doc(root);
     let options = CodegenOptions::default();
 
-    let iced_out = CodeGenerator::generate_for_framework(&doc, TargetFramework::Iced, None, &options).unwrap();
+    let iced_out =
+        CodeGenerator::generate_for_framework(&doc, TargetFramework::Iced, None, &options).unwrap();
     assert!(iced_out.ui_generated_code.contains("button::primary"));
-    assert!(!iced_out.ui_generated_code.contains("theme::Button::Primary"));
-    assert!(iced_out.ui_generated_code.contains("checkbox(state.agreed)"));
-    assert!(iced_out.ui_generated_code.contains(".label(\"Accept terms\")"));
-    assert!(iced_out.ui_generated_code.contains("image::Handle::from_bytes("));
-    assert!(iced_out.ui_generated_code.contains("use iced::{Alignment, Length};"));
+    assert!(!iced_out
+        .ui_generated_code
+        .contains("theme::Button::Primary"));
+    assert!(iced_out
+        .ui_generated_code
+        .contains("checkbox(state.agreed)"));
+    assert!(iced_out
+        .ui_generated_code
+        .contains(".label(\"Accept terms\")"));
+    assert!(iced_out
+        .ui_generated_code
+        .contains("image::Handle::from_bytes("));
+    assert!(iced_out
+        .ui_generated_code
+        .contains("use iced::{Alignment, Length};"));
     assert!(iced_out.ui_generated_code.contains("image,"));
 
-    let egui_out = CodeGenerator::generate_for_framework(&doc, TargetFramework::Egui, None, &options).unwrap();
+    let egui_out =
+        CodeGenerator::generate_for_framework(&doc, TargetFramework::Egui, None, &options).unwrap();
     assert!(egui_out.ui_generated_code.contains("egui::Role::Button"));
     assert!(egui_out.ui_generated_code.contains("ui.is_enabled()"));
 
-    let dioxus_out = CodeGenerator::generate_for_framework(&doc, TargetFramework::Dioxus, None, &options).unwrap();
+    let dioxus_out =
+        CodeGenerator::generate_for_framework(&doc, TargetFramework::Dioxus, None, &options)
+            .unwrap();
     assert!(!dioxus_out.ui_generated_code.contains("state.borrow()"));
     assert!(dioxus_out.ui_generated_code.contains("state.query.clone()"));
 }
@@ -658,7 +775,16 @@ fn test_reverse_parse_iced_014_checkbox_label_and_button_style() {
     .expect("Iced 0.14 reverse parsing should succeed");
 
     assert!(report.patched_nodes_count >= 2);
-    assert_eq!(doc.root.children[0].properties.text.as_deref(), Some("Confirm"));
-    assert_eq!(doc.root.children[0].properties.style.as_deref(), Some("primary"));
-    assert_eq!(doc.root.children[1].properties.text.as_deref(), Some("Keep me signed in"));
+    assert_eq!(
+        doc.root.children[0].properties.text.as_deref(),
+        Some("Confirm")
+    );
+    assert_eq!(
+        doc.root.children[0].properties.style.as_deref(),
+        Some("primary")
+    );
+    assert_eq!(
+        doc.root.children[1].properties.text.as_deref(),
+        Some("Keep me signed in")
+    );
 }

@@ -139,6 +139,13 @@ function validateNode(
             validateNode(child, seenIds, errors);
         }
     }
+    if (node.branches) {
+        for (const branch of node.branches) {
+            for (const child of branch.children) {
+                validateNode(child, seenIds, errors);
+            }
+        }
+    }
 }
 
 export function validateWidgetTree(

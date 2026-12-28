@@ -29,6 +29,8 @@ fn empty_node(id: &str, widget_type: WidgetType) -> WidgetNode {
         bindings: WidgetBindings::default(),
         animations: Vec::new(),
         children: Vec::new(),
+        branches: Vec::new(),
+        active_branch: None,
     }
 }
 
@@ -104,25 +106,36 @@ fn test_part2_event_wiring_across_all_rust_frameworks() {
     let events = rux_codegen::EventCollector::collect_document(&doc);
     let state = rux_codegen::StateInferenceEngine::infer_document(&doc);
 
-    let iced = IcedPlugin::new().generate(&doc, &state, &events, None, &CodegenOptions::default()).unwrap();
+    let iced = IcedPlugin::new()
+        .generate(&doc, &state, &events, None, &CodegenOptions::default())
+        .unwrap();
     assert!(iced.ui_generated_code.contains("on_press"));
     assert!(iced.ui_generated_code.contains("on_submit"));
     assert!(iced.ui_generated_code.contains("mouse_area"));
     assert!(iced.controller_code.contains("fn on_submit_form"));
     assert!(iced.controller_code.contains("fn on_email_submit"));
 
-    let egui = EguiPlugin::new().generate(&doc, &state, &events, None, &CodegenOptions::default()).unwrap();
+    let egui = EguiPlugin::new()
+        .generate(&doc, &state, &events, None, &CodegenOptions::default())
+        .unwrap();
     assert!(egui.ui_generated_code.contains("btn_res.hovered()"));
     assert!(egui.ui_generated_code.contains("btn_res.gained_focus()"));
     assert!(egui.ui_generated_code.contains("Key::Enter"));
 
-    let slint = SlintPlugin::new().generate(&doc, &state, &events, None, &CodegenOptions::default()).unwrap();
+    let slint = SlintPlugin::new()
+        .generate(&doc, &state, &events, None, &CodegenOptions::default())
+        .unwrap();
     let slint_ui = &slint.auxiliary_files[0].content;
     assert!(slint_ui.contains("accepted(val)"));
     assert!(slint_ui.contains("export global ThemeTokens"));
-    assert!(slint.auxiliary_files.iter().any(|f| f.filename == "theme.rs"));
+    assert!(slint
+        .auxiliary_files
+        .iter()
+        .any(|f| f.filename == "theme.rs"));
 
-    let dioxus = DioxusPlugin::new().generate(&doc, &state, &events, None, &CodegenOptions::default()).unwrap();
+    let dioxus = DioxusPlugin::new()
+        .generate(&doc, &state, &events, None, &CodegenOptions::default())
+        .unwrap();
     assert!(dioxus.ui_generated_code.contains("onmouseenter"));
     assert!(dioxus.ui_generated_code.contains("onfocus"));
     assert!(dioxus.ui_generated_code.contains("onkeydown"));
@@ -171,7 +184,9 @@ fn test_part2_animation_keyframes_and_interpolation_codegen() {
     root.children = vec![btn];
 
     let doc = make_doc(root);
-    let iced = IcedPlugin::new().generate(&doc, &[], &[], None, &CodegenOptions::default()).unwrap();
+    let iced = IcedPlugin::new()
+        .generate(&doc, &[], &[], None, &CodegenOptions::default())
+        .unwrap();
     let anim_rs = iced
         .auxiliary_files
         .iter()
@@ -183,11 +198,20 @@ fn test_part2_animation_keyframes_and_interpolation_codegen() {
     assert!(anim_rs.content.contains("sample_hero_btn_fade_up_0"));
     assert!(syn::parse_file(&anim_rs.content).is_ok());
 
-    let slint = SlintPlugin::new().generate(&doc, &[], &[], None, &CodegenOptions::default()).unwrap();
-    assert!(slint.auxiliary_files[0].content.contains("animate opacity { duration: 800ms; delay: 150ms; easing: ease-in-out; }"));
-    assert!(slint.auxiliary_files.iter().any(|f| f.filename == "animations.rs"));
+    let slint = SlintPlugin::new()
+        .generate(&doc, &[], &[], None, &CodegenOptions::default())
+        .unwrap();
+    assert!(slint.auxiliary_files[0]
+        .content
+        .contains("animate opacity { duration: 800ms; delay: 150ms; easing: ease-in-out; }"));
+    assert!(slint
+        .auxiliary_files
+        .iter()
+        .any(|f| f.filename == "animations.rs"));
 
-    let dioxus = DioxusPlugin::new().generate(&doc, &[], &[], None, &CodegenOptions::default()).unwrap();
+    let dioxus = DioxusPlugin::new()
+        .generate(&doc, &[], &[], None, &CodegenOptions::default())
+        .unwrap();
     let anim_css = dioxus
         .auxiliary_files
         .iter()

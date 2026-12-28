@@ -10,8 +10,9 @@ All global shortcuts are implemented in `packages/webview/src/hooks/useKeyboardS
 | Shortcut (Windows / Linux) | Shortcut (macOS) | Physical `e.code` | Action | Works Inside Inputs? |
 | :--- | :--- | :--- | :--- | :---: |
 | `Ctrl+S` | `Cmd+S` | `KeyS` | Save active `.rux` document | **Yes** |
-| `Ctrl+Z` | `Cmd+Z` | `KeyZ` | Undo last document mutation | No |
+| `Ctrl+Z` | `Cmd+Z` | `KeyZ` | Undo last mutation (restores canvas and generated code together) | No |
 | `Ctrl+Shift+Z` | `Cmd+Shift+Z` | `KeyZ` | Redo | No |
+| `/` or `Ctrl+K` | `/` or `Cmd+K` | `KeyK` | Open Quick Insert (ignored inside inputs and while a modal is open) | No |
 | `Ctrl+Y` | `Cmd+Y` | `KeyY` | Redo (alternate) | No |
 | `Ctrl+C` | `Cmd+C` | `KeyC` | Copy selected widget (when no text selection is active) | No |
 | `Ctrl+V` | `Cmd+V` | `KeyV` | Paste widget into container/parent | No |

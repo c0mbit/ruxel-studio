@@ -1,7 +1,3 @@
-use std::fs;
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use serde::{Deserialize, Serialize};
 use crate::analyzer::DiffAnalyzer;
 use crate::error::AutopatchError;
 use crate::http::HttpTransport;
@@ -9,6 +5,10 @@ use crate::llm::{LlmPatchEngine, PatchPromptContext};
 use crate::monitor::{FrameworkUpdateCandidate, ReleaseMonitor};
 use crate::sandbox::{CommandRunner, SandboxVerifier};
 use crate::version_config::FrameworkVersionsConfig;
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SyncItemResult {
@@ -47,12 +47,7 @@ impl SyncEngine {
     ) -> Self {
         let monitor = ReleaseMonitor::new(transport.clone(), github_token.clone());
         let analyzer = DiffAnalyzer::new(transport, github_token);
-        let sandbox = SandboxVerifier::new(
-            workspace_root.clone(),
-            runner,
-            llm_engine.clone(),
-            5,
-        );
+        let sandbox = SandboxVerifier::new(workspace_root.clone(), runner, llm_engine.clone(), 5);
         let config_path = workspace_root.join("framework_versions.json");
 
         Self {
@@ -127,11 +122,9 @@ impl SyncEngine {
         };
 
         let candidate_code = self.llm_engine.generate_patch(&patch_context)?;
-        let heal_result = self.sandbox.verify_and_heal(
-            &candidate_code,
-            framework_id,
-            plugin_rel_path,
-        )?;
+        let heal_result =
+            self.sandbox
+                .verify_and_heal(&candidate_code, framework_id, plugin_rel_path)?;
 
         let applied = if apply {
             self.sandbox.promote_patch(
@@ -180,4 +173,3 @@ impl SyncEngine {
         })
     }
 }
-

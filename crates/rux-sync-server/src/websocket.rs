@@ -1,4 +1,3 @@
-use std::sync::Arc;
 use axum::{
     extract::{
         ws::{Message, WebSocket, WebSocketUpgrade},
@@ -7,12 +6,15 @@ use axum::{
     response::IntoResponse,
 };
 use futures_util::{SinkExt, StreamExt};
+use std::sync::Arc;
 use uuid::Uuid;
 
 use crate::{
     app::AppState,
     models::RoomQuery,
-    protocol::{parse_message_type, parse_sync_message, read_var_uint_bytes, MESSAGE_SYNC, SYNC_UPDATE},
+    protocol::{
+        parse_message_type, parse_sync_message, read_var_uint_bytes, MESSAGE_SYNC, SYNC_UPDATE,
+    },
 };
 
 pub async fn ws_handler(
@@ -45,7 +47,10 @@ async fn handle_socket(
     let mut send_task = tokio::spawn(async move {
         while let Ok(event) = rx.recv().await {
             if event.sender_id != outgoing_client_id
-                && ws_tx.send(Message::Binary(event.payload.into())).await.is_err()
+                && ws_tx
+                    .send(Message::Binary(event.payload.into()))
+                    .await
+                    .is_err()
             {
                 break;
             }
@@ -97,4 +102,3 @@ async fn handle_socket(
         _ = (&mut recv_task) => send_task.abort(),
     }
 }
-

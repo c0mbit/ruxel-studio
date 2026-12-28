@@ -1,0 +1,16 @@
+---
+title: Framework Parity Matrix
+description: Which v0.8.0 features apply to each Ruxel Studio target framework.
+---
+
+| Capability | Iced | egui | Slint | Dioxus | Fyne | Flet |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| Codegen and theme tokens | Yes | Yes | Yes | Yes | Yes | Yes |
+| Reverse sync from code | Yes | Yes | Yes (lossless localized patch) | Yes (lossless localized patch via `RsxSpanScanner`) | — | — |
+| Prefabs | Yes | Yes | Yes | Yes | — | — |
+| `review-diff` sync mode | Yes | Yes | Yes | Yes | Yes | Yes |
+| Instant WASM preview | — | Yes | — | Yes | — | — |
+
+Targets are pinned in `framework_versions.json`: Iced `0.14.0`, egui `0.38.1`, Slint `1.19.1`, Dioxus `0.7.12`, Fyne `v2.8.5`, Flet `0.24.1`.
+
+Dioxus and Slint reverse sync is covered by `insta` round-trip snapshot tests. See [Sync and Code Trust](/ruxel-studio/docs/workflows/sync-and-code-trust/).

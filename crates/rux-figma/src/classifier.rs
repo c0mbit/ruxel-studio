@@ -1,9 +1,9 @@
 use rux_ast::asset::FontWeight;
-use rux_ast::widget::TextAlign;
 use rux_ast::theme::{
     BorderRadii, ColorPalette, ColorPalettes, ColorScheme, ShadowToken, SpacingScale, ThemeConfig,
     TypeScale, TypeStyle,
 };
+use rux_ast::widget::TextAlign;
 use rux_ast::widget::{PropertyValue, WidgetProperties, WidgetType};
 
 use crate::downloader::DownloadedAssetsReport;
@@ -68,7 +68,9 @@ impl HeuristicClassifier {
             props.corner_radius = node.corner_radius;
             props.opacity = node.opacity;
 
-            let has_icon_alias = assets.and_then(|report| report.node_icon_map.get(&node.id)).is_some();
+            let has_icon_alias = assets
+                .and_then(|report| report.node_icon_map.get(&node.id))
+                .is_some();
             if let Some(report) = assets {
                 if let Some(alias) = report.node_icon_map.get(&node.id) {
                     props.text = Some(PropertyValue::Static(alias.clone()));
@@ -125,10 +127,9 @@ impl HeuristicClassifier {
             props.background_color = node.primary_fill_color();
             props.border_color = node.primary_stroke_color();
             props.border_width = node.stroke_weight;
-            props.corner_radius = node.corner_radius.or_else(|| {
-                node.rectangle_corner_radii
-                    .and_then(|r| r.first().copied())
-            });
+            props.corner_radius = node
+                .corner_radius
+                .or_else(|| node.rectangle_corner_radii.and_then(|r| r.first().copied()));
 
             if let Some(text_child) = Self::find_first_text_child(node) {
                 props.text = text_child.characters.clone().map(PropertyValue::Static);
@@ -175,7 +176,11 @@ impl HeuristicClassifier {
             props.border_color = node.primary_stroke_color();
             props.background_color = node.primary_fill_color();
             props.corner_radius = node.corner_radius.unwrap_or(4.0).into();
-            props.checked = Some(name_lower.contains("checked") || name_lower.contains("true") || !node.children.is_empty());
+            props.checked = Some(
+                name_lower.contains("checked")
+                    || name_lower.contains("true")
+                    || !node.children.is_empty(),
+            );
 
             return ClassificationResult {
                 widget_type: WidgetType::Checkbox,
@@ -262,7 +267,8 @@ impl HeuristicClassifier {
         }
 
         let is_wrap = node.layout_wrap.as_deref() == Some("WRAP");
-        let is_grid = is_wrap || name_lower.contains("grid") || node.layout_mode.as_deref() == Some("GRID");
+        let is_grid =
+            is_wrap || name_lower.contains("grid") || node.layout_mode.as_deref() == Some("GRID");
 
         let container_type = if is_grid {
             WidgetType::Grid
@@ -281,13 +287,20 @@ impl HeuristicClassifier {
 
         // AutoLayout properties: spacing & padding
         props.spacing = node.spacing.or(node.item_spacing);
-        props.padding = node.padding.or(node.padding_top).or(node.padding_left).or(node.padding_right).or(node.padding_bottom);
+        props.padding = node
+            .padding
+            .or(node.padding_top)
+            .or(node.padding_left)
+            .or(node.padding_right)
+            .or(node.padding_bottom);
 
         // Fill width / Fill height translation
         let fill_w = node.fill_width.unwrap_or_else(|| {
             node.layout_sizing_horizontal.as_deref() == Some("FILL")
-                || (node.layout_mode.as_deref() == Some("HORIZONTAL") && node.layout_grow == Some(1.0))
-                || (node.layout_mode.as_deref() == Some("VERTICAL") && node.layout_align.as_deref() == Some("STRETCH"))
+                || (node.layout_mode.as_deref() == Some("HORIZONTAL")
+                    && node.layout_grow == Some(1.0))
+                || (node.layout_mode.as_deref() == Some("VERTICAL")
+                    && node.layout_align.as_deref() == Some("STRETCH"))
         });
         if fill_w {
             props.fill_width = Some(true);
@@ -295,8 +308,10 @@ impl HeuristicClassifier {
 
         let fill_h = node.fill_height.unwrap_or_else(|| {
             node.layout_sizing_vertical.as_deref() == Some("FILL")
-                || (node.layout_mode.as_deref() == Some("VERTICAL") && node.layout_grow == Some(1.0))
-                || (node.layout_mode.as_deref() == Some("HORIZONTAL") && node.layout_align.as_deref() == Some("STRETCH"))
+                || (node.layout_mode.as_deref() == Some("VERTICAL")
+                    && node.layout_grow == Some(1.0))
+                || (node.layout_mode.as_deref() == Some("HORIZONTAL")
+                    && node.layout_align.as_deref() == Some("STRETCH"))
         });
         if fill_h {
             props.fill_height = Some(true);
@@ -314,9 +329,16 @@ impl HeuristicClassifier {
         let mut shadows = Vec::new();
         let mut border_radii = Vec::new();
 
-        self.collect_styles_recursive(root_node, &mut solid_colors, &mut shadows, &mut border_radii);
+        self.collect_styles_recursive(
+            root_node,
+            &mut solid_colors,
+            &mut shadows,
+            &mut border_radii,
+        );
 
-        let background_color = root_node.primary_fill_color().unwrap_or_else(|| "#12141C".to_string());
+        let background_color = root_node
+            .primary_fill_color()
+            .unwrap_or_else(|| "#12141C".to_string());
         let primary_color = solid_colors
             .iter()
             .find(|c| *c != &background_color && *c != "#000000" && *c != "#FFFFFF")
@@ -509,8 +531,13 @@ impl HeuristicClassifier {
             let h = bbox.height;
             let w = bbox.width;
             if (28.0..=64.0).contains(&h) && (60.0..=320.0).contains(&w) {
-                let has_bg = node.primary_fill_color().is_some() || node.corner_radius.unwrap_or(0.0) > 0.0;
-                let text_count = node.children.iter().filter(|c| c.node_type == "TEXT").count();
+                let has_bg =
+                    node.primary_fill_color().is_some() || node.corner_radius.unwrap_or(0.0) > 0.0;
+                let text_count = node
+                    .children
+                    .iter()
+                    .filter(|c| c.node_type == "TEXT")
+                    .count();
                 if has_bg && text_count == 1 && node.children.len() <= 2 {
                     return true;
                 }
@@ -535,7 +562,11 @@ impl HeuristicClassifier {
             let w = bbox.width;
             if (28.0..=56.0).contains(&h) && (100.0..=480.0).contains(&w) {
                 let has_stroke = node.primary_stroke_color().is_some();
-                let text_count = node.children.iter().filter(|c| c.node_type == "TEXT").count();
+                let text_count = node
+                    .children
+                    .iter()
+                    .filter(|c| c.node_type == "TEXT")
+                    .count();
                 if has_stroke && text_count <= 1 {
                     return true;
                 }
@@ -555,10 +586,12 @@ impl HeuristicClassifier {
 
         if let Some(ref bbox) = node.absolute_bounding_box {
             let diff = (bbox.width - bbox.height).abs();
-            if diff <= 4.0 && (14.0..=30.0).contains(&bbox.width)
-                && node.corner_radius.unwrap_or(0.0) <= 6.0 {
-                    return true;
-                }
+            if diff <= 4.0
+                && (14.0..=30.0).contains(&bbox.width)
+                && node.corner_radius.unwrap_or(0.0) <= 6.0
+            {
+                return true;
+            }
         }
 
         false
@@ -571,17 +604,22 @@ impl HeuristicClassifier {
 
         if let Some(ref bbox) = node.absolute_bounding_box {
             let diff = (bbox.width - bbox.height).abs();
-            if diff <= 4.0 && (14.0..=30.0).contains(&bbox.width)
-                && (node.corner_radius.unwrap_or(0.0) >= 8.0 || node.node_type == "ELLIPSE") {
-                    return true;
-                }
+            if diff <= 4.0
+                && (14.0..=30.0).contains(&bbox.width)
+                && (node.corner_radius.unwrap_or(0.0) >= 8.0 || node.node_type == "ELLIPSE")
+            {
+                return true;
+            }
         }
 
         false
     }
 
     fn matches_slider_pattern(name_lower: &str, node: &FigmaNode) -> bool {
-        if name_lower.contains("slider") || name_lower.contains("range") || name_lower.contains("seek") {
+        if name_lower.contains("slider")
+            || name_lower.contains("range")
+            || name_lower.contains("seek")
+        {
             return true;
         }
 
@@ -662,21 +700,81 @@ impl HeuristicClassifier {
         };
 
         TypeScale {
-            display_large: TypeStyle { font_size: 57.0, line_height: 64.0, ..base.clone() },
-            display_medium: TypeStyle { font_size: 45.0, line_height: 52.0, ..base.clone() },
-            display_small: TypeStyle { font_size: 36.0, line_height: 44.0, ..base.clone() },
-            headline_large: TypeStyle { font_size: 32.0, line_height: 40.0, ..base.clone() },
-            headline_medium: TypeStyle { font_size: 28.0, line_height: 36.0, ..base.clone() },
-            headline_small: TypeStyle { font_size: 24.0, line_height: 32.0, ..base.clone() },
-            title_large: TypeStyle { font_size: 22.0, line_height: 28.0, ..base.clone() },
-            title_medium: TypeStyle { font_size: 16.0, line_height: 24.0, ..base.clone() },
-            title_small: TypeStyle { font_size: 14.0, line_height: 20.0, ..base.clone() },
-            body_large: TypeStyle { font_size: 16.0, line_height: 24.0, ..base.clone() },
-            body_medium: TypeStyle { font_size: 14.0, line_height: 20.0, ..base.clone() },
-            body_small: TypeStyle { font_size: 12.0, line_height: 16.0, ..base.clone() },
-            label_large: TypeStyle { font_size: 14.0, line_height: 20.0, ..base.clone() },
-            label_medium: TypeStyle { font_size: 12.0, line_height: 16.0, ..base.clone() },
-            label_small: TypeStyle { font_size: 11.0, line_height: 16.0, ..base },
+            display_large: TypeStyle {
+                font_size: 57.0,
+                line_height: 64.0,
+                ..base.clone()
+            },
+            display_medium: TypeStyle {
+                font_size: 45.0,
+                line_height: 52.0,
+                ..base.clone()
+            },
+            display_small: TypeStyle {
+                font_size: 36.0,
+                line_height: 44.0,
+                ..base.clone()
+            },
+            headline_large: TypeStyle {
+                font_size: 32.0,
+                line_height: 40.0,
+                ..base.clone()
+            },
+            headline_medium: TypeStyle {
+                font_size: 28.0,
+                line_height: 36.0,
+                ..base.clone()
+            },
+            headline_small: TypeStyle {
+                font_size: 24.0,
+                line_height: 32.0,
+                ..base.clone()
+            },
+            title_large: TypeStyle {
+                font_size: 22.0,
+                line_height: 28.0,
+                ..base.clone()
+            },
+            title_medium: TypeStyle {
+                font_size: 16.0,
+                line_height: 24.0,
+                ..base.clone()
+            },
+            title_small: TypeStyle {
+                font_size: 14.0,
+                line_height: 20.0,
+                ..base.clone()
+            },
+            body_large: TypeStyle {
+                font_size: 16.0,
+                line_height: 24.0,
+                ..base.clone()
+            },
+            body_medium: TypeStyle {
+                font_size: 14.0,
+                line_height: 20.0,
+                ..base.clone()
+            },
+            body_small: TypeStyle {
+                font_size: 12.0,
+                line_height: 16.0,
+                ..base.clone()
+            },
+            label_large: TypeStyle {
+                font_size: 14.0,
+                line_height: 20.0,
+                ..base.clone()
+            },
+            label_medium: TypeStyle {
+                font_size: 12.0,
+                line_height: 16.0,
+                ..base.clone()
+            },
+            label_small: TypeStyle {
+                font_size: 11.0,
+                line_height: 16.0,
+                ..base
+            },
         }
     }
 }

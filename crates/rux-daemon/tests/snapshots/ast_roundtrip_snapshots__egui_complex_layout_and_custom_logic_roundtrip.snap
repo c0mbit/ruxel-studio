@@ -1,0 +1,17 @@
+---
+source: crates/rux-daemon/tests/ast_roundtrip_snapshots.rs
+expression: patched
+---
+pub fn render_ui<H: UiHandler>(ui: &mut egui::Ui, state: &mut AppState, handler: &mut H) {
+    // Custom analytics hook
+    let is_ready = true;
+    ui.vertical(|ui| {
+        ui.label("Settings Panel");
+        if ui.button("Save Settings").clicked() {
+            handler.dispatch(state, UiMessage::Apply);
+        }
+        if is_ready {
+            ui.label("Ready State");
+        }
+    });
+}

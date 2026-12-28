@@ -4,7 +4,16 @@ import {
     DOCS_URLS,
     createBlankCanvasDocument,
     createDefaultStarterDocument,
+    serializeRuxDocument,
 } from "@ruxel/shared-types";
+import { getActiveAnnotations } from "../utils/agentExport";
+import {
+    getEffectiveScreens,
+    getPreviewFlowState,
+    setActiveScreen,
+} from "../utils/storyboard";
+import { Z_INDEX_TOOLBAR } from "../viewport/layers";
+import { useDocumentMutation } from "../hooks/useDocumentMutation";
 import { DocsLinkButton } from "./DocsLinkButton";
 import { useEditorStore } from "../state/editorStore";
 import { useExtensionIpc } from "../hooks/useExtensionIpc";
@@ -14,6 +23,7 @@ import { HierarchyTree } from "../panels/HierarchyTree";
 import { InspectorPanel } from "../panels/InspectorPanel";
 import { AnimationTimeline } from "../panels/AnimationTimeline";
 import { InteractionNodeEditor } from "../panels/InteractionNodeEditor";
+import { StoryboardView } from "../panels/StoryboardView";
 
 interface SceneBuilderViewProps {
     readonly onSelectNode?: (nodeId: string) => void;
@@ -51,8 +61,32 @@ export const SceneBuilderView: FC<SceneBuilderViewProps> = ({
     const setViewMode = useEditorStore((state) => state.setViewMode);
     const workspaceTab = useEditorStore((state) => state.workspaceTab);
     const setWorkspaceTab = useEditorStore((state) => state.setWorkspaceTab);
+    const isPrototypePreview = useEditorStore((state) => state.isPrototypePreview);
+    const setIsPrototypePreview = useEditorStore((state) => state.setIsPrototypePreview);
+    const prototypeBackStack = useEditorStore((state) => state.prototypeBackStack);
+    const popPrototypeScreen = useEditorStore((state) => state.popPrototypeScreen);
     const setIsAiPromptOpen = useEditorStore((state) => state.setIsAiPromptOpen);
-    const { sendSwitchViewMode, sendRetryConnection, sendShowDaemonLogs } = useExtensionIpc();
+    const setIsAgentExportOpen = useEditorStore((state) => state.setIsAgentExportOpen);
+    const setIsQuickInsertOpen = useEditorStore((state) => state.setIsQuickInsertOpen);
+    const isAnnotationMode = useEditorStore((state) => state.isAnnotationMode);
+    const setIsAnnotationMode = useEditorStore((state) => state.setIsAnnotationMode);
+    const setUiNotice = useEditorStore((state) => state.setUiNotice);
+    const targetFramework = useEditorStore((state) => state.targetFramework);
+    const {
+        sendSwitchViewMode,
+        sendRetryConnection,
+        sendShowDaemonLogs,
+        sendCopyAgentFeedbackPrompt,
+    } = useExtensionIpc();
+    const { executeDocumentMutation } = useDocumentMutation(onDocumentChange);
+    const activePinCount = document ? getActiveAnnotations(document).length : 0;
+    const screens = document ? getEffectiveScreens(document) : [];
+    const previewFlowState = document ? getPreviewFlowState(document) : null;
+    const activeScreenId =
+        document?.active_screen && screens.some((s) => s.id === document.active_screen)
+            ? document.active_screen
+            : screens[0]?.id;
+    const activeScreen = screens.find((s) => s.id === activeScreenId) ?? screens[0];
 
     const [starterFramework, setStarterFramework] = useState<TargetFramework>(defaultFramework);
 
@@ -123,31 +157,37 @@ export const SceneBuilderView: FC<SceneBuilderViewProps> = ({
     }, []);
 
     const handlePointerUp = useCallback((e: React.PointerEvent) => {
+        const target = e.target as HTMLElement;
+        const releaseIfCaptured = () => {
+            if (typeof target.hasPointerCapture === "function" && target.hasPointerCapture(e.pointerId)) {
+                target.releasePointerCapture(e.pointerId);
+            }
+        };
         if (isDraggingLeftRef.current) {
             isDraggingLeftRef.current = false;
-            try {
-                (e.target as HTMLElement).releasePointerCapture(e.pointerId);
-            } catch {
-                
-            }
+            releaseIfCaptured();
         }
         if (isDraggingRightRef.current) {
             isDraggingRightRef.current = false;
-            try {
-                (e.target as HTMLElement).releasePointerCapture(e.pointerId);
-            } catch {
-                
-            }
+            releaseIfCaptured();
         }
         if (isDraggingSplitRef.current) {
             isDraggingSplitRef.current = false;
-            try {
-                (e.target as HTMLElement).releasePointerCapture(e.pointerId);
-            } catch {
-                
-            }
+            releaseIfCaptured();
         }
     }, []);
+
+    const handleTogglePreviewFlow = useCallback(() => {
+        if (!isPrototypePreview) {
+            setIsPrototypePreview(true);
+            setWorkspaceTab("canvas");
+            if (previewFlowState?.hint) {
+                setUiNotice({ type: "info", message: previewFlowState.hint });
+            }
+        } else {
+            setIsPrototypePreview(false);
+        }
+    }, [isPrototypePreview, setIsPrototypePreview, setWorkspaceTab, previewFlowState, setUiNotice]);
 
     const handleStartWithTemplate = useCallback(() => {
         const starter = createDefaultStarterDocument(undefined, starterFramework);
@@ -374,7 +414,10 @@ export const SceneBuilderView: FC<SceneBuilderViewProps> = ({
             </div>
 
             <main className="flex-1 flex flex-col h-full overflow-hidden relative min-w-0">
-                <div className="h-8 px-3 bg-zinc-900/95 border-b border-zinc-800 flex items-center justify-between shrink-0 text-xs z-20">
+                <div
+                    style={{ zIndex: Z_INDEX_TOOLBAR }}
+                    className="h-8 px-3 bg-zinc-900/95 border-b border-zinc-800 flex items-center justify-between shrink-0 text-xs relative"
+                >
                     <div className="inline-flex items-center bg-zinc-950 p-0.5 rounded-md border border-zinc-800">
                         <button
                             type="button"
@@ -390,6 +433,18 @@ export const SceneBuilderView: FC<SceneBuilderViewProps> = ({
                         </button>
                         <button
                             type="button"
+                            onClick={() => setWorkspaceTab("storyboard")}
+                            title="Switch to multi-screen Storyboard route graph"
+                            className={`px-3 py-0.5 rounded text-[11px] font-medium transition-colors ${
+                                workspaceTab === "storyboard"
+                                    ? "bg-blue-600 text-white shadow-sm"
+                                    : "text-zinc-400 hover:text-zinc-200"
+                            }`}
+                        >
+                            Storyboard
+                        </button>
+                        <button
+                            type="button"
                             onClick={() => setWorkspaceTab("interactions")}
                             title="Switch to visual event wiring graph for Rust handlers"
                             className={`px-3 py-0.5 rounded text-[11px] font-medium transition-colors ${
@@ -401,7 +456,110 @@ export const SceneBuilderView: FC<SceneBuilderViewProps> = ({
                             Interactions
                         </button>
                     </div>
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-1 overflow-x-auto max-w-md">
+                        {workspaceTab === "canvas" &&
+                            screens.length > 1 &&
+                            screens.map((screen) => (
+                                <button
+                                    key={screen.id}
+                                    type="button"
+                                    onClick={() =>
+                                        executeDocumentMutation(
+                                            `Switch screen to ${screen.name}`,
+                                            (doc) => setActiveScreen(doc, screen.id)
+                                        )
+                                    }
+                                    className={`px-2 py-0.5 rounded text-[10px] font-mono border shrink-0 transition-colors ${
+                                        screen.id === activeScreenId
+                                            ? "bg-indigo-600/30 border-indigo-400 text-indigo-200"
+                                            : "bg-zinc-950 border-zinc-800 text-zinc-400 hover:text-zinc-200"
+                                    }`}
+                                >
+                                    {screen.name}
+                                </button>
+                            ))}
+                        <button
+                            type="button"
+                            data-testid="toolbar-preview-flow-btn"
+                            onClick={handleTogglePreviewFlow}
+                            className={`px-2.5 py-0.5 rounded text-[11px] font-medium border shrink-0 transition-colors ${
+                                isPrototypePreview
+                                    ? "bg-emerald-600 border-emerald-400 text-white"
+                                    : "bg-zinc-950 hover:bg-zinc-800 border-zinc-600 text-zinc-100"
+                            }`}
+                            title="Click through wired screen transitions interactively"
+                        >
+                            {isPrototypePreview ? "■ Stop Flow" : "▶ Preview Flow"}
+                        </button>
+                        {isPrototypePreview && prototypeBackStack.length > 0 && (
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    const prev = popPrototypeScreen();
+                                    if (prev) {
+                                        executeDocumentMutation(`Back to ${prev}`, (doc) =>
+                                            setActiveScreen(doc, prev)
+                                        );
+                                    }
+                                }}
+                                className="px-2 py-0.5 rounded text-[10px] font-mono bg-zinc-800 hover:bg-zinc-700 border border-zinc-600 text-zinc-200 shrink-0"
+                            >
+                                ← Back
+                            </button>
+                        )}
+                        {isPrototypePreview && activeScreen && (
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-950/70 border border-emerald-700/60 text-emerald-300 font-mono text-[10px] shrink-0">
+                                {activeScreen.route}
+                            </span>
+                        )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                        <button
+                            type="button"
+                            onClick={() => setIsQuickInsertOpen(true)}
+                            className="px-2 py-0.5 rounded bg-zinc-950 hover:bg-zinc-800 border border-zinc-700 text-zinc-300 text-[11px] font-mono flex items-center gap-1"
+                            title="Quick insert widget or prefab (/ or Ctrl+K)"
+                        >
+                            <span className="text-blue-400">/</span>
+                            <span>Insert</span>
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => setIsAnnotationMode(!isAnnotationMode)}
+                            className={`px-2 py-0.5 rounded border text-[11px] font-medium flex items-center gap-1 transition-colors ${
+                                isAnnotationMode
+                                    ? "bg-amber-500/25 border-amber-400 text-amber-200"
+                                    : "bg-zinc-950 hover:bg-zinc-800 border-zinc-700 text-zinc-300"
+                            }`}
+                            title="Toggle Feedback Pin annotation mode"
+                        >
+                            <span>📌</span>
+                            <span>Pins{activePinCount > 0 ? ` (${activePinCount})` : ""}</span>
+                        </button>
+                        {activePinCount > 0 && (
+                            <button
+                                type="button"
+                                onClick={() =>
+                                    sendCopyAgentFeedbackPrompt(
+                                        serializeRuxDocument(document),
+                                        targetFramework
+                                    )
+                                }
+                                className="px-2 py-0.5 rounded bg-amber-600/20 hover:bg-amber-600/35 border border-amber-500/40 text-amber-300 text-[11px] font-medium"
+                                title="Copy AI agent prompt bundled with all active feedback pins"
+                            >
+                                Copy Agent Prompt ({activePinCount})
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            onClick={() => setIsAgentExportOpen(true)}
+                            className="px-2 py-0.5 rounded bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-500/40 text-emerald-300 text-[11px] font-medium flex items-center gap-1"
+                            title="Export agent-readable wireframe JSON and design system tokens"
+                        >
+                            <span>🤖</span>
+                            <span>Agent Export</span>
+                        </button>
                         <button
                             type="button"
                             onClick={() => setIsAiPromptOpen(true)}
@@ -414,13 +572,70 @@ export const SceneBuilderView: FC<SceneBuilderViewProps> = ({
                         <span className="text-[10px] font-mono text-zinc-500">
                             {workspaceTab === "canvas"
                                 ? "Visual Layout & Live Preview"
+                                : workspaceTab === "storyboard"
+                                ? "Multi-Screen Storyboard & Routes"
                                 : "Visual Event Wiring -> Rust Mutators"}
                         </span>
                     </div>
                 </div>
+                {isPrototypePreview && workspaceTab === "canvas" && previewFlowState && (
+                    <div
+                        data-testid="preview-flow-banner"
+                        className={`px-3 py-1.5 border-b flex items-center justify-between gap-2 text-[11px] shrink-0 ${
+                            previewFlowState.hint
+                                ? "bg-amber-950/90 border-amber-700/70 text-amber-200"
+                                : "bg-emerald-950/90 border-emerald-700/70 text-emerald-200"
+                        }`}
+                    >
+                        <span className="truncate">
+                            {previewFlowState.hint
+                                ? previewFlowState.hint
+                                : `Live Preview Flow · ${activeScreen?.name ?? "Screen"} (${activeScreen?.route ?? "/"}) · ${previewFlowState.transitionCount} transition(s)`}
+                        </span>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                            {previewFlowState.hint && (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setIsPrototypePreview(false);
+                                        setWorkspaceTab("storyboard");
+                                    }}
+                                    className="px-2 py-0.5 rounded bg-amber-500 hover:bg-amber-400 text-zinc-950 font-semibold text-[10px]"
+                                >
+                                    Open Storyboard
+                                </button>
+                            )}
+                            {!previewFlowState.hint && prototypeBackStack.length > 0 && (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        const prev = popPrototypeScreen();
+                                        if (prev) {
+                                            executeDocumentMutation(`Back to ${prev}`, (doc) =>
+                                                setActiveScreen(doc, prev)
+                                            );
+                                        }
+                                    }}
+                                    className="px-2 py-0.5 rounded bg-zinc-900 hover:bg-zinc-800 border border-emerald-600/60 text-emerald-200 font-mono text-[10px]"
+                                >
+                                    ← Back
+                                </button>
+                            )}
+                            <button
+                                type="button"
+                                onClick={() => setIsPrototypePreview(false)}
+                                className="px-2 py-0.5 rounded bg-zinc-900 hover:bg-zinc-800 border border-zinc-600 text-zinc-100 text-[10px] font-medium"
+                            >
+                                ■ Stop Flow
+                            </button>
+                        </div>
+                    </div>
+                )}
                 <div className="flex-1 relative overflow-hidden flex flex-col">
                     {workspaceTab === "interactions" ? (
                         <InteractionNodeEditor onDocumentChange={onDocumentChange} />
+                    ) : workspaceTab === "storyboard" ? (
+                        <StoryboardView onDocumentChange={onDocumentChange} />
                     ) : (
                         <ViewportContainer
                             document={document}

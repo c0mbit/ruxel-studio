@@ -95,7 +95,8 @@ pub fn AppUi<H: UiHandler + Clone + PartialEq + 'static>(
 Saving edits to `ui_generated.rs` parses the `rsx! { ... }` block with `dioxus_rsx::CallBody` and `syn2`:
 
 - **Supported**: `div` (`flex-direction: row` -> `h_box`, `overflow-y: auto` -> `scroll_pane`, `display: grid` -> `grid`, else `v_box`), `button`, text tags (`span`, `p`, `h1..h6`, `label`), `input` (`checkbox`, `radio`, `range`, text), `progress`, `select`, `table` (`data_grid`), `ul` (`tree_view`), `canvas` (`viewport3_d`), `img` (`src`), and custom tags (`generic_widget`).
-- **Current limitations**: Reconciliation matches children positionally without deletion tracking or `AstCache`, and does not reverse-sync `checked`, `min_value`, `max_value`, `events`, or inline `style` layout properties on existing nodes. Dioxus does not currently emit `locales/*`, `router.rs`, or `src/components/*`.
+- **Lossless patching (v0.8.0)**: Saves are applied as byte-exact localized patches using `RsxSpanScanner`; code outside the changed spans is untouched. Round-trip behavior is covered by `insta` snapshot tests.
+- **Current limitations**: Reconciliation matches children positionally and does not reverse-sync `checked`, `min_value`, `max_value`, `events`, or inline `style` layout properties on existing nodes. Dioxus does not currently emit `locales/*`.
 
 ## Related Pages
 

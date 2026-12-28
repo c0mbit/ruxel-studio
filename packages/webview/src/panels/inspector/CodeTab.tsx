@@ -12,6 +12,7 @@ import { useEditorStore } from "../../state/editorStore";
 import { useDocumentMutation } from "../../hooks/useDocumentMutation";
 import { useExtensionIpc } from "../../hooks/useExtensionIpc";
 import { findNodeById } from "../../utils/treeTraversal";
+import { copyTextWithFallback } from "../../utils/clipboard";
 import { collectAllIds } from "../../utils/widgetFactory";
 import { CollapsibleSection, PropertyRow } from "./PropertiesTab";
 import { StateAutocompleteInput } from "../../components/StateAutocompleteInput";
@@ -269,16 +270,13 @@ export const CodeTab: FC<CodeTabProps> = ({ onDocumentChange }) => {
     }, [sendExportCode, rawText, currentFramework, targetFramework]);
 
     const handleCopyCode = useCallback(() => {
-        if (!displayedCode || !navigator.clipboard) {
+        if (!displayedCode) {
             return;
         }
-        navigator.clipboard
-            .writeText(displayedCode)
-            .then(() => {
-                setCopied(true);
-                setTimeout(() => setCopied(false), 2000);
-            })
-            .catch(() => {});
+        void copyTextWithFallback(displayedCode).then(() => {
+            setCopied(true);
+            setTimeout(() => setCopied(false), 2000);
+        });
     }, [displayedCode]);
 
     return (
@@ -889,12 +887,20 @@ function updateNodeFieldInTree(
     if (root.id === nodeId) {
         return updater(root);
     }
-    if (root.children) {
+    const nextChildren = root.children?.map((child) =>
+        updateNodeFieldInTree(child, nodeId, updater)
+    );
+    const nextBranches = root.branches?.map((branch) => ({
+        ...branch,
+        children: branch.children.map((child) =>
+            updateNodeFieldInTree(child, nodeId, updater)
+        ),
+    }));
+    if (nextChildren || nextBranches) {
         return {
             ...root,
-            children: root.children.map((child) =>
-                updateNodeFieldInTree(child, nodeId, updater)
-            ),
+            ...(nextChildren ? { children: nextChildren } : {}),
+            ...(nextBranches ? { branches: nextBranches } : {}),
         };
     }
     return root;

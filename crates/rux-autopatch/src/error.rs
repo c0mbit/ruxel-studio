@@ -21,10 +21,7 @@ pub enum AutopatchError {
     Compiler(String),
 
     #[error("Self-healing exhausted: max retries reached ({retries}): {last_error}")]
-    SelfHealingExhausted {
-        retries: usize,
-        last_error: String,
-    },
+    SelfHealingExhausted { retries: usize, last_error: String },
 
     #[error("Framework not found: {0}")]
     FrameworkNotFound(String),
@@ -32,4 +29,3 @@ pub enum AutopatchError {
     #[error("Invalid configuration: {0}")]
     Config(String),
 }
-

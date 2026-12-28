@@ -1,8 +1,10 @@
+import * as crypto from "crypto";
 import * as path from "path";
 import * as vscode from "vscode";
 import type { DaemonClient } from "../daemon/DaemonClient";
 import type { SyncServerManager } from "../daemon/SyncServerManager";
 import { ActiveEditorTracker } from "./ActiveEditorTracker";
+import type { DiffPreviewContentProvider } from "./DiffPreviewContentProvider";
 import { RuxDocumentManager } from "./RuxDocumentManager";
 import { buildWebviewCsp } from "./WebviewCsp";
 
@@ -16,7 +18,8 @@ export class RuxEditorProvider implements vscode.CustomTextEditorProvider {
         private readonly daemonClient: DaemonClient,
         private readonly diagnosticCollection: vscode.DiagnosticCollection,
         private readonly outputChannel?: vscode.OutputChannel,
-        private readonly syncServerManager?: SyncServerManager
+        private readonly syncServerManager?: SyncServerManager,
+        private readonly diffContentProvider?: DiffPreviewContentProvider
     ) {}
 
     private logIpc(message: string): void {
@@ -51,18 +54,25 @@ export class RuxEditorProvider implements vscode.CustomTextEditorProvider {
 
             let previewPorts: number[] | undefined;
             void this.daemonClient.ensureStarted();
-            await this.waitForDaemonConnection(1500);
+            await this.waitForDaemonConnection(1500, _token);
             if (this.daemonClient.status === "connected") {
+                let probeTimer: NodeJS.Timeout | undefined;
                 try {
                     const status = await Promise.race([
                         this.daemonClient.getWasmPreviewStatus(),
-                        new Promise<null>((resolve) => setTimeout(() => resolve(null), 500)),
+                        new Promise<null>((resolve) => {
+                            probeTimer = setTimeout(() => resolve(null), 500);
+                        }),
                     ]);
                     if (status && typeof status.port === "number" && status.port > 0) {
                         previewPorts = [status.port];
                     }
                 } catch {
                     previewPorts = undefined;
+                } finally {
+                    if (probeTimer) {
+                        clearTimeout(probeTimer);
+                    }
                 }
             }
 
@@ -77,6 +87,7 @@ export class RuxEditorProvider implements vscode.CustomTextEditorProvider {
                     secrets: this.context.secrets,
                     outputChannel: this.outputChannel,
                     syncServerManager: this.syncServerManager,
+                    diffContentProvider: this.diffContentProvider,
                     initialAllowedPreviewPorts: allowedPreviewPorts,
                     refreshWebviewHtmlForPorts: (ports) => {
                         webviewPanel.webview.html = this.getHtmlForWebview(
@@ -94,8 +105,9 @@ export class RuxEditorProvider implements vscode.CustomTextEditorProvider {
                 this.tracker.setActiveState(manager, event.webviewPanel.active);
             });
 
-            webviewPanel.onDidDispose(() => {
+            const disposeHandle = webviewPanel.onDidDispose(() => {
                 viewStateDisposable.dispose();
+                disposeHandle.dispose();
                 this.tracker.unregister(documentKey, manager);
                 manager.dispose();
             });
@@ -111,24 +123,37 @@ export class RuxEditorProvider implements vscode.CustomTextEditorProvider {
         }
     }
 
-    private waitForDaemonConnection(timeoutMs: number): Promise<void> {
+    private waitForDaemonConnection(
+        timeoutMs: number,
+        token?: vscode.CancellationToken
+    ): Promise<void> {
         if (
             this.daemonClient.status === "connected" ||
-            this.daemonClient.status === "error"
+            this.daemonClient.status === "error" ||
+            token?.isCancellationRequested
         ) {
             return Promise.resolve();
         }
         return new Promise<void>((resolve) => {
-            const timer = setTimeout(() => {
+            let cancelSub: vscode.Disposable | undefined;
+            const cleanup = () => {
+                clearTimeout(timer);
                 subscription.dispose();
+                cancelSub?.dispose();
+            };
+            const timer = setTimeout(() => {
+                cleanup();
                 resolve();
             }, timeoutMs);
             const subscription = this.daemonClient.onDidChangeStatus((status) => {
                 if (status === "connected" || status === "error") {
-                    clearTimeout(timer);
-                    subscription.dispose();
+                    cleanup();
                     resolve();
                 }
+            });
+            cancelSub = token?.onCancellationRequested(() => {
+                cleanup();
+                resolve();
             });
         });
     }
@@ -181,10 +206,5 @@ export class RuxEditorProvider implements vscode.CustomTextEditorProvider {
 }
 
 function getNonce(): string {
-    let text = "";
-    const possible = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-    for (let i = 0; i < 32; i++) {
-        text += possible.charAt(Math.floor(Math.random() * possible.length));
-    }
-    return text;
+    return crypto.randomBytes(16).toString("hex");
 }

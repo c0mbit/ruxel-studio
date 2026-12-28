@@ -1,8 +1,8 @@
-use std::collections::HashSet;
 use proc_macro2::TokenStream;
 use quote::quote;
 use rux_ast::document::RuxDocument;
 use rux_ast::widget::{WidgetNode, WidgetType};
+use std::collections::HashSet;
 
 use crate::sanitizer::{make_ident, to_snake_case};
 
@@ -80,6 +80,11 @@ impl StateInferenceEngine {
         for child in &node.children {
             Self::traverse_node(child, fields, seen_names);
         }
+        for branch in &node.branches {
+            for child in &branch.children {
+                Self::traverse_node(child, fields, seen_names);
+            }
+        }
     }
 
     fn collect_explicit_bindings(
@@ -113,7 +118,12 @@ impl StateInferenceEngine {
                         StateDefaultValue::VecString(node.properties.options.clone()),
                     ),
                     _ => {
-                        let text = node.properties.text.as_deref().unwrap_or_default().to_string();
+                        let text = node
+                            .properties
+                            .text
+                            .as_deref()
+                            .unwrap_or_default()
+                            .to_string();
                         (StateType::String, StateDefaultValue::String(text))
                     }
                 };
@@ -170,9 +180,7 @@ impl StateInferenceEngine {
                 fields.push(InferredField {
                     name: field_name,
                     field_type: StateType::Bool,
-                    default_value: StateDefaultValue::Bool(
-                        node.properties.visible.unwrap_or(true),
-                    ),
+                    default_value: StateDefaultValue::Bool(node.properties.visible.unwrap_or(true)),
                 });
             }
         }
@@ -194,10 +202,7 @@ impl StateInferenceEngine {
                 {
                     (StateType::F64, StateDefaultValue::F64(0.0))
                 } else {
-                    (
-                        StateType::String,
-                        StateDefaultValue::String(String::new()),
-                    )
+                    (StateType::String, StateDefaultValue::String(String::new()))
                 };
                 fields.push(InferredField {
                     name: field_name,
@@ -222,7 +227,12 @@ impl StateInferenceEngine {
                 let name = to_snake_case(&node.id);
                 if !seen_names.contains(&name) {
                     seen_names.insert(name.clone());
-                    let text = node.properties.text.as_deref().unwrap_or_default().to_string();
+                    let text = node
+                        .properties
+                        .text
+                        .as_deref()
+                        .unwrap_or_default()
+                        .to_string();
                     fields.push(InferredField {
                         name,
                         field_type: StateType::String,
@@ -270,20 +280,19 @@ impl StateInferenceEngine {
                     });
                 }
             }
-            WidgetType::TableView | WidgetType::TreeView
-                if node.bindings.items.is_none() => {
-                    let name = to_snake_case(&node.id);
-                    if !seen_names.contains(&name) {
-                        seen_names.insert(name.clone());
-                        fields.push(InferredField {
-                            name,
-                            field_type: StateType::VecString,
-                            default_value: StateDefaultValue::VecString(
-                                node.properties.options.clone(),
-                            ),
-                        });
-                    }
+            WidgetType::TableView | WidgetType::TreeView if node.bindings.items.is_none() => {
+                let name = to_snake_case(&node.id);
+                if !seen_names.contains(&name) {
+                    seen_names.insert(name.clone());
+                    fields.push(InferredField {
+                        name,
+                        field_type: StateType::VecString,
+                        default_value: StateDefaultValue::VecString(
+                            node.properties.options.clone(),
+                        ),
+                    });
                 }
+            }
             _ => {}
         }
     }
@@ -330,4 +339,3 @@ pub fn generate_app_state_tokens(fields: &[InferredField]) -> TokenStream {
         }
     }
 }
-

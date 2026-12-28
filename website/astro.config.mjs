@@ -14,7 +14,7 @@ export default defineConfig({
     starlight({
       title: "Ruxel Studio",
       description:
-        "Multi-framework Rust visual UI builder for VS Code supporting Iced, egui, Slint, and Dioxus with lossless two-way code sync.",
+        "Multi-framework Rust visual UI builder for VS Code supporting Iced, egui, Slint, and Dioxus with lossless two-way code sync, review-diff patch previews, and an AI-agent workflow.",
       pagefind: true,
       favicon: "/favicon.svg",
       logo: {
@@ -94,6 +94,10 @@ export default defineConfig({
             { label: "Hot Reload", slug: "docs/workflows/hot-reload" },
             { label: "Multiplayer", slug: "docs/workflows/multiplayer" },
             { label: "Figma Import", slug: "docs/workflows/figma-import" },
+            { label: "Sync and Code Trust", slug: "docs/workflows/sync-and-code-trust" },
+            { label: "AI-Agent Workflow", slug: "docs/workflows/ai-agent-workflow" },
+            { label: "Storyboard and Prototyping", slug: "docs/workflows/storyboard-prototyping" },
+            { label: "Prefabs and Canvas UX", slug: "docs/workflows/prefabs-and-canvas-ux" },
           ],
         },
         {
@@ -103,6 +107,7 @@ export default defineConfig({
             { label: "Widgets", slug: "docs/reference/widgets" },
             { label: "Keyboard Shortcuts", slug: "docs/reference/keyboard-shortcuts" },
             { label: "Settings and Commands", slug: "docs/reference/settings-and-commands" },
+            { label: "Framework Parity Matrix", slug: "docs/reference/framework-parity" },
             { label: ".rux Format", slug: "docs/reference/rux-format" },
           ],
         },

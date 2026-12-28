@@ -1,11 +1,11 @@
 {
   "name": "@ruxel/webview",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "private": true,
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
-    "test": "esbuild test/phase2_ui_inspector.test.ts test/phase5_enterprise_features.test.ts test/phase8_responsive_preview.test.ts test/phase10_undo_redo_crdt.test.ts test/phase11_part1_audit_and_dx.test.ts test/phase12_part2_features.test.ts test/stabilization_regression.test.ts test/stage1_v070.test.ts --bundle --platform=node --format=esm --outdir=test-dist --packages=external --out-extension:.js=.mjs && node --test test-dist/phase2_ui_inspector.test.mjs test-dist/phase5_enterprise_features.test.mjs test-dist/phase8_responsive_preview.test.mjs test-dist/phase10_undo_redo_crdt.test.mjs test-dist/phase11_part1_audit_and_dx.test.mjs test-dist/phase12_part2_features.test.mjs test-dist/stabilization_regression.test.mjs test-dist/stage1_v070.test.mjs"
+    "test": "esbuild test/phase2_ui_inspector.test.ts test/phase5_enterprise_features.test.ts test/phase8_responsive_preview.test.ts test/phase10_undo_redo_crdt.test.ts test/phase11_part1_audit_and_dx.test.ts test/phase12_part2_features.test.ts test/stabilization_regression.test.ts test/stage1_v070.test.ts test/v080_condition_switcher.test.ts test/v080_agent_workflow.test.ts test/v080_storyboard.test.ts test/v080_prefabs.test.ts test/v080_widgets.test.ts test/v080_canvas_ux.test.ts test/v080_audit_regressions.test.ts test/v080_audit2_security.test.ts test/v080_smoke_regressions.test.ts --bundle --platform=node --format=esm --outdir=test-dist --packages=external --out-extension:.js=.mjs && node --test test-dist/phase2_ui_inspector.test.mjs test-dist/phase5_enterprise_features.test.mjs test-dist/phase8_responsive_preview.test.mjs test-dist/phase10_undo_redo_crdt.test.mjs test-dist/phase11_part1_audit_and_dx.test.mjs test-dist/phase12_part2_features.test.mjs test-dist/stabilization_regression.test.mjs test-dist/stage1_v070.test.mjs test-dist/v080_condition_switcher.test.mjs test-dist/v080_agent_workflow.test.mjs test-dist/v080_storyboard.test.mjs test-dist/v080_prefabs.test.mjs test-dist/v080_widgets.test.mjs test-dist/v080_canvas_ux.test.mjs test-dist/v080_audit_regressions.test.mjs test-dist/v080_audit2_security.test.mjs test-dist/v080_smoke_regressions.test.mjs"
   },
   "dependencies": {
     "@ruxel/shared-types": "*",

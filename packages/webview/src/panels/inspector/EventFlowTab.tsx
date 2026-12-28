@@ -445,12 +445,20 @@ function updateNodeInTree(
     if (root.id === nodeId) {
         return updater(root);
     }
-    if (root.children) {
+    const nextChildren = root.children?.map((child) =>
+        updateNodeInTree(child, nodeId, updater)
+    );
+    const nextBranches = root.branches?.map((branch) => ({
+        ...branch,
+        children: branch.children.map((child) =>
+            updateNodeInTree(child, nodeId, updater)
+        ),
+    }));
+    if (nextChildren || nextBranches) {
         return {
             ...root,
-            children: root.children.map((child) =>
-                updateNodeInTree(child, nodeId, updater)
-            ),
+            ...(nextChildren ? { children: nextChildren } : {}),
+            ...(nextBranches ? { branches: nextBranches } : {}),
         };
     }
     return root;

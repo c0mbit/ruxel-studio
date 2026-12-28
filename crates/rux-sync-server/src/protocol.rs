@@ -9,7 +9,7 @@ pub fn read_var_uint(bytes: &[u8]) -> Option<(u64, usize)> {
     let mut res: u64 = 0;
     let mut shift = 0;
     for (i, &b) in bytes.iter().enumerate() {
-        if shift >= 64 {
+        if shift >= 64 || (shift == 63 && (b & 0x7F) > 1) {
             return None;
         }
         res |= ((b & 0x7F) as u64) << shift;
@@ -31,11 +31,12 @@ pub fn write_var_uint(buf: &mut Vec<u8>, mut val: u64) {
 
 pub fn read_var_uint_bytes(bytes: &[u8]) -> Option<(&[u8], usize)> {
     let (len, consumed) = read_var_uint(bytes)?;
-    let len = len as usize;
-    if bytes.len() < consumed + len {
+    let len = usize::try_from(len).ok()?;
+    let end = consumed.checked_add(len)?;
+    if bytes.len() < end {
         return None;
     }
-    Some((&bytes[consumed..consumed + len], consumed + len))
+    Some((&bytes[consumed..end], end))
 }
 
 pub fn write_var_uint_bytes(buf: &mut Vec<u8>, bytes: &[u8]) {
@@ -83,4 +84,3 @@ pub fn create_awareness_message(update: &[u8]) -> Vec<u8> {
     write_var_uint_bytes(&mut buf, update);
     buf
 }
-

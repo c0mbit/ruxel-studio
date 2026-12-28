@@ -1,4 +1,4 @@
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -173,7 +173,13 @@ impl Default for ColorPalettes {
 }
 
 impl TypeStyle {
-    pub fn new(font_family: &str, font_weight: &str, font_size: f64, line_height: f64, letter_spacing: f64) -> Self {
+    pub fn new(
+        font_family: &str,
+        font_weight: &str,
+        font_size: f64,
+        line_height: f64,
+        letter_spacing: f64,
+    ) -> Self {
         Self {
             font_family: font_family.to_string(),
             font_weight: font_weight.to_string(),

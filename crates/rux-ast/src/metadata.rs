@@ -1,4 +1,4 @@
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -71,11 +71,19 @@ pub struct ProjectMetadata {
     pub app_name: String,
     #[serde(default = "default_app_version", alias = "version")]
     pub app_version: String,
-    #[serde(default = "default_target_frameworks", skip_serializing_if = "Vec::is_empty")]
+    #[serde(
+        default = "default_target_frameworks",
+        skip_serializing_if = "Vec::is_empty"
+    )]
     pub target_frameworks: Vec<TargetFramework>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
-    #[serde(default, alias = "author", deserialize_with = "deserialize_authors", skip_serializing_if = "Vec::is_empty")]
+    #[serde(
+        default,
+        alias = "author",
+        deserialize_with = "deserialize_authors",
+        skip_serializing_if = "Vec::is_empty"
+    )]
     pub authors: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub license: Option<String>,

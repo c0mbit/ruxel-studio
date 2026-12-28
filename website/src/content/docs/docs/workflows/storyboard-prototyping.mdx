@@ -1,0 +1,29 @@
+---
+title: Storyboard and Prototyping
+description: Build multi-screen flows with the Storyboard tab, wire triggers to route transitions, generate router.rs, and run Preview Flow.
+---
+
+## Multi-Screen Setup
+
+Open the **Storyboard** tab (**Storyboard & Route Map**). Enter a screen name (for example `Settings`) and a route (for example `/settings`), then click **+ Add Screen**.
+
+## Wire Transitions
+
+Each screen can have triggers, such as a button, that navigate to another screen. Choose the target screen in the transition dropdown, or leave it at **No transition**.
+
+## Generated `router.rs`
+
+Screens and transitions are included in code export as a generated `router.rs`.
+
+## Preview Flow
+
+**▶ Preview Flow** is available from the shared toolbar across tabs, and from the Storyboard. While active, the button changes to **■ Stop Flow**.
+
+- Clicking a wired trigger navigates to its target screen.
+- A back stack lets you return to previous screens.
+- With fewer than two screens or no transitions, a hint asks you to add a screen and wire a button trigger.
+
+## Related Pages
+
+- [Interactions](/ruxel-studio/docs/workflows/interactions/)
+- [Prefabs and Canvas UX](/ruxel-studio/docs/workflows/prefabs-and-canvas-ux/)

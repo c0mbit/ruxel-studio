@@ -1,0 +1,10 @@
+---
+source: crates/rux-daemon/tests/ast_roundtrip_snapshots.rs
+expression: cond.branches
+---
+- id: idle
+  label: Idle
+  condition_expr: "Mode :: Idle"
+- id: running
+  label: Running
+  condition_expr: "Mode :: Running"

@@ -112,6 +112,7 @@ export const ThemeEditor: FC<ThemeEditorProps> = ({
     const targetFramework = useEditorStore((state) => state.targetFramework);
     const lastThemeExportResult = useEditorStore((state) => state.lastThemeExportResult);
     const setLastThemeExportResult = useEditorStore((state) => state.setLastThemeExportResult);
+    const setIsFigmaImportOpen = useEditorStore((state) => state.setIsFigmaImportOpen);
     const { executeDocumentMutation } = useDocumentMutation(onDocumentChange);
     const { sendExportTheme } = useExtensionIpc();
 
@@ -423,6 +424,18 @@ export const ThemeEditor: FC<ThemeEditorProps> = ({
                             url={DOCS_URLS.workflowDesignSystem}
                             tooltip="Open Design System & Token Manager docs in browser"
                         />
+
+                        <button
+                            type="button"
+                            onClick={() => {
+                                onClose();
+                                setIsFigmaImportOpen(true);
+                            }}
+                            title="Import W3C Design Tokens or Tokens Studio JSON from Figma"
+                            className="px-2.5 py-1.5 rounded-lg bg-indigo-600/25 hover:bg-indigo-600/40 border border-indigo-500/40 text-indigo-200 font-medium text-[11px] transition-colors"
+                        >
+                            Import Figma Tokens
+                        </button>
 
                         <button
                             type="button"

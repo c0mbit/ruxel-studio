@@ -65,6 +65,13 @@ export function inferDocumentStateFields(
                 traverseNode(child);
             }
         }
+        if (node.branches) {
+            for (const branch of node.branches) {
+                for (const child of branch.children) {
+                    traverseNode(child);
+                }
+            }
+        }
     }
 
     function collectExplicitBindings(node: WidgetNode) {

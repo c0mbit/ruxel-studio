@@ -1,5 +1,5 @@
-use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ProjectScreen {
@@ -34,13 +34,7 @@ impl RuxProject {
         }
     }
 
-    pub fn add_screen(
-        &mut self,
-        id: &str,
-        name: &str,
-        file_path: &str,
-        is_initial: bool,
-    ) {
+    pub fn add_screen(&mut self, id: &str, name: &str, file_path: &str, is_initial: bool) {
         let route_path = format!("/{}", id.to_lowercase());
         self.screens.push(ProjectScreen {
             id: id.to_string(),
@@ -64,4 +58,3 @@ impl RuxProject {
         serde_json::to_string(self)
     }
 }
-

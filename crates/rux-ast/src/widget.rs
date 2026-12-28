@@ -1,5 +1,5 @@
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use serde::{Serialize, Deserialize};
 
 use crate::asset::FontWeight;
 use crate::layout::WidgetLayout;
@@ -16,6 +16,7 @@ pub enum WidgetType {
     SplitPane,
     TabPane,
     Accordion,
+    Tooltip,
     Button,
     Label,
     TextInput,
@@ -67,6 +68,7 @@ impl WidgetType {
                 | Self::SplitPane
                 | Self::TabPane
                 | Self::Accordion
+                | Self::Tooltip
                 | Self::MenuBar
                 | Self::Menu
                 | Self::TreeView
@@ -309,7 +311,9 @@ impl<'de> Deserialize<'de> for PropertyValue {
             type Value = PropertyValue;
 
             fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
-                formatter.write_str("a string, or a map with 'type'/'kind' and 'value', or 'binding'/'static'")
+                formatter.write_str(
+                    "a string, or a map with 'type'/'kind' and 'value', or 'binding'/'static'",
+                )
             }
 
             fn visit_str<E>(self, v: &str) -> Result<Self::Value, E>
@@ -499,6 +503,18 @@ pub struct WidgetProperties {
     pub fill_width: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fill_height: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scroll_direction: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tabs: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active_tab: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grid_columns: Option<usize>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tooltip_text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tooltip_position: Option<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub custom_properties: BTreeMap<String, serde_json::Value>,
 }
@@ -547,6 +563,16 @@ pub struct WidgetBindings {
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ConditionalBranch {
+    pub id: String,
+    pub label: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub condition_expr: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub children: Vec<WidgetNode>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WidgetNode {
     #[serde(default = "default_node_id")]
     pub id: String,
@@ -566,6 +592,10 @@ pub struct WidgetNode {
     pub animations: Vec<AnimationDefinition>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub children: Vec<WidgetNode>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub branches: Vec<ConditionalBranch>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub active_branch: Option<String>,
 }
 
 fn default_node_id() -> String {
@@ -584,6 +614,8 @@ impl Default for WidgetNode {
             bindings: WidgetBindings::default(),
             animations: Vec::new(),
             children: Vec::new(),
+            branches: Vec::new(),
+            active_branch: None,
         }
     }
 }

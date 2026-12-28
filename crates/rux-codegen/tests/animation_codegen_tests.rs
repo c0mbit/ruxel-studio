@@ -28,6 +28,8 @@ fn create_node(id: &str, widget_type: WidgetType) -> WidgetNode {
         bindings: WidgetBindings::default(),
         animations: Vec::new(),
         children: Vec::new(),
+        branches: Vec::new(),
+        active_branch: None,
     }
 }
 
@@ -72,7 +74,9 @@ fn test_egui_animation_state_tracking() {
 
     let doc = create_sample_document(btn);
     let plugin = EguiPlugin::new();
-    let output = plugin.generate(&doc, &[], &[], None, &CodegenOptions::default()).unwrap();
+    let output = plugin
+        .generate(&doc, &[], &[], None, &CodegenOptions::default())
+        .unwrap();
 
     assert!(output.ui_generated_code.contains("animate_value_with_time"));
     assert!(output.ui_generated_code.contains("anim_btn_fade_in"));
@@ -98,7 +102,9 @@ fn test_multi_framework_theme_file_codegen() {
     assert!(go_theme.content.contains("type AppTheme struct"));
     assert!(go_theme.content.contains("type ColorPalette struct"));
     assert!(go_theme.content.contains("var Theme = AppTheme{"));
-    assert!(go_theme.content.contains("func (t *AppTheme) ActivePalette()"));
+    assert!(go_theme
+        .content
+        .contains("func (t *AppTheme) ActivePalette()"));
 
     let py_theme = generate_theme_file(&doc, TargetFramework::Flet);
     assert_eq!(py_theme.filename, "theme.py");
@@ -111,20 +117,40 @@ fn test_auxiliary_files_exported_across_plugins() {
     let doc = create_sample_document(create_node("root", WidgetType::VBox));
 
     let egui_plugin = EguiPlugin::new();
-    let egui_out = egui_plugin.generate(&doc, &[], &[], None, &CodegenOptions::default()).unwrap();
-    assert!(egui_out.auxiliary_files.iter().any(|f| f.filename == "theme.rs"));
+    let egui_out = egui_plugin
+        .generate(&doc, &[], &[], None, &CodegenOptions::default())
+        .unwrap();
+    assert!(egui_out
+        .auxiliary_files
+        .iter()
+        .any(|f| f.filename == "theme.rs"));
 
     let iced_plugin = IcedPlugin::new();
-    let iced_out = iced_plugin.generate(&doc, &[], &[], None, &CodegenOptions::default()).unwrap();
-    assert!(iced_out.auxiliary_files.iter().any(|f| f.filename == "theme.rs"));
+    let iced_out = iced_plugin
+        .generate(&doc, &[], &[], None, &CodegenOptions::default())
+        .unwrap();
+    assert!(iced_out
+        .auxiliary_files
+        .iter()
+        .any(|f| f.filename == "theme.rs"));
 
     let fyne_plugin = FynePlugin::new();
-    let fyne_out = fyne_plugin.generate(&doc, &[], &[], None, &CodegenOptions::default()).unwrap();
-    assert!(fyne_out.auxiliary_files.iter().any(|f| f.filename == "theme.go"));
+    let fyne_out = fyne_plugin
+        .generate(&doc, &[], &[], None, &CodegenOptions::default())
+        .unwrap();
+    assert!(fyne_out
+        .auxiliary_files
+        .iter()
+        .any(|f| f.filename == "theme.go"));
 
     let flet_plugin = FletPlugin::new();
-    let flet_out = flet_plugin.generate(&doc, &[], &[], None, &CodegenOptions::default()).unwrap();
-    assert!(flet_out.auxiliary_files.iter().any(|f| f.filename == "theme.py"));
+    let flet_out = flet_plugin
+        .generate(&doc, &[], &[], None, &CodegenOptions::default())
+        .unwrap();
+    assert!(flet_out
+        .auxiliary_files
+        .iter()
+        .any(|f| f.filename == "theme.py"));
 }
 
 #[test]
@@ -156,4 +182,3 @@ fn test_animation_ast_roundtrip() {
     assert_eq!(deserialized.spring_stiffness, Some(300.0));
     assert_eq!(deserialized.spring_damping, Some(18.0));
 }
-

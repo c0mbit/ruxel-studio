@@ -1,0 +1,51 @@
+---
+title: Sync and Code Trust
+description: Control how Ruxel Studio writes to your source with ruxel.syncMode, review patches in a native VS Code diff, use the Condition Switcher, and rely on lossless Dioxus and Slint patching.
+---
+
+Ruxel Studio keeps `.rux` layouts and generated Rust or Slint source in sync. v0.8.0 adds a reviewable write path, localized lossless patching, and Undo/Redo that spans both sides.
+
+## Sync Mode (`ruxel.syncMode`)
+
+| Value | Behavior |
+| :--- | :--- |
+| `auto-apply` (default) | Patches are written to disk directly. |
+| `review-diff` | Each patch opens in a native `vscode.diff` preview. Nothing is written until you click **Apply**. |
+
+In `review-diff` mode:
+
+- **Apply** writes the proposed files.
+- **Discard** drops the preview and leaves the files untouched.
+- If a target file is edited externally while a preview is open, the stale preview is protected from overwriting your changes.
+
+Set it in Settings or in `settings.json`:
+
+```json
+{
+  "ruxel.syncMode": "review-diff"
+}
+```
+
+## Condition Switcher
+
+The **Condition Switcher** (`conditional_node`) represents `if` / `else` / `match` branches. Select a branch on the canvas to preview and edit its children. The active branch and the available branches are included in the [agent export](/ruxel-studio/docs/workflows/ai-agent-workflow/).
+
+## Lossless Dioxus and Slint Patching
+
+Reverse sync for **Dioxus** (using `RsxSpanScanner`) and **Slint** replaces only the byte spans that changed. Formatting, comments, and hand-written code around the generated region are left exactly as written.
+
+Round-trip behavior is covered by `insta` AST snapshot tests.
+
+## Pure `UiModel` IR
+
+The daemon exposes a framework-neutral intermediate representation through the `rux/getUiModel` RPC. Codegen and the agent export are built on it.
+
+## Synchronous Undo/Redo (Canvas and Code)
+
+Undo and Redo restore the `.rux` document and the generated source files together, through the `rux/undoSync` and `rux/redoSync` RPCs. Use `Ctrl+Z` and `Ctrl+Shift+Z` (or `Ctrl+Y`); see [Keyboard Shortcuts](/ruxel-studio/docs/reference/keyboard-shortcuts/).
+
+## Related Pages
+
+- [Settings and Commands](/ruxel-studio/docs/reference/settings-and-commands/)
+- [Framework Parity Matrix](/ruxel-studio/docs/reference/framework-parity/)
+- [Canvas and Layout](/ruxel-studio/docs/workflows/canvas-and-layout/)

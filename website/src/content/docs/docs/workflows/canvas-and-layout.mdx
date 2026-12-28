@@ -68,7 +68,7 @@ Press `Escape` or click outside to close the `View ▾` popover.
 
 ## Two-Way Sync: Scene Builder & Code
 
-Toggle **Scene Builder** and **Code** at the left end of the Bottom Bar to inspect or edit the underlying `.rux` JSON at any time. External file edits debounce for 300ms before updating the canvas, and visual mutations cancel stale debouncers and suppress echo loops automatically. Saving changes in `ui_generated.rs` or `ui_generated.slint` triggers a 350ms debounced reverse parse when the `.rux` document has no unsaved edits.
+Toggle **Scene Builder** and **Code** at the left end of the Bottom Bar to inspect or edit the underlying `.rux` JSON at any time. External file edits debounce for 300ms before updating the canvas, and visual mutations cancel stale debouncers and suppress echo loops automatically. Saving changes in `ui_generated.rs` or `ui_generated.slint` triggers a 350ms debounced reverse parse when the `.rux` document has no unsaved edits. To approve every patch before it is written, set `ruxel.syncMode` to `review-diff` (see [Sync and Code Trust](/ruxel-studio/docs/workflows/sync-and-code-trust/)).
 
 <Aside type="tip">
   Browse every control across all panels in the [UI Atlas](/ruxel-studio/docs/reference/ui-atlas/) or check layout-independent [Keyboard Shortcuts](/ruxel-studio/docs/reference/keyboard-shortcuts/).

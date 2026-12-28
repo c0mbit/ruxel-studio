@@ -1,11 +1,11 @@
-use std::env;
-use std::sync::Arc;
-use std::time::Duration;
-use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
 use crate::analyzer::DiffAnalysisReport;
 use crate::error::AutopatchError;
 use crate::http::{HttpResponse, HttpTransport};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::env;
+use std::sync::Arc;
+use std::time::Duration;
 
 const DEFAULT_RETRY_DELAYS_SECS: [u64; 3] = [2, 5, 10];
 
@@ -134,6 +134,7 @@ impl LlmPatchEngine {
         Ok(last_response.unwrap())
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn resolve_from_values(
         llm_api_key: Option<String>,
         gemini_api_key: Option<String>,
@@ -181,7 +182,9 @@ impl LlmPatchEngine {
             .unwrap_or(LlmProvider::Gemini);
 
         let raw_model = match provider {
-            LlmProvider::Gemini => non_empty_value(llm_model).or_else(|| non_empty_value(gemini_model)),
+            LlmProvider::Gemini => {
+                non_empty_value(llm_model).or_else(|| non_empty_value(gemini_model))
+            }
             LlmProvider::OpenAi | LlmProvider::Anthropic => non_empty_value(llm_model),
         };
 
@@ -223,7 +226,10 @@ impl LlmPatchEngine {
         } else {
             trimmed
         };
-        format!("{} API returned status {}: {}", provider, status_code, detail)
+        format!(
+            "{} API returned status {}: {}",
+            provider, status_code, detail
+        )
     }
 
     pub fn generate_patch(&self, context: &PatchPromptContext) -> Result<String, AutopatchError> {
@@ -376,14 +382,12 @@ impl LlmPatchEngine {
         }
 
         let parsed: Value = serde_json::from_str(&response.body)?;
-        let text = parsed["content"][0]["text"]
-            .as_str()
-            .ok_or_else(|| {
-                AutopatchError::Llm(format!(
-                    "Failed to extract text from Anthropic response: {}",
-                    response.body
-                ))
-            })?;
+        let text = parsed["content"][0]["text"].as_str().ok_or_else(|| {
+            AutopatchError::Llm(format!(
+                "Failed to extract text from Anthropic response: {}",
+                response.body
+            ))
+        })?;
 
         Ok(text.to_string())
     }
@@ -398,7 +402,7 @@ impl LlmPatchEngine {
         }
 
         format!(
-r#"You are updating a code generator plugin for Ruxel Studio.
+            r#"You are updating a code generator plugin for Ruxel Studio.
 Target Framework: {}
 Upgrade: {} -> {}
 
@@ -423,7 +427,11 @@ Requirements:
             context.framework_id,
             context.from_version,
             context.to_version,
-            if breaking_summary.is_empty() { "None detected explicitly." } else { &breaking_summary },
+            if breaking_summary.is_empty() {
+                "None detected explicitly."
+            } else {
+                &breaking_summary
+            },
             context.analysis.raw_changelog,
             context.current_plugin_code
         )
@@ -437,7 +445,7 @@ Requirements:
         framework_id: &str,
     ) -> String {
         format!(
-r#"The candidate code generator plugin for framework '{}' failed compilation or verification checks (Attempt {} of 5).
+            r#"The candidate code generator plugin for framework '{}' failed compilation or verification checks (Attempt {} of 5).
 
 Compiler / Test Diagnostic Output (stderr):
 ```
@@ -498,7 +506,11 @@ pub fn sanitize_zero_comments(code: &str) -> String {
 
     while i < len {
         let ch = chars[i];
-        let next_ch = if i + 1 < len { Some(chars[i + 1]) } else { None };
+        let next_ch = if i + 1 < len {
+            Some(chars[i + 1])
+        } else {
+            None
+        };
 
         if in_line_comment {
             if ch == '\n' {
@@ -582,4 +594,3 @@ pub fn sanitize_zero_comments(code: &str) -> String {
 
     cleaned_lines.join("\n")
 }
-

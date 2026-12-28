@@ -20,7 +20,9 @@ pub enum ValidationError {
     #[error("Invalid widget identifier '{id}': {reason}")]
     InvalidIdentifier { id: String, reason: String },
 
-    #[error("Maximum tree depth of {max_depth} exceeded at node '{node_id}' (depth: {current_depth})")]
+    #[error(
+        "Maximum tree depth of {max_depth} exceeded at node '{node_id}' (depth: {current_depth})"
+    )]
     MaxDepthExceeded {
         max_depth: usize,
         current_depth: usize,
@@ -34,7 +36,9 @@ pub enum ValidationError {
         children_count: usize,
     },
 
-    #[error("Widget '{node_id}' has invalid slot '{slot}' for parent of type '{parent_widget_type:?}'")]
+    #[error(
+        "Widget '{node_id}' has invalid slot '{slot}' for parent of type '{parent_widget_type:?}'"
+    )]
     InvalidSlot {
         node_id: String,
         slot: String,
@@ -77,7 +81,9 @@ pub enum ValidationError {
     #[error("Widget '{node_id}' has invalid opacity value {value}: must be between 0.0 and 1.0")]
     InvalidOpacity { node_id: String, value: f64 },
 
-    #[error("Widget '{node_id}' has invalid aspect ratio {value}: must be strictly greater than 0")]
+    #[error(
+        "Widget '{node_id}' has invalid aspect ratio {value}: must be strictly greater than 0"
+    )]
     InvalidAspectRatio { node_id: String, value: f64 },
 }
 
@@ -140,18 +146,10 @@ impl DocumentValidator {
 
     fn validate_document_internal(&self, doc: &RuxDocument, errors: &mut Vec<ValidationError>) {
         let mut visited_ids = HashSet::new();
-        let font_aliases: HashSet<String> = doc
-            .assets
-            .fonts
-            .iter()
-            .map(|f| f.alias.clone())
-            .collect();
-        let shadow_names: HashSet<String> = doc
-            .theme
-            .shadows
-            .iter()
-            .map(|s| s.name.clone())
-            .collect();
+        let font_aliases: HashSet<String> =
+            doc.assets.fonts.iter().map(|f| f.alias.clone()).collect();
+        let shadow_names: HashSet<String> =
+            doc.theme.shadows.iter().map(|s| s.name.clone()).collect();
 
         self.validate_node_recursive(
             &doc.root,
@@ -162,6 +160,19 @@ impl DocumentValidator {
             &shadow_names,
             errors,
         );
+
+        for screen in &doc.screens {
+            let mut screen_visited_ids = HashSet::new();
+            self.validate_node_recursive(
+                &screen.root,
+                None,
+                1,
+                &mut screen_visited_ids,
+                &font_aliases,
+                &shadow_names,
+                errors,
+            );
+        }
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -250,6 +261,20 @@ impl DocumentValidator {
                 shadow_names,
                 errors,
             );
+        }
+
+        for branch in &node.branches {
+            for child in &branch.children {
+                self.validate_node_recursive(
+                    child,
+                    Some(node),
+                    depth + 1,
+                    visited_ids,
+                    font_aliases,
+                    shadow_names,
+                    errors,
+                );
+            }
         }
     }
 
@@ -670,6 +695,9 @@ mod tests {
             },
             root,
             components: std::collections::BTreeMap::new(),
+            annotations: Vec::new(),
+            screens: Vec::new(),
+            active_screen: None,
         }
     }
 
@@ -684,10 +712,16 @@ mod tests {
             bindings: WidgetBindings::default(),
             animations: vec![],
             children: vec![],
+            branches: Vec::new(),
+            active_branch: None,
         }
     }
 
-    fn make_container_node(id: &str, widget_type: WidgetType, children: Vec<WidgetNode>) -> WidgetNode {
+    fn make_container_node(
+        id: &str,
+        widget_type: WidgetType,
+        children: Vec<WidgetNode>,
+    ) -> WidgetNode {
         WidgetNode {
             id: id.to_string(),
             widget_type,
@@ -698,6 +732,8 @@ mod tests {
             bindings: WidgetBindings::default(),
             animations: vec![],
             children,
+            branches: Vec::new(),
+            active_branch: None,
         }
     }
 
@@ -984,7 +1020,11 @@ mod tests {
 
         let validator = DocumentValidator::new();
         let result = validator.validate_json(alias_json);
-        assert!(result.is_ok(), "Validation failed for alias doc: {:?}", result.err());
+        assert!(
+            result.is_ok(),
+            "Validation failed for alias doc: {:?}",
+            result.err()
+        );
 
         let doc = result.unwrap();
         assert_eq!(doc.metadata.app_name, "AliasApp");
@@ -992,7 +1032,10 @@ mod tests {
         assert_eq!(doc.root.widget_type, WidgetType::VBox);
         assert_eq!(doc.root.children.len(), 1);
         assert_eq!(doc.root.children[0].widget_type, WidgetType::Button);
-        assert_eq!(doc.root.children[0].properties.text.as_deref(), Some("Click Me"));
+        assert_eq!(
+            doc.root.children[0].properties.text.as_deref(),
+            Some("Click Me")
+        );
     }
 
     #[test]

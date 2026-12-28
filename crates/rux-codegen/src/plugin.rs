@@ -1,6 +1,6 @@
-use std::collections::HashMap;
 use rux_ast::document::RuxDocument;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
 use crate::error::CodegenError;
 use crate::events::{BoundEvent, EventCollector};
@@ -134,6 +134,8 @@ pub struct CodegenOptions {
     pub custom_controller_filename: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub existing_ui_code: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub existing_slint_code: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -159,6 +161,17 @@ pub trait CodeGenerator: Send + Sync {
         existing_controller: Option<&str>,
         options: &CodegenOptions,
     ) -> Result<CodegenOutput, CodegenError>;
+    fn generate_from_model(
+        &self,
+        _model: &rux_ast::ui_model::UiModel,
+        doc: &RuxDocument,
+        state_fields: &[InferredField],
+        events: &[BoundEvent],
+        existing_controller: Option<&str>,
+        options: &CodegenOptions,
+    ) -> Result<CodegenOutput, CodegenError> {
+        self.generate(doc, state_fields, events, existing_controller, options)
+    }
 }
 
 pub struct PluginRegistry {
@@ -210,6 +223,18 @@ impl PluginRegistry {
         existing_controller: Option<&str>,
         options: &CodegenOptions,
     ) -> Result<CodegenOutput, CodegenError> {
+        let model = rux_ast::ui_model::UiModel::from_document(doc);
+        self.generate_from_model(framework, &model, doc, existing_controller, options)
+    }
+
+    pub fn generate_from_model(
+        &self,
+        framework: TargetFramework,
+        model: &rux_ast::ui_model::UiModel,
+        doc: &RuxDocument,
+        existing_controller: Option<&str>,
+        options: &CodegenOptions,
+    ) -> Result<CodegenOutput, CodegenError> {
         let plugin = self.get(framework).ok_or_else(|| {
             CodegenError::AstError(format!(
                 "No plugin registered for target framework {:?}",
@@ -220,7 +245,28 @@ impl PluginRegistry {
         let state_fields = StateInferenceEngine::infer_document(doc);
         let events = EventCollector::collect_document(doc);
 
-        plugin.generate(doc, &state_fields, &events, existing_controller, options)
+        let mut output = plugin.generate_from_model(
+            model,
+            doc,
+            &state_fields,
+            &events,
+            existing_controller,
+            options,
+        )?;
+        if !doc.screens.is_empty() {
+            let router_file =
+                crate::router::RouterGenerator::generate_router_from_document(doc, framework);
+            if let Some(existing) = output
+                .auxiliary_files
+                .iter_mut()
+                .find(|f| f.filename == router_file.filename)
+            {
+                *existing = router_file;
+            } else {
+                output.auxiliary_files.push(router_file);
+            }
+        }
+        Ok(output)
     }
 }
 
@@ -229,4 +275,3 @@ impl Default for PluginRegistry {
         Self::new()
     }
 }
-

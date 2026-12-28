@@ -24,15 +24,16 @@ pub use generator::{CodeGenerator, CodegenDiagnostic, CodegenResult};
 pub use go_fyne::{generate_go_initial_controller, generate_go_ui_code, merge_go_controller};
 pub use handler::generate_ui_handler_tokens;
 pub use patcher::{
-    AstPatcher, MultiFilePatchReport, SourcePatch, SourceSpanMap, WidgetLocation,
-    resolve_widget_file_path, resolve_widget_owner,
+    resolve_widget_file_path, resolve_widget_owner, AstPatcher, MultiFilePatchReport, SourcePatch,
+    SourceSpanMap, WidgetLocation,
 };
 pub use plugin::{
     CodeGenerator as CodeGeneratorPlugin, CodegenOptions, CodegenOutput, FrameworkProfile,
     GeneratedFile, PluginRegistry, TargetFramework,
 };
 pub use reverse_parser::{
-    extract_image_path_from_expr, patch_image_path, PropertyPatch, ReverseParser, ReverseParserReport,
+    extract_image_path_from_expr, patch_image_path, PropertyPatch, ReverseParser,
+    ReverseParserReport,
 };
 pub use router::RouterGenerator;
 pub use state::{InferredField, StateInferenceEngine, StateType};

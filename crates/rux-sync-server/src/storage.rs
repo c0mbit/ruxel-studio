@@ -1,5 +1,5 @@
-use std::sync::{Arc, Mutex};
 use rusqlite::{params, Connection};
+use std::sync::{Arc, Mutex};
 use thiserror::Error;
 use uuid::Uuid;
 
@@ -13,6 +13,8 @@ pub enum StorageError {
     Serialization(#[from] serde_json::Error),
     #[error("Preset not found with id: {0}")]
     NotFound(String),
+    #[error("Database lock poisoned")]
+    LockPoisoned,
 }
 
 #[derive(Clone)]
@@ -42,7 +44,7 @@ impl PresetStorage {
     }
 
     fn init_schema(&self) -> Result<(), StorageError> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn.lock().map_err(|_| StorageError::LockPoisoned)?;
         conn.execute(
             "CREATE TABLE IF NOT EXISTS team_presets (
                 id TEXT PRIMARY KEY,
@@ -174,7 +176,11 @@ impl PresetStorage {
             category: Some("Cards".to_string()),
             author: Some("Ruxel Team".to_string()),
             root_node: metric_card,
-            tags: Some(vec!["stats".to_string(), "card".to_string(), "dashboard".to_string()]),
+            tags: Some(vec![
+                "stats".to_string(),
+                "card".to_string(),
+                "dashboard".to_string(),
+            ]),
         })?;
 
         self.save_preset(CreatePresetPayload {
@@ -183,14 +189,18 @@ impl PresetStorage {
             category: Some("Headers".to_string()),
             author: Some("Ruxel Team".to_string()),
             root_node: hero_cta,
-            tags: Some(vec!["hero".to_string(), "cta".to_string(), "marketing".to_string()]),
+            tags: Some(vec![
+                "hero".to_string(),
+                "cta".to_string(),
+                "marketing".to_string(),
+            ]),
         })?;
 
         Ok(())
     }
 
     pub fn list_presets(&self) -> Result<Vec<TeamPresetRecord>, StorageError> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn.lock().map_err(|_| StorageError::LockPoisoned)?;
         let mut stmt = conn.prepare(
             "SELECT id, name, description, category, author, created_at, root_node, tags
              FROM team_presets ORDER BY created_at DESC",
@@ -205,7 +215,16 @@ impl PresetStorage {
             let created_at: String = row.get(5)?;
             let root_str: String = row.get(6)?;
             let tags_str: String = row.get(7)?;
-            Ok((id, name, description, category, author, created_at, root_str, tags_str))
+            Ok((
+                id,
+                name,
+                description,
+                category,
+                author,
+                created_at,
+                root_str,
+                tags_str,
+            ))
         })?;
 
         let mut results = Vec::new();
@@ -229,7 +248,7 @@ impl PresetStorage {
     }
 
     pub fn get_preset(&self, id: &str) -> Result<Option<TeamPresetRecord>, StorageError> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn.lock().map_err(|_| StorageError::LockPoisoned)?;
         let mut stmt = conn.prepare(
             "SELECT id, name, description, category, author, created_at, root_node, tags
              FROM team_presets WHERE id = ?1",
@@ -264,8 +283,11 @@ impl PresetStorage {
         }
     }
 
-    pub fn save_preset(&self, payload: CreatePresetPayload) -> Result<TeamPresetRecord, StorageError> {
-        let conn = self.conn.lock().unwrap();
+    pub fn save_preset(
+        &self,
+        payload: CreatePresetPayload,
+    ) -> Result<TeamPresetRecord, StorageError> {
+        let conn = self.conn.lock().map_err(|_| StorageError::LockPoisoned)?;
         let id = format!("preset_{}", Uuid::new_v4().simple());
         let description = payload.description.unwrap_or_default();
         let category = payload.category.unwrap_or_else(|| "General".to_string());
@@ -304,7 +326,7 @@ impl PresetStorage {
     }
 
     pub fn delete_preset(&self, id: &str) -> Result<bool, StorageError> {
-        let conn = self.conn.lock().unwrap();
+        let conn = self.conn.lock().map_err(|_| StorageError::LockPoisoned)?;
         let count = conn.execute("DELETE FROM team_presets WHERE id = ?1", params![id])?;
         Ok(count > 0)
     }
@@ -312,7 +334,9 @@ impl PresetStorage {
 
 fn chrono_iso() -> String {
     use std::time::{SystemTime, UNIX_EPOCH};
-    let now = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_secs();
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs();
     format!("{now}")
 }
-

@@ -1,4 +1,4 @@
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -86,17 +86,16 @@ pub fn normalize_image_path(raw: &str) -> String {
             s = inside.trim();
         }
     }
-    let unquoted = if (s.starts_with('"') && s.ends_with('"'))
-        || (s.starts_with('\'') && s.ends_with('\''))
-    {
-        if s.len() >= 2 {
-            &s[1..s.len() - 1]
+    let unquoted =
+        if (s.starts_with('"') && s.ends_with('"')) || (s.starts_with('\'') && s.ends_with('\'')) {
+            if s.len() >= 2 {
+                &s[1..s.len() - 1]
+            } else {
+                s
+            }
         } else {
             s
-        }
-    } else {
-        s
-    };
+        };
     let normalized = unquoted.replace('\\', "/");
     let stripped = if let Some(rest) = normalized.strip_prefix("./") {
         rest
@@ -113,12 +112,27 @@ mod tests {
     #[test]
     fn test_normalize_image_path_variants() {
         assert_eq!(normalize_image_path("assets/logo.png"), "assets/logo.png");
-        assert_eq!(normalize_image_path("\"assets/logo.png\""), "assets/logo.png");
+        assert_eq!(
+            normalize_image_path("\"assets/logo.png\""),
+            "assets/logo.png"
+        );
         assert_eq!(normalize_image_path("'assets/logo.png'"), "assets/logo.png");
         assert_eq!(normalize_image_path("./assets/logo.png"), "assets/logo.png");
-        assert_eq!(normalize_image_path("assets\\icons\\star.svg"), "assets/icons/star.svg");
-        assert_eq!(normalize_image_path("@image-url(\"assets/logo.png\")"), "assets/logo.png");
-        assert_eq!(normalize_image_path("@image-url('assets/logo.png')"), "assets/logo.png");
-        assert_eq!(normalize_image_path("@image-url(assets/logo.png)"), "assets/logo.png");
+        assert_eq!(
+            normalize_image_path("assets\\icons\\star.svg"),
+            "assets/icons/star.svg"
+        );
+        assert_eq!(
+            normalize_image_path("@image-url(\"assets/logo.png\")"),
+            "assets/logo.png"
+        );
+        assert_eq!(
+            normalize_image_path("@image-url('assets/logo.png')"),
+            "assets/logo.png"
+        );
+        assert_eq!(
+            normalize_image_path("@image-url(assets/logo.png)"),
+            "assets/logo.png"
+        );
     }
 }

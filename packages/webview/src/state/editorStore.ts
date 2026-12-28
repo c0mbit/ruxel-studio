@@ -9,9 +9,12 @@ import {
     type DaemonStatus,
     type DaemonValidationResult,
     type DocumentLoadStatus,
+    type FigmaTokenImportCounts,
     type GeneratedFile,
     type HotReloadStatePayload,
+    type ProposedFileDiff,
     type RuxDocument,
+    type SyncMode,
     type SyncServerStatusPayload,
     type TargetFramework,
     type TargetLanguage,
@@ -40,6 +43,13 @@ export interface EditorState {
     readonly ipcConnectionTimedOut: boolean;
     readonly collaborationEnabled: boolean;
     readonly defaultFramework: TargetFramework;
+    readonly syncMode: SyncMode;
+    readonly pendingDiffPreview: {
+        readonly previewId: string;
+        readonly files: readonly ProposedFileDiff[];
+        readonly outputDir: string;
+        readonly targetFramework?: TargetFramework;
+    } | null;
     readonly figmaImportError: string | null;
     readonly assetImportError: string | null;
     readonly customHandlers: readonly string[];
@@ -68,7 +78,9 @@ export interface EditorState {
         readonly content?: string;
         readonly error?: string;
     } | null;
-    readonly workspaceTab: "canvas" | "interactions";
+    readonly workspaceTab: "canvas" | "storyboard" | "interactions";
+    readonly isPrototypePreview: boolean;
+    readonly prototypeBackStack: readonly string[];
     readonly animationPreviewActive: boolean;
     readonly animationIsPlaying: boolean;
     readonly animationCurrentTimeMs: number;
@@ -105,6 +117,24 @@ export interface EditorState {
     readonly isThemeEditorOpen: boolean;
     readonly isAnimationTimelineOpen: boolean;
     readonly isFigmaImportOpen: boolean;
+    readonly isAgentExportOpen: boolean;
+    readonly isQuickInsertOpen: boolean;
+    readonly isAnnotationMode: boolean;
+    readonly activeAnnotationWidgetId: string | null;
+    readonly lastAgentWireframeExport: {
+        readonly success: boolean;
+        readonly destination: "clipboard" | "file";
+        readonly filePath?: string;
+        readonly snapshotPath?: string;
+        readonly error?: string;
+    } | null;
+    readonly lastFigmaTokensImportResult: {
+        readonly success: boolean;
+        readonly importedCounts?: FigmaTokenImportCounts;
+        readonly warnings?: readonly string[];
+        readonly themeFilePath?: string;
+        readonly error?: string;
+    } | null;
     readonly figmaImportProgress: { readonly step: string; readonly progress: number } | null;
     readonly isImportingFigma: boolean;
     readonly wasmPreviewUrl: string | null;
@@ -128,6 +158,7 @@ export interface EditorState {
             readonly parseError?: string;
             readonly collaborationEnabled?: boolean;
             readonly defaultFramework?: TargetFramework;
+            readonly syncMode?: SyncMode;
         }
     ) => void;
     readonly updateDocumentFromExternal: (
@@ -142,7 +173,11 @@ export interface EditorState {
     readonly setConfigFlags: (config: {
         readonly collaborationEnabled: boolean;
         readonly defaultFramework?: TargetFramework;
+        readonly syncMode?: SyncMode;
     }) => void;
+    readonly setPendingDiffPreview: (
+        preview: EditorState["pendingDiffPreview"]
+    ) => void;
     readonly setFigmaImportError: (error: string | null) => void;
     readonly setAssetImportError: (error: string | null) => void;
     readonly addCustomHandler: (name: string) => void;
@@ -168,7 +203,11 @@ export interface EditorState {
         readonly content?: string;
         readonly error?: string;
     } | null) => void;
-    readonly setWorkspaceTab: (tab: "canvas" | "interactions") => void;
+    readonly setWorkspaceTab: (tab: "canvas" | "storyboard" | "interactions") => void;
+    readonly setIsPrototypePreview: (active: boolean) => void;
+    readonly pushPrototypeScreen: (previousScreenId: string) => void;
+    readonly popPrototypeScreen: () => string | null;
+    readonly resetPrototypeBackStack: () => void;
     readonly setAnimationPreviewActive: (active: boolean) => void;
     readonly setAnimationIsPlaying: (playing: boolean) => void;
     readonly setAnimationCurrentTimeMs: (timeMs: number) => void;
@@ -184,6 +223,16 @@ export interface EditorState {
     readonly setIsThemeEditorOpen: (isOpen: boolean) => void;
     readonly setIsAnimationTimelineOpen: (isOpen: boolean) => void;
     readonly setIsFigmaImportOpen: (isOpen: boolean) => void;
+    readonly setIsAgentExportOpen: (isOpen: boolean) => void;
+    readonly setIsQuickInsertOpen: (isOpen: boolean) => void;
+    readonly setIsAnnotationMode: (active: boolean) => void;
+    readonly setActiveAnnotationWidgetId: (widgetId: string | null) => void;
+    readonly setLastAgentWireframeExport: (
+        result: EditorState["lastAgentWireframeExport"]
+    ) => void;
+    readonly setLastFigmaTokensImportResult: (
+        result: EditorState["lastFigmaTokensImportResult"]
+    ) => void;
     readonly setFigmaImportProgress: (
         progress: { readonly step: string; readonly progress: number } | null
     ) => void;
@@ -232,6 +281,8 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     ipcConnectionTimedOut: false,
     collaborationEnabled: false,
     defaultFramework: "iced",
+    syncMode: "auto-apply",
+    pendingDiffPreview: null,
     figmaImportError: null,
     assetImportError: null,
     customHandlers: [],
@@ -255,6 +306,8 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     lastExportResult: null,
     lastThemeExportResult: null,
     workspaceTab: "canvas",
+    isPrototypePreview: false,
+    prototypeBackStack: [],
     animationPreviewActive: false,
     animationIsPlaying: false,
     animationCurrentTimeMs: 0,
@@ -273,6 +326,12 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     isThemeEditorOpen: false,
     isAnimationTimelineOpen: false,
     isFigmaImportOpen: false,
+    isAgentExportOpen: false,
+    isQuickInsertOpen: false,
+    isAnnotationMode: false,
+    activeAnnotationWidgetId: null,
+    lastAgentWireframeExport: null,
+    lastFigmaTokensImportResult: null,
     figmaImportProgress: null,
     isImportingFigma: false,
     wasmPreviewUrl: null,
@@ -338,6 +397,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
             ipcConnectionTimedOut: false,
             collaborationEnabled: options?.collaborationEnabled ?? get().collaborationEnabled,
             defaultFramework: options?.defaultFramework ?? get().defaultFramework,
+            syncMode: options?.syncMode ?? get().syncMode,
             targetFramework: nextFramework,
             targetLanguage: nextLang,
             isDirty,
@@ -423,8 +483,10 @@ export const useEditorStore = create<EditorState>((set, get) => ({
         set({
             collaborationEnabled: config.collaborationEnabled,
             ...(config.defaultFramework ? { defaultFramework: config.defaultFramework } : {}),
+            ...(config.syncMode ? { syncMode: config.syncMode } : {}),
         });
     },
+    setPendingDiffPreview: (pendingDiffPreview) => set({ pendingDiffPreview }),
 
     setFigmaImportError: (figmaImportError) => set({ figmaImportError }),
     setAssetImportError: (assetImportError) => set({ assetImportError }),
@@ -576,6 +638,27 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     setWorkspaceTab: (workspaceTab) => {
         set({ workspaceTab });
     },
+    setIsPrototypePreview: (isPrototypePreview) => {
+        set({
+            isPrototypePreview,
+            ...(isPrototypePreview ? {} : { prototypeBackStack: [] }),
+        });
+    },
+    pushPrototypeScreen: (previousScreenId) => {
+        set((state) => ({
+            prototypeBackStack: [...state.prototypeBackStack, previousScreenId],
+        }));
+    },
+    popPrototypeScreen: () => {
+        const stack = get().prototypeBackStack;
+        if (stack.length === 0) return null;
+        const nextScreenId = stack[stack.length - 1];
+        set({ prototypeBackStack: stack.slice(0, -1) });
+        return nextScreenId;
+    },
+    resetPrototypeBackStack: () => {
+        set({ prototypeBackStack: [] });
+    },
 
     setAnimationPreviewActive: (animationPreviewActive) => {
         set({ animationPreviewActive });
@@ -638,6 +721,24 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     setIsFigmaImportOpen: (isFigmaImportOpen) => {
         set({ isFigmaImportOpen });
     },
+    setIsAgentExportOpen: (isAgentExportOpen) => {
+        set({ isAgentExportOpen });
+    },
+    setIsQuickInsertOpen: (isQuickInsertOpen) => {
+        set({ isQuickInsertOpen });
+    },
+    setIsAnnotationMode: (isAnnotationMode) => {
+        set({ isAnnotationMode });
+    },
+    setActiveAnnotationWidgetId: (activeAnnotationWidgetId) => {
+        set({ activeAnnotationWidgetId });
+    },
+    setLastAgentWireframeExport: (lastAgentWireframeExport) => {
+        set({ lastAgentWireframeExport });
+    },
+    setLastFigmaTokensImportResult: (lastFigmaTokensImportResult) => {
+        set({ lastFigmaTokensImportResult });
+    },
 
     setFigmaImportProgress: (figmaImportProgress) => {
         set({ figmaImportProgress });
@@ -664,6 +765,12 @@ export const useEditorStore = create<EditorState>((set, get) => ({
             ],
             isDirty: true,
             isFigmaImportOpen: false,
+    isAgentExportOpen: false,
+    isQuickInsertOpen: false,
+    isAnnotationMode: false,
+    activeAnnotationWidgetId: null,
+    lastAgentWireframeExport: null,
+    lastFigmaTokensImportResult: null,
             isImportingFigma: false,
             figmaImportProgress: null,
         });

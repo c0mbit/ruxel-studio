@@ -33,6 +33,10 @@ To import offline without a Figma REST token, switch to the **Plugin JSON Ingest
   Heuristic classification gets structure and styling close quickly. After import, review the **Hierarchy** tree to adjust container types, swap placeholder widgets, bind semantic `theme:*` tokens, and wire events in [Interactions](/ruxel-studio/docs/workflows/interactions/).
 </Aside>
 
+## Import Design Tokens JSON
+
+In the Figma import modal, choose **Design Tokens JSON**, paste or upload a file, and click **Import Tokens**. Both **W3C DTCG** and **Tokens Studio** formats are supported. `{alias}` references are resolved (circular, unresolved, and over-deep chains are reported as warnings), and the result updates your design system and `theme.rs`. The daemon method is `rux/importFigmaTokens`; `examples/v080_studio_showcase/tokens.json` is a sample.
+
 ## Related Pages
 
 - [Canvas and Layout](/ruxel-studio/docs/workflows/canvas-and-layout/)

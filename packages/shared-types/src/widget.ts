@@ -11,6 +11,7 @@ export type WidgetType =
     | "split_pane"
     | "tab_pane"
     | "accordion"
+    | "tooltip"
     | "button"
     | "label"
     | "text_input"
@@ -166,6 +167,12 @@ export interface WidgetProperties {
     readonly typography_token?: string;
     readonly fill_width?: boolean;
     readonly fill_height?: boolean;
+    readonly scroll_direction?: "vertical" | "horizontal" | "both";
+    readonly tabs?: readonly string[];
+    readonly active_tab?: number;
+    readonly grid_columns?: number;
+    readonly tooltip_text?: string;
+    readonly tooltip_position?: "top" | "bottom" | "left" | "right";
     readonly custom_properties?: Readonly<Record<string, unknown>>;
 }
 
@@ -194,6 +201,13 @@ export interface WidgetBindings {
     readonly custom_bindings?: Readonly<Record<string, string>>;
 }
 
+export interface ConditionalBranch {
+    readonly id: string;
+    readonly label: string;
+    readonly condition_expr?: string;
+    readonly children: readonly WidgetNode[];
+}
+
 export interface WidgetNode {
     readonly id: string;
     readonly widget_type: WidgetType;
@@ -206,4 +220,6 @@ export interface WidgetNode {
     readonly bindings?: WidgetBindings;
     readonly animations?: readonly AnimationDefinition[];
     readonly children?: readonly WidgetNode[];
+    readonly branches?: readonly ConditionalBranch[];
+    readonly active_branch?: string;
 }

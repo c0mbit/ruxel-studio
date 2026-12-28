@@ -1,5 +1,5 @@
-use std::sync::Arc;
 use rux_sync_server::{create_app, AppState, PresetStorage, RoomManager};
+use std::sync::Arc;
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -7,9 +7,8 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let addr = format!("0.0.0.0:{port}");
 
     let db_path = std::env::var("DB_PATH").unwrap_or_else(|_| "rux_cloud_presets.db".to_string());
-    let storage = PresetStorage::new_file(&db_path).unwrap_or_else(|_| {
-        PresetStorage::new_in_memory().expect("Failed to initialize storage")
-    });
+    let storage = PresetStorage::new_file(&db_path)
+        .unwrap_or_else(|_| PresetStorage::new_in_memory().expect("Failed to initialize storage"));
 
     let room_manager = Arc::new(RoomManager::new());
     let state = Arc::new(AppState {
@@ -24,4 +23,3 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     Ok(())
 }
-

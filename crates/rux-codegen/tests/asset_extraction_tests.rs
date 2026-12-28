@@ -48,6 +48,8 @@ fn test_extract_iced_image_paths() {
                 bindings: rux_ast::widget::WidgetBindings::default(),
                 animations: Vec::new(),
                 children: Vec::new(),
+                branches: Vec::new(),
+                active_branch: None,
             },
             WidgetNode {
                 id: "img_banner".to_string(),
@@ -62,6 +64,8 @@ fn test_extract_iced_image_paths() {
                 bindings: rux_ast::widget::WidgetBindings::default(),
                 animations: Vec::new(),
                 children: Vec::new(),
+                branches: Vec::new(),
+                active_branch: None,
             },
             WidgetNode {
                 id: "img_icon".to_string(),
@@ -76,21 +80,43 @@ fn test_extract_iced_image_paths() {
                 bindings: rux_ast::widget::WidgetBindings::default(),
                 animations: Vec::new(),
                 children: Vec::new(),
+                branches: Vec::new(),
+                active_branch: None,
             },
         ],
+        branches: Vec::new(),
+        active_branch: None,
     };
 
     let mut doc = create_test_doc_with_root(root);
     let report = ReverseParser::patch_document(&mut doc, iced_code, Some(TargetFramework::Iced))
         .expect("Iced reverse parsing should extract image paths successfully");
 
-    assert!(report.patches.iter().any(|p| p.property_name == "image_path" && p.new_value == "assets/logo.png"));
-    assert!(report.patches.iter().any(|p| p.property_name == "image_path" && p.new_value == "assets/banner.jpg"));
-    assert!(report.patches.iter().any(|p| p.property_name == "image_path" && p.new_value == "assets/icons/star.svg"));
+    assert!(report
+        .patches
+        .iter()
+        .any(|p| p.property_name == "image_path" && p.new_value == "assets/logo.png"));
+    assert!(report
+        .patches
+        .iter()
+        .any(|p| p.property_name == "image_path" && p.new_value == "assets/banner.jpg"));
+    assert!(report
+        .patches
+        .iter()
+        .any(|p| p.property_name == "image_path" && p.new_value == "assets/icons/star.svg"));
 
-    assert_eq!(doc.root.children[0].properties.image_path.as_deref(), Some("assets/logo.png"));
-    assert_eq!(doc.root.children[1].properties.image_path.as_deref(), Some("assets/banner.jpg"));
-    assert_eq!(doc.root.children[2].properties.image_path.as_deref(), Some("assets/icons/star.svg"));
+    assert_eq!(
+        doc.root.children[0].properties.image_path.as_deref(),
+        Some("assets/logo.png")
+    );
+    assert_eq!(
+        doc.root.children[1].properties.image_path.as_deref(),
+        Some("assets/banner.jpg")
+    );
+    assert_eq!(
+        doc.root.children[2].properties.image_path.as_deref(),
+        Some("assets/icons/star.svg")
+    );
 }
 
 #[test]
@@ -127,6 +153,8 @@ fn test_extract_egui_image_paths() {
                 bindings: rux_ast::widget::WidgetBindings::default(),
                 animations: Vec::new(),
                 children: Vec::new(),
+                branches: Vec::new(),
+                active_branch: None,
             },
             WidgetNode {
                 id: "img_2".to_string(),
@@ -141,18 +169,34 @@ fn test_extract_egui_image_paths() {
                 bindings: rux_ast::widget::WidgetBindings::default(),
                 animations: Vec::new(),
                 children: Vec::new(),
+                branches: Vec::new(),
+                active_branch: None,
             },
         ],
+        branches: Vec::new(),
+        active_branch: None,
     });
 
     let report = ReverseParser::patch_document(&mut doc, egui_code, Some(TargetFramework::Egui))
         .expect("egui reverse parsing should extract image paths successfully");
 
-    assert!(report.patches.iter().any(|p| p.property_name == "image_path" && p.new_value == "assets/logo.png"));
-    assert!(report.patches.iter().any(|p| p.property_name == "image_path" && p.new_value == "assets/header.jpg"));
+    assert!(report
+        .patches
+        .iter()
+        .any(|p| p.property_name == "image_path" && p.new_value == "assets/logo.png"));
+    assert!(report
+        .patches
+        .iter()
+        .any(|p| p.property_name == "image_path" && p.new_value == "assets/header.jpg"));
 
-    assert_eq!(doc.root.children[0].properties.image_path.as_deref(), Some("assets/logo.png"));
-    assert_eq!(doc.root.children[1].properties.image_path.as_deref(), Some("assets/header.jpg"));
+    assert_eq!(
+        doc.root.children[0].properties.image_path.as_deref(),
+        Some("assets/logo.png")
+    );
+    assert_eq!(
+        doc.root.children[1].properties.image_path.as_deref(),
+        Some("assets/header.jpg")
+    );
 }
 
 #[test]
@@ -181,9 +225,15 @@ export component MainWindow inherits Window {
     let vbox = &root_node.children[0];
     assert_eq!(vbox.children.len(), 2);
     assert_eq!(vbox.children[0].widget_type, WidgetType::Image);
-    assert_eq!(vbox.children[0].properties.image_path.as_deref(), Some("assets/logo.png"));
+    assert_eq!(
+        vbox.children[0].properties.image_path.as_deref(),
+        Some("assets/logo.png")
+    );
     assert_eq!(vbox.children[1].widget_type, WidgetType::Image);
-    assert_eq!(vbox.children[1].properties.image_path.as_deref(), Some("assets/icons/star.svg"));
+    assert_eq!(
+        vbox.children[1].properties.image_path.as_deref(),
+        Some("assets/icons/star.svg")
+    );
 
     // Verify Slint patching roundtrip
     let mut doc = create_test_doc_with_root(root_node.clone());
@@ -191,8 +241,17 @@ export component MainWindow inherits Window {
     let report = ReverseParser::patch_document(&mut doc, &modified, Some(TargetFramework::Slint))
         .expect("Slint patching should update image_path");
 
-    assert!(report.patches.iter().any(|p| p.property_name == "image_path" && p.new_value == "assets/brand/new_logo.png"));
-    assert_eq!(doc.root.children[0].children[0].properties.image_path.as_deref(), Some("assets/brand/new_logo.png"));
+    assert!(report
+        .patches
+        .iter()
+        .any(|p| p.property_name == "image_path" && p.new_value == "assets/brand/new_logo.png"));
+    assert_eq!(
+        doc.root.children[0].children[0]
+            .properties
+            .image_path
+            .as_deref(),
+        Some("assets/brand/new_logo.png")
+    );
 }
 
 #[test]
@@ -210,22 +269,35 @@ fn test_extract_dioxus_image_paths() {
         }
     "#;
 
-    let root_node = DioxusPlugin::reverse_parse_rsx(dioxus_code)
-        .expect("Dioxus RSX should parse img elements");
+    let root_node =
+        DioxusPlugin::reverse_parse_rsx(dioxus_code).expect("Dioxus RSX should parse img elements");
 
     assert_eq!(root_node.widget_type, WidgetType::VBox);
     assert_eq!(root_node.children.len(), 2);
     assert_eq!(root_node.children[0].widget_type, WidgetType::Image);
-    assert_eq!(root_node.children[0].properties.image_path.as_deref(), Some("assets/logo.png"));
+    assert_eq!(
+        root_node.children[0].properties.image_path.as_deref(),
+        Some("assets/logo.png")
+    );
     assert_eq!(root_node.children[1].widget_type, WidgetType::Image);
-    assert_eq!(root_node.children[1].properties.image_path.as_deref(), Some("assets/images/avatar.jpg"));
+    assert_eq!(
+        root_node.children[1].properties.image_path.as_deref(),
+        Some("assets/images/avatar.jpg")
+    );
 
     // Verify Dioxus patching roundtrip
     let mut doc = create_test_doc_with_root(root_node);
     let updated_dioxus = dioxus_code.replace("assets/logo.png", "assets/hero.png");
-    let report = ReverseParser::patch_document(&mut doc, &updated_dioxus, Some(TargetFramework::Dioxus))
-        .expect("Dioxus patching should update image_path");
+    let report =
+        ReverseParser::patch_document(&mut doc, &updated_dioxus, Some(TargetFramework::Dioxus))
+            .expect("Dioxus patching should update image_path");
 
-    assert!(report.patches.iter().any(|p| p.property_name == "image_path" && p.new_value == "assets/hero.png"));
-    assert_eq!(doc.root.children[0].properties.image_path.as_deref(), Some("assets/hero.png"));
+    assert!(report
+        .patches
+        .iter()
+        .any(|p| p.property_name == "image_path" && p.new_value == "assets/hero.png"));
+    assert_eq!(
+        doc.root.children[0].properties.image_path.as_deref(),
+        Some("assets/hero.png")
+    );
 }

@@ -1,11 +1,11 @@
-use std::collections::BTreeMap;
-use std::fs;
 use rux_ast::document::{ComponentDefinition, RuxDocument};
 use rux_ast::widget::{PropertyValue, WidgetNode, WidgetProperties, WidgetType};
 use rux_codegen::patcher::{
     resolve_widget_file_path, resolve_widget_owner, AstPatcher, WidgetLocation,
 };
 use rux_codegen::plugin::TargetFramework;
+use std::collections::BTreeMap;
+use std::fs;
 
 fn create_sample_component_doc() -> RuxDocument {
     let mut doc = RuxDocument::default();
@@ -32,6 +32,8 @@ fn create_sample_component_doc() -> RuxDocument {
                 bindings: Default::default(),
                 animations: Vec::new(),
                 children: Vec::new(),
+                branches: Vec::new(),
+                active_branch: None,
             },
             WidgetNode {
                 id: "custom_header_inst".to_string(),
@@ -47,8 +49,12 @@ fn create_sample_component_doc() -> RuxDocument {
                 bindings: Default::default(),
                 animations: Vec::new(),
                 children: Vec::new(),
+                branches: Vec::new(),
+                active_branch: None,
             },
         ],
+        branches: Vec::new(),
+        active_branch: None,
     };
 
     let header_node = WidgetNode {
@@ -74,6 +80,8 @@ fn create_sample_component_doc() -> RuxDocument {
                 bindings: Default::default(),
                 animations: Vec::new(),
                 children: Vec::new(),
+                branches: Vec::new(),
+                active_branch: None,
             },
             WidgetNode {
                 id: "header_btn_logout".to_string(),
@@ -89,8 +97,12 @@ fn create_sample_component_doc() -> RuxDocument {
                 bindings: Default::default(),
                 animations: Vec::new(),
                 children: Vec::new(),
+                branches: Vec::new(),
+                active_branch: None,
             },
         ],
+        branches: Vec::new(),
+        active_branch: None,
     };
 
     let mut components = BTreeMap::new();
@@ -100,6 +112,8 @@ fn create_sample_component_doc() -> RuxDocument {
             name: "CustomHeader".to_string(),
             root: header_node,
             file_path: Some("src/components/custom_header.rs".to_string()),
+            description: None,
+            props: Vec::new(),
         },
     );
     doc.components = components;
@@ -122,12 +136,16 @@ fn test_widget_owner_resolution_root_vs_component() {
     match owner_header {
         WidgetLocation::Component { name, file_path } => {
             assert_eq!(name, "CustomHeader");
-            assert_eq!(file_path, Some("src/components/custom_header.rs".to_string()));
+            assert_eq!(
+                file_path,
+                Some("src/components/custom_header.rs".to_string())
+            );
         }
         _ => panic!("Expected WidgetLocation::Component"),
     }
 
-    let owner_btn = resolve_widget_owner(&doc, "header_btn_logout").expect("header_btn_logout exists");
+    let owner_btn =
+        resolve_widget_owner(&doc, "header_btn_logout").expect("header_btn_logout exists");
     match owner_btn {
         WidgetLocation::Component { name, .. } => {
             assert_eq!(name, "CustomHeader");
@@ -141,7 +159,13 @@ fn test_widget_owner_resolution_root_vs_component() {
 
 #[test]
 fn test_cross_file_component_patching_safety() {
-    let temp_dir = std::env::temp_dir().join(format!("rux_test_multifile_{}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+    let temp_dir = std::env::temp_dir().join(format!(
+        "rux_test_multifile_{}",
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos()
+    ));
     fs::create_dir_all(temp_dir.join("src").join("components")).unwrap();
 
     let ui_generated_path = temp_dir.join("src").join("ui_generated.rs");
@@ -161,7 +185,10 @@ pub fn view<'a>() -> Element<'a, ()> {
 "#;
     fs::write(&ui_generated_path, initial_ui_generated_code).unwrap();
 
-    let custom_header_path = temp_dir.join("src").join("components").join("custom_header.rs");
+    let custom_header_path = temp_dir
+        .join("src")
+        .join("components")
+        .join("custom_header.rs");
     let initial_custom_header_code = r#"//! Custom Header Component
 use iced::widget::{row, text, button};
 use iced::Element;
@@ -183,8 +210,9 @@ impl CustomHeader {
     let doc = create_sample_component_doc();
 
     // 1. Resolve file path for the component widget
-    let file_path = resolve_widget_file_path(&temp_dir, &doc, "header_title", TargetFramework::Iced)
-        .expect("Should resolve component file path");
+    let file_path =
+        resolve_widget_file_path(&temp_dir, &doc, "header_title", TargetFramework::Iced)
+            .expect("Should resolve component file path");
     assert_eq!(file_path, custom_header_path);
 
     // 2. Perform cross-file patch on header_title
@@ -195,18 +223,24 @@ impl CustomHeader {
         "text",
         &PropertyValue::Static("Enterprise Cloud Console".to_string()),
         TargetFramework::Iced,
-    ).expect("Multi-file patch should succeed");
+    )
+    .expect("Multi-file patch should succeed");
 
     assert!(report.applied_cleanly);
     assert_eq!(report.target_file, custom_header_path);
-    assert!(report.patched_source.contains("text(\"Enterprise Cloud Console\")"));
+    assert!(report
+        .patched_source
+        .contains("text(\"Enterprise Cloud Console\")"));
 
     // Write the patched source back to disk as daemon does
     fs::write(&report.target_file, &report.patched_source).unwrap();
 
     // 3. Verify that src/ui_generated.rs is 100% UNTOUCHED
     let ui_generated_after = fs::read_to_string(&ui_generated_path).unwrap();
-    assert_eq!(ui_generated_after, initial_ui_generated_code, "ui_generated.rs module declarations must remain untouched");
+    assert_eq!(
+        ui_generated_after, initial_ui_generated_code,
+        "ui_generated.rs module declarations must remain untouched"
+    );
 
     // 4. Verify that comments and impl methods in custom_header.rs are preserved
     let custom_header_after = fs::read_to_string(&custom_header_path).unwrap();

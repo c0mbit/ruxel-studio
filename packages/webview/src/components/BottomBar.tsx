@@ -30,6 +30,7 @@ export const BottomBar: FC<BottomBarProps> = ({
     const targetFramework = useEditorStore((state) => state.targetFramework);
     const setTargetFramework = useEditorStore((state) => state.setTargetFramework);
     const targetLanguage = useEditorStore((state) => state.targetLanguage);
+    const syncMode = useEditorStore((state) => state.syncMode);
     const collaborationEnabled = useEditorStore((state) => state.collaborationEnabled);
     const setIsThemeEditorOpen = useEditorStore((state) => state.setIsThemeEditorOpen);
     const setIsFigmaImportOpen = useEditorStore((state) => state.setIsFigmaImportOpen);
@@ -60,19 +61,19 @@ export const BottomBar: FC<BottomBarProps> = ({
     };
 
     const handleUndoClick = () => {
-        const popped = undo();
-        if (!popped) {
+        if (onUndo) {
+            onUndo();
             return;
         }
-        onUndo?.();
+        undo();
     };
 
     const handleRedoClick = () => {
-        const popped = redo();
-        if (!popped) {
+        if (onRedo) {
+            onRedo();
             return;
         }
-        onRedo?.();
+        redo();
     };
 
     const handleExportClick = () => {
@@ -381,7 +382,11 @@ export const BottomBar: FC<BottomBarProps> = ({
                         type="button"
                         onClick={handleExportClick}
                         className="flex items-center gap-1 px-2 py-0.5 hover:bg-zinc-800 text-xs text-emerald-400 transition-colors"
-                        title={`Export ${targetFramework} code to workspace`}
+                        title={
+                            syncMode === "review-diff"
+                                ? `Preview diff before applying ${targetFramework} code`
+                                : `Export ${targetFramework} code to workspace`
+                        }
                     >
                         <svg
                             className="w-3 h-3"
@@ -396,7 +401,9 @@ export const BottomBar: FC<BottomBarProps> = ({
                                 d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"
                             />
                         </svg>
-                        <span className="font-mono text-[11px] uppercase">Export</span>
+                        <span className="font-mono text-[11px] uppercase">
+                            {syncMode === "review-diff" ? "Diff" : "Export"}
+                        </span>
                     </button>
                 </div>
                 <button

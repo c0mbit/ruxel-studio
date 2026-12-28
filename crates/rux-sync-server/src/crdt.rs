@@ -1,8 +1,8 @@
+use rux_ast::document::RuxDocument;
 use std::sync::Arc;
-use yrs::{Doc, GetString, ReadTxn, StateVector, Text, TextRef, Transact, Update};
 use yrs::updates::decoder::Decode;
 use yrs::updates::encoder::Encode;
-use rux_ast::document::RuxDocument;
+use yrs::{Doc, GetString, ReadTxn, StateVector, Text, TextRef, Transact, Update};
 
 #[derive(Debug, Clone)]
 pub struct CrdtSession {

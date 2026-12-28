@@ -1,7 +1,7 @@
-use std::sync::Arc;
-use serde::{Deserialize, Serialize};
 use crate::error::AutopatchError;
 use crate::http::HttpTransport;
+use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum ChangeCategory {
@@ -168,7 +168,13 @@ impl DiffAnalyzer {
 
         let lower = line.to_lowercase();
         for &sym in &symbols {
-            if lower.contains(sym) && (lower.contains("new") || lower.contains("signature") || lower.contains("argument") || lower.contains("parameter") || lower.contains("takes")) {
+            if lower.contains(sym)
+                && (lower.contains("new")
+                    || lower.contains("signature")
+                    || lower.contains("argument")
+                    || lower.contains("parameter")
+                    || lower.contains("takes"))
+            {
                 return Some(BreakingChange {
                     category: ChangeCategory::Constructor,
                     symbol: sym.to_string(),
@@ -182,7 +188,11 @@ impl DiffAnalyzer {
 
     fn detect_macro_change(line: &str) -> Option<BreakingChange> {
         let lower = line.to_lowercase();
-        if lower.contains("rsx!") || lower.contains("view!") || lower.contains("widget!") || lower.contains("html!") {
+        if lower.contains("rsx!")
+            || lower.contains("view!")
+            || lower.contains("widget!")
+            || lower.contains("html!")
+        {
             let symbol = if lower.contains("rsx!") {
                 "rsx!".to_string()
             } else if lower.contains("view!") {
@@ -203,9 +213,19 @@ impl DiffAnalyzer {
 
     fn detect_trait_change(line: &str) -> Option<BreakingChange> {
         let lower = line.to_lowercase();
-        let traits = ["widget", "application", "element", "view", "component", "app"];
+        let traits = [
+            "widget",
+            "application",
+            "element",
+            "view",
+            "component",
+            "app",
+        ];
         for &t in &traits {
-            if lower.contains(&format!("trait {}", t)) || lower.contains(&format!("impl {}", t)) || lower.contains(&format!("{} trait", t)) {
+            if lower.contains(&format!("trait {}", t))
+                || lower.contains(&format!("impl {}", t))
+                || lower.contains(&format!("{} trait", t))
+            {
                 return Some(BreakingChange {
                     category: ChangeCategory::Trait,
                     symbol: t.to_string(),
@@ -219,7 +239,14 @@ impl DiffAnalyzer {
 
     fn detect_layout_change(line: &str) -> Option<BreakingChange> {
         let lower = line.to_lowercase();
-        let layout_keywords = ["length", "padding", "spacing", "alignment", "align_items", "justify_content"];
+        let layout_keywords = [
+            "length",
+            "padding",
+            "spacing",
+            "alignment",
+            "align_items",
+            "justify_content",
+        ];
         for &k in &layout_keywords {
             if lower.contains(k) {
                 return Some(BreakingChange {
@@ -233,4 +260,3 @@ impl DiffAnalyzer {
         None
     }
 }
-

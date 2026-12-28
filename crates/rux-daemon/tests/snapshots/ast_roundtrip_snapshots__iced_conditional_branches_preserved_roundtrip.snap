@@ -1,0 +1,16 @@
+---
+source: crates/rux-daemon/tests/ast_roundtrip_snapshots.rs
+expression: patched
+---
+pub fn view<'a>(state: &'a AppState) -> iced::Element<'a, UiMessage> {
+    column![
+        container(
+            match state.status {
+                Status::Loading => column![text("Fetching latest metrics...")],
+                Status::Error => column![text("Failed to load")],
+                Status::Success => column![text("All systems nominal")],
+            }
+        ),
+    ]
+    .into()
+}

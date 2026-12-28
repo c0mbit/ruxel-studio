@@ -274,6 +274,13 @@ export function extractInteractionGraph(
                 visit(child);
             }
         }
+        if (node.branches) {
+            for (const branch of node.branches) {
+                for (const child of branch.children) {
+                    visit(child);
+                }
+            }
+        }
     };
 
     visit(doc.root);
@@ -301,16 +308,39 @@ function updateNodeInTree(
     if (node.id === targetId) {
         return updater(node);
     }
-    if (!node.children || node.children.length === 0) {
-        return node;
-    }
     let changed = false;
-    const nextChildren = node.children.map((child) => {
-        const updated = updateNodeInTree(child, targetId, updater);
-        if (updated !== child) changed = true;
-        return updated;
-    });
-    return changed ? { ...node, children: nextChildren } : node;
+    let nextChildren = node.children;
+    if (node.children && node.children.length > 0) {
+        const mapped = node.children.map((child) => {
+            const updated = updateNodeInTree(child, targetId, updater);
+            if (updated !== child) changed = true;
+            return updated;
+        });
+        nextChildren = mapped;
+    }
+    let nextBranches = node.branches;
+    if (node.branches && node.branches.length > 0) {
+        const mappedBranches = node.branches.map((branch) => {
+            let branchChanged = false;
+            const mappedChildren = branch.children.map((child) => {
+                const updated = updateNodeInTree(child, targetId, updater);
+                if (updated !== child) {
+                    branchChanged = true;
+                    changed = true;
+                }
+                return updated;
+            });
+            return branchChanged ? { ...branch, children: mappedChildren } : branch;
+        });
+        nextBranches = mappedBranches;
+    }
+    return changed
+        ? {
+              ...node,
+              ...(nextChildren ? { children: nextChildren } : {}),
+              ...(nextBranches ? { branches: nextBranches } : {}),
+          }
+        : node;
 }
 
 export function wireWidgetEvent(

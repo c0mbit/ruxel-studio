@@ -1,10 +1,10 @@
+use crate::error::AutopatchError;
+use crate::llm::LlmPatchEngine;
+use crate::version_config::{AutopatchReport, FrameworkVersionsConfig};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
-use crate::error::AutopatchError;
-use crate::llm::LlmPatchEngine;
-use crate::version_config::{AutopatchReport, FrameworkVersionsConfig};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CommandOutput {
@@ -16,7 +16,11 @@ pub struct CommandOutput {
 
 pub trait CommandRunner: Send + Sync {
     fn run_cargo_check(&self, workspace_root: &Path) -> Result<CommandOutput, AutopatchError>;
-    fn run_cargo_test(&self, workspace_root: &Path, test_target: &str) -> Result<CommandOutput, AutopatchError>;
+    fn run_cargo_test(
+        &self,
+        workspace_root: &Path,
+        test_target: &str,
+    ) -> Result<CommandOutput, AutopatchError>;
 }
 
 pub struct DefaultCommandRunner;
@@ -55,7 +59,11 @@ impl CommandRunner for DefaultCommandRunner {
         })
     }
 
-    fn run_cargo_test(&self, workspace_root: &Path, test_target: &str) -> Result<CommandOutput, AutopatchError> {
+    fn run_cargo_test(
+        &self,
+        workspace_root: &Path,
+        test_target: &str,
+    ) -> Result<CommandOutput, AutopatchError> {
         let mut cmd = Command::new("cargo");
         cmd.arg("test")
             .arg("-p")
@@ -87,10 +95,7 @@ pub struct MockCommandRunner {
 }
 
 impl MockCommandRunner {
-    pub fn new(
-        check_responses: Vec<CommandOutput>,
-        test_responses: Vec<CommandOutput>,
-    ) -> Self {
+    pub fn new(check_responses: Vec<CommandOutput>, test_responses: Vec<CommandOutput>) -> Self {
         Self {
             check_responses: Mutex::new(check_responses),
             test_responses: Mutex::new(test_responses),
@@ -113,7 +118,11 @@ impl CommandRunner for MockCommandRunner {
         }
     }
 
-    fn run_cargo_test(&self, _workspace_root: &Path, _test_target: &str) -> Result<CommandOutput, AutopatchError> {
+    fn run_cargo_test(
+        &self,
+        _workspace_root: &Path,
+        _test_target: &str,
+    ) -> Result<CommandOutput, AutopatchError> {
         let mut responses = self.test_responses.lock().unwrap();
         if !responses.is_empty() {
             Ok(responses.remove(0))
@@ -206,7 +215,9 @@ impl SandboxVerifier {
                 }
             }
 
-            let test_output = self.runner.run_cargo_test(&self.workspace_root, test_target)?;
+            let test_output = self
+                .runner
+                .run_cargo_test(&self.workspace_root, test_target)?;
             if !test_output.success {
                 last_error = format!("cargo test failed:\n{}", test_output.stderr);
                 if attempts < self.max_retries {
@@ -339,4 +350,3 @@ pub fn bump_workspace_versions(workspace_root: &Path) -> Result<String, Autopatc
 
     Ok(new_version)
 }
-

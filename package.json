@@ -27,7 +27,7 @@
     "test": "npm --workspace=ruxel-studio test && npm --workspace=@ruxel/webview test",
     "verify:badges": "node scripts/verify-badges.mjs"
   },
-  "version": "0.7.1",
+  "version": "0.8.0",
   "workspaces": [
     "packages/shared-types",
     "packages/extension",

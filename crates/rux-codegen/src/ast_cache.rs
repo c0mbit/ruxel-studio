@@ -121,7 +121,8 @@ impl AstCache {
         if self.entries.len() >= self.max_entries && !self.entries.contains_key(&block_id) {
             // Prune oldest 25% of entries to prevent unbounded memory growth
             let prune_count = self.max_entries / 4;
-            let keys_to_remove: Vec<String> = self.entries.keys().take(prune_count).cloned().collect();
+            let keys_to_remove: Vec<String> =
+                self.entries.keys().take(prune_count).cloned().collect();
             for k in keys_to_remove {
                 self.entries.remove(&k);
             }
@@ -163,10 +164,10 @@ impl AstCache {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rux_ast::document::RuxDocument;
-    use rux_ast::widget::{PropertyValue, WidgetNode, WidgetProperties, WidgetType};
     use crate::plugin::TargetFramework;
     use crate::reverse_parser::ReverseParser;
+    use rux_ast::document::RuxDocument;
+    use rux_ast::widget::{PropertyValue, WidgetNode, WidgetProperties, WidgetType};
 
     fn create_test_doc() -> RuxDocument {
         let mut doc = RuxDocument::default();
@@ -193,6 +194,8 @@ mod tests {
                     bindings: Default::default(),
                     animations: Vec::new(),
                     children: Vec::new(),
+                    branches: Vec::new(),
+                    active_branch: None,
                 },
                 WidgetNode {
                     id: "lbl_title".to_string(),
@@ -207,8 +210,12 @@ mod tests {
                     bindings: Default::default(),
                     animations: Vec::new(),
                     children: Vec::new(),
+                    branches: Vec::new(),
+                    active_branch: None,
                 },
             ],
+            branches: Vec::new(),
+            active_branch: None,
         };
         doc
     }
@@ -301,7 +308,11 @@ mod tests {
 
         assert_eq!(rep2.patched_nodes_count, 1);
         assert_eq!(
-            doc.root.children[0].properties.text.as_ref().map(|t| t.as_str()),
+            doc.root.children[0]
+                .properties
+                .text
+                .as_ref()
+                .map(|t| t.as_str()),
             Some("Save Changes")
         );
         // Second run was a miss because the block changed
@@ -319,7 +330,11 @@ mod tests {
 
         // Adding 5th entry when capacity is 4 triggers pruning
         cache.update("block_5".to_string(), 105);
-        assert!(cache.len() <= 4, "Cache length {} should not exceed 4", cache.len());
+        assert!(
+            cache.len() <= 4,
+            "Cache length {} should not exceed 4",
+            cache.len()
+        );
     }
 
     #[test]

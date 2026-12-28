@@ -1,0 +1,33 @@
+---
+title: Prefabs and Canvas UX
+description: Save reusable Prefabs, use ScrollPane, TableView, Grid, TabPane and Tooltip widgets, Smart Guides and Redlines, and Quick Insert.
+---
+
+## Prefabs
+
+Save the current selection as a **Prefab** to reuse it as a component. Prefab names are normalized to PascalCase (a leading digit gets a `Prefab` prefix), and instances are placed as custom-type nodes. Prefabs generate reusable helpers or components for **Iced**, **egui**, **Dioxus**, and **Slint**.
+
+## Widget Coverage
+
+| Widget | Type id | Notes |
+| :--- | :--- | :--- |
+| ScrollPane | `scroll_pane` | `scroll_direction`: `vertical`, `horizontal`, or `both` |
+| TableView | `table_view` | Columns with `id`, `title`, `width` |
+| Grid | `grid` | Row and column tracks with gaps |
+| TabPane | `tab_pane` | `tabs` and `active_tab` |
+| Tooltip | `tooltip` | `tooltip_text`, `tooltip_position`: `top`, `bottom`, `left`, `right` |
+
+See the full [Widget Reference](/ruxel-studio/docs/reference/widgets/).
+
+## Smart Guides and Redlines
+
+The canvas toolbar toggle **smart guides and redlines** shows alignment guides while dragging and pixel distance indicators between the selected widget and its parent or hovered widget. Edges and centers also snap to sibling widgets.
+
+## Quick Insert
+
+Press `/` or `Ctrl+K` (`Cmd+K` on macOS) to open Quick Insert. Type to fuzzy-search widgets and prefabs, then press `Enter` to insert. The shortcut is ignored while you are typing in an input and while a modal is open.
+
+## Related Pages
+
+- [Canvas and Layout](/ruxel-studio/docs/workflows/canvas-and-layout/)
+- [Keyboard Shortcuts](/ruxel-studio/docs/reference/keyboard-shortcuts/)

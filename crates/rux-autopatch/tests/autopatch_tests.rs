@@ -1,10 +1,4 @@
-use std::collections::HashMap;
-use std::fs;
-use std::path::Path;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::Arc;
-use std::time::Duration;
-use rux_autopatch::analyzer::{ChangeCategory, DiffAnalyzer, DiffAnalysisReport};
+use rux_autopatch::analyzer::{ChangeCategory, DiffAnalysisReport, DiffAnalyzer};
 use rux_autopatch::http::{HttpResponse, MockHttpTransport};
 use rux_autopatch::llm::{
     extract_code_from_markdown, normalize_model, sanitize_zero_comments, LlmPatchEngine,
@@ -15,9 +9,13 @@ use rux_autopatch::sandbox::{
     bump_patch_version, CommandOutput, MockCommandRunner, SandboxVerifier,
 };
 use rux_autopatch::sync::SyncEngine;
-use rux_autopatch::version_config::{
-    AutopatchReport, FrameworkMeta, FrameworkVersionsConfig,
-};
+use rux_autopatch::version_config::{AutopatchReport, FrameworkMeta, FrameworkVersionsConfig};
+use std::collections::HashMap;
+use std::fs;
+use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
 
 #[test]
 fn test_semver_cleaning_and_comparison() {
@@ -94,10 +92,22 @@ fn test_diff_analyzer_heuristic_classification() {
     assert_eq!(report.from_version, "0.13.1");
     assert_eq!(report.to_version, "0.14.0");
 
-    let has_constructor = report.breaking_changes.iter().any(|c| c.category == ChangeCategory::Constructor);
-    let has_macro = report.breaking_changes.iter().any(|c| c.category == ChangeCategory::Macro);
-    let has_trait = report.breaking_changes.iter().any(|c| c.category == ChangeCategory::Trait);
-    let has_layout = report.breaking_changes.iter().any(|c| c.category == ChangeCategory::Layout);
+    let has_constructor = report
+        .breaking_changes
+        .iter()
+        .any(|c| c.category == ChangeCategory::Constructor);
+    let has_macro = report
+        .breaking_changes
+        .iter()
+        .any(|c| c.category == ChangeCategory::Macro);
+    let has_trait = report
+        .breaking_changes
+        .iter()
+        .any(|c| c.category == ChangeCategory::Trait);
+    let has_layout = report
+        .breaking_changes
+        .iter()
+        .any(|c| c.category == ChangeCategory::Layout);
 
     assert!(has_constructor);
     assert!(has_macro);
@@ -147,7 +157,11 @@ fn test_self_healing_compiler_loop_broken_attempt1_healed_attempt2() {
     let plugin_dir = temp_dir.join("plugins");
     fs::create_dir_all(&plugin_dir).unwrap();
     let plugin_file = plugin_dir.join("iced.rs");
-    fs::write(&plugin_file, "pub fn original_generator() -> bool { true }\n").unwrap();
+    fs::write(
+        &plugin_file,
+        "pub fn original_generator() -> bool { true }\n",
+    )
+    .unwrap();
 
     let check_responses = vec![
         CommandOutput {
@@ -164,14 +178,12 @@ fn test_self_healing_compiler_loop_broken_attempt1_healed_attempt2() {
         },
     ];
 
-    let test_responses = vec![
-        CommandOutput {
-            success: true,
-            exit_code: 0,
-            stdout: "test result: ok. 16 passed".to_string(),
-            stderr: String::new(),
-        },
-    ];
+    let test_responses = vec![CommandOutput {
+        success: true,
+        exit_code: 0,
+        stdout: "test result: ok. 16 passed".to_string(),
+        stderr: String::new(),
+    }];
 
     let runner = Arc::new(MockCommandRunner::new(check_responses, test_responses));
 
@@ -190,7 +202,9 @@ fn test_self_healing_compiler_loop_broken_attempt1_healed_attempt2() {
                 }
             ]
         });
-        Ok(HttpResponse::ok(serde_json::to_string(&healed_code_json).unwrap()))
+        Ok(HttpResponse::ok(
+            serde_json::to_string(&healed_code_json).unwrap(),
+        ))
     });
 
     let llm_engine = Arc::new(LlmPatchEngine::new(
@@ -205,7 +219,9 @@ fn test_self_healing_compiler_loop_broken_attempt1_healed_attempt2() {
     let initial_broken_code = "pub fn old_widget_fn() -> bool { false }\n";
     let rel_path = Path::new("plugins/iced.rs");
 
-    let result = sandbox.verify_and_heal(initial_broken_code, "iced", rel_path).unwrap();
+    let result = sandbox
+        .verify_and_heal(initial_broken_code, "iced", rel_path)
+        .unwrap();
 
     assert_eq!(result.attempts_used, 2);
     assert!(result.healed_code.contains("pub fn healed_widget_fn"));
@@ -253,7 +269,10 @@ fn test_version_config_persistence_and_reporting() {
     config.save_to_path(&config_path).unwrap();
 
     let mut loaded = FrameworkVersionsConfig::load_from_path(&config_path).unwrap();
-    assert_eq!(loaded.frameworks.get("iced").unwrap().current_version, "0.13.1");
+    assert_eq!(
+        loaded.frameworks.get("iced").unwrap().current_version,
+        "0.13.1"
+    );
 
     loaded.update_framework_version("iced", "0.14.0", "2026-11-05T22:00:00Z");
     loaded.record_report(AutopatchReport {
@@ -269,7 +288,10 @@ fn test_version_config_persistence_and_reporting() {
     loaded.save_to_path(&config_path).unwrap();
 
     let reloaded = FrameworkVersionsConfig::load_from_path(&config_path).unwrap();
-    assert_eq!(reloaded.frameworks.get("iced").unwrap().current_version, "0.14.0");
+    assert_eq!(
+        reloaded.frameworks.get("iced").unwrap().current_version,
+        "0.14.0"
+    );
     assert_eq!(reloaded.recent_reports.len(), 1);
     assert_eq!(reloaded.recent_reports[0].attempts, 2);
 
@@ -288,7 +310,10 @@ fn test_gemini_default_model_and_endpoint_resolution() {
         "gemini-3.5-flash-lite"
     );
     assert_eq!(
-        normalize_model(LlmProvider::Gemini, Some("models/gemini-3.5-pro".to_string())),
+        normalize_model(
+            LlmProvider::Gemini,
+            Some("models/gemini-3.5-pro".to_string())
+        ),
         "gemini-3.5-pro"
     );
 
@@ -396,7 +421,10 @@ fn test_llm_retries_on_503_and_recovers() {
     transport.add_handler(move |_method, _url, _body| {
         let current = attempts_clone.fetch_add(1, Ordering::SeqCst);
         if current < 2 {
-            Ok(HttpResponse::new(503, "{\"error\":{\"status\":\"UNAVAILABLE\"}}"))
+            Ok(HttpResponse::new(
+                503,
+                "{\"error\":{\"status\":\"UNAVAILABLE\"}}",
+            ))
         } else {
             let ok_json = serde_json::json!({
                 "candidates": [
@@ -450,7 +478,10 @@ fn test_llm_retries_on_429_and_exhausts_503() {
     transport_429.add_handler(move |_method, _url, _body| {
         let current = attempts_429_clone.fetch_add(1, Ordering::SeqCst);
         if current == 0 {
-            Ok(HttpResponse::new(429, "{\"error\":{\"status\":\"RESOURCE_EXHAUSTED\"}}"))
+            Ok(HttpResponse::new(
+                429,
+                "{\"error\":{\"status\":\"RESOURCE_EXHAUSTED\"}}",
+            ))
         } else {
             let ok_json = serde_json::json!({
                 "candidates": [
@@ -500,7 +531,10 @@ fn test_llm_retries_on_429_and_exhausts_503() {
     let transport_503 = Arc::new(MockHttpTransport::new());
     transport_503.add_handler(move |_method, _url, _body| {
         attempts_503_clone.fetch_add(1, Ordering::SeqCst);
-        Ok(HttpResponse::new(503, "{\"error\":{\"status\":\"UNAVAILABLE\"}}"))
+        Ok(HttpResponse::new(
+            503,
+            "{\"error\":{\"status\":\"UNAVAILABLE\"}}",
+        ))
     });
 
     let engine_503 = LlmPatchEngine::new(
@@ -569,7 +603,10 @@ fn test_pinned_framework_skipped_by_monitor_and_sync() {
     );
     let monitor = ReleaseMonitor::new(monitor_transport.clone(), None);
     let flet_meta = config.frameworks.get("flet").unwrap();
-    assert!(monitor.check_framework("flet", flet_meta).unwrap().is_none());
+    assert!(monitor
+        .check_framework("flet", flet_meta)
+        .unwrap()
+        .is_none());
     assert!(monitor.check_all(&config).unwrap().is_empty());
 
     let llm_calls = Arc::new(AtomicUsize::new(0));
@@ -589,7 +626,9 @@ fn test_pinned_framework_skipped_by_monitor_and_sync() {
         if method == "POST" {
             llm_calls_clone.fetch_add(1, Ordering::SeqCst);
         }
-        Err(rux_autopatch::error::AutopatchError::Http("unexpected call".to_string()))
+        Err(rux_autopatch::error::AutopatchError::Http(
+            "unexpected call".to_string(),
+        ))
     });
 
     let llm_engine = Arc::new(

@@ -133,9 +133,10 @@ export const WidgetLayoutHandles: FC<WidgetLayoutHandlesProps> = ({
             if (!dragMode) return;
             e.stopPropagation();
 
-            try {
-                (e.target as HTMLElement).releasePointerCapture(e.pointerId);
-            } catch {}
+            const targetEl = e.target as HTMLElement;
+            if (typeof targetEl.hasPointerCapture === "function" && targetEl.hasPointerCapture(e.pointerId)) {
+                targetEl.releasePointerCapture(e.pointerId);
+            }
 
             const deltaScreenX = e.clientX - startPosRef.current.x;
             const deltaScreenY = e.clientY - startPosRef.current.y;

@@ -15,6 +15,7 @@ import {
 } from "../utils/widgetFactory";
 import { AssetManager } from "./AssetManager";
 import { LocalizationDictionary } from "./LocalizationDictionary";
+import { createPrefabInstanceNode, deletePrefab, listPrefabs } from "../utils/prefabs";
 
 interface ComponentPaletteProps {
     readonly onDocumentChange?: (rawText: string, summary?: string) => void;
@@ -23,7 +24,7 @@ interface ComponentPaletteProps {
 export const ComponentPalette: FC<ComponentPaletteProps> = ({
     onDocumentChange,
 }) => {
-    const [activeTab, setActiveTab] = useState<"standard" | "cloud" | "assets" | "i18n">("standard");
+    const [activeTab, setActiveTab] = useState<"standard" | "prefabs" | "cloud" | "assets" | "i18n">("standard");
     const [searchQuery, setSearchQuery] = useState("");
     const [expandedCategories, setExpandedCategories] = useState<
         ReadonlySet<string>
@@ -32,7 +33,7 @@ export const ComponentPalette: FC<ComponentPaletteProps> = ({
     const document = useEditorStore((state) => state.document);
     const selectedNodeId = useEditorStore((state) => state.selectedNodeId);
     const setSelectedNodeId = useEditorStore((state) => state.setSelectedNodeId);
-    const { executeNodeMutation } = useDocumentMutation(onDocumentChange);
+    const { executeNodeMutation, executeDocumentMutation } = useDocumentMutation(onDocumentChange);
 
     const presets = usePresetStore((state) => state.presets);
     const isLoadingPresets = usePresetStore((state) => state.isLoading);
@@ -196,6 +197,18 @@ export const ComponentPalette: FC<ComponentPaletteProps> = ({
                     </button>
                     <button
                         type="button"
+                        onClick={() => setActiveTab("prefabs")}
+                        className={`flex-1 py-1 rounded text-[11px] font-medium transition-colors flex items-center justify-center gap-1 ${
+                            activeTab === "prefabs"
+                                ? "bg-indigo-600/30 text-indigo-300 border border-indigo-500/40"
+                                : "text-zinc-400 hover:text-zinc-200"
+                        }`}
+                    >
+                        <span>🧩</span>
+                        <span>Prefabs</span>
+                    </button>
+                    <button
+                        type="button"
                         onClick={() => setActiveTab("cloud")}
                         className={`flex-1 py-1 rounded text-[11px] font-medium transition-colors flex items-center justify-center gap-1 ${
                             activeTab === "cloud"
@@ -311,6 +324,97 @@ export const ComponentPalette: FC<ComponentPaletteProps> = ({
             <div className="flex-1 overflow-y-auto scrollbar-thin scrollbar-thumb-zinc-700">
                 {activeTab === "assets" ? (
                     <AssetManager onDocumentChange={onDocumentChange} />
+                ) : activeTab === "prefabs" ? (
+                    <div className="p-2 space-y-2">
+                        {(() => {
+                            const prefabs = document ? listPrefabs(document) : [];
+                            const q = searchQuery.trim().toLowerCase();
+                            const filtered = q
+                                ? prefabs.filter(
+                                      (p) =>
+                                          p.name.toLowerCase().includes(q) ||
+                                          (p.description ?? "").toLowerCase().includes(q)
+                                  )
+                                : prefabs;
+                            if (filtered.length === 0) {
+                                return (
+                                    <div className="p-4 text-center text-zinc-500 text-xs">
+                                        No saved prefabs yet. Select a widget and click &ldquo;Prefab&rdquo; in the Inspector.
+                                    </div>
+                                );
+                            }
+                            return filtered.map((prefab) => (
+                                <div
+                                    key={prefab.name}
+                                    draggable
+                                    onDragStart={(e) => {
+                                        e.dataTransfer.setData(
+                                            "application/ruxel-prefab-name",
+                                            prefab.name
+                                        );
+                                        e.dataTransfer.effectAllowed = "copy";
+                                    }}
+                                    onClick={() => {
+                                        if (!document) return;
+                                        const existingIds = collectAllIds(document.root);
+                                        const instance = createPrefabInstanceNode(
+                                            prefab.name,
+                                            existingIds
+                                        );
+                                        let targetParentId = document.root.id;
+                                        if (selectedNodeId) {
+                                            const selected = findNodeById(
+                                                document.root,
+                                                selectedNodeId
+                                            );
+                                            if (
+                                                selected &&
+                                                isContainerWidget(selected.widget_type)
+                                            ) {
+                                                targetParentId = selectedNodeId;
+                                            } else if (selectedNodeId !== document.root.id) {
+                                                const parent = findParentNode(
+                                                    document.root,
+                                                    selectedNodeId
+                                                );
+                                                if (parent) targetParentId = parent.id;
+                                            }
+                                        }
+                                        executeNodeMutation(
+                                            `Insert Prefab ${prefab.name}`,
+                                            (root) => insertChild(root, targetParentId, instance)
+                                        );
+                                        setSelectedNodeId(instance.id);
+                                    }}
+                                    className="p-2.5 rounded bg-zinc-950/80 border border-zinc-800 hover:border-indigo-500/60 cursor-pointer transition-colors group"
+                                >
+                                    <div className="flex items-center justify-between gap-2">
+                                        <span className="text-xs font-semibold text-indigo-300 font-mono truncate">
+                                            🧩 {prefab.name}
+                                        </span>
+                                        <button
+                                            type="button"
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                executeDocumentMutation(
+                                                    `Delete prefab ${prefab.name}`,
+                                                    (doc) => deletePrefab(doc, prefab.name)
+                                                );
+                                            }}
+                                            className="px-1.5 py-0.5 rounded bg-rose-950/60 hover:bg-rose-900/80 text-rose-300 text-[10px]"
+                                        >
+                                            Del
+                                        </button>
+                                    </div>
+                                    {prefab.description && (
+                                        <p className="text-[11px] text-zinc-400 mt-1 line-clamp-2">
+                                            {prefab.description}
+                                        </p>
+                                    )}
+                                </div>
+                            ));
+                        })()}
+                    </div>
                 ) : activeTab === "standard" ? (
                     filteredCategories.length === 0 ? (
                         <div className="px-3 py-6 text-center text-zinc-500 text-xs">

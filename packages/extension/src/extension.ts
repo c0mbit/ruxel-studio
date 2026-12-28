@@ -3,9 +3,14 @@ import * as vscode from "vscode";
 import { DOCS_URLS } from "@ruxel/shared-types";
 import { DaemonClient } from "./daemon/DaemonClient";
 import { SyncServerManager } from "./daemon/SyncServerManager";
+import {
+    DIFF_PREVIEW_SCHEME,
+    DiffPreviewContentProvider,
+} from "./editor/DiffPreviewContentProvider";
 import { RuxEditorProvider } from "./editor/RuxEditorProvider";
 
 let activeSyncServerManager: SyncServerManager | null = null;
+let activeDaemonClient: DaemonClient | null = null;
 
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
     const diagnosticCollection =
@@ -16,6 +21,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     context.subscriptions.push(outputChannel);
 
     const daemonClient = new DaemonClient(context, outputChannel);
+    activeDaemonClient = daemonClient;
     context.subscriptions.push(daemonClient);
 
     const syncServerManager = new SyncServerManager({
@@ -37,12 +43,22 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
     void daemonClient.start();
 
+    const diffContentProvider = new DiffPreviewContentProvider();
+    context.subscriptions.push(
+        diffContentProvider,
+        vscode.workspace.registerTextDocumentContentProvider(
+            DIFF_PREVIEW_SCHEME,
+            diffContentProvider
+        )
+    );
+
     const editorProvider = new RuxEditorProvider(
         context,
         daemonClient,
         diagnosticCollection,
         outputChannel,
-        syncServerManager
+        syncServerManager,
+        diffContentProvider
     );
 
     context.subscriptions.push(
@@ -253,6 +269,41 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     );
 
     context.subscriptions.push(
+        vscode.commands.registerCommand("ruxel.exportAgentWireframe", async () => {
+            const activeManager = editorProvider.getActiveManager();
+            if (activeManager) {
+                await activeManager.exportAgentWireframe(
+                    activeManager.getDocumentText(),
+                    "file",
+                    true
+                );
+                return;
+            }
+            const activeEditor = vscode.window.activeTextEditor;
+            if (!activeEditor || !activeEditor.document.fileName.endsWith(".rux")) {
+                void vscode.window.showWarningMessage(
+                    "No active .rux document to export wireframe from."
+                );
+                return;
+            }
+            try {
+                const res = await daemonClient.exportAgentWireframe({
+                    content: activeEditor.document.getText(),
+                });
+                await vscode.env.clipboard.writeText(res.json);
+                void vscode.window.showInformationMessage(
+                    "Ruxel Studio: Copied agent-readable wireframe JSON to clipboard."
+                );
+            } catch (error) {
+                const message = error instanceof Error ? error.message : String(error);
+                void vscode.window.showErrorMessage(
+                    `Ruxel Studio: Failed to export agent wireframe: ${message}`
+                );
+            }
+        })
+    );
+
+    context.subscriptions.push(
         vscode.commands.registerCommand("ruxel.openDocumentation", async () => {
             await vscode.env.openExternal(vscode.Uri.parse(DOCS_URLS.home));
         })
@@ -325,4 +376,6 @@ async function initializeTelemetry(
 export function deactivate(): void {
     activeSyncServerManager?.dispose();
     activeSyncServerManager = null;
+    activeDaemonClient?.dispose();
+    activeDaemonClient = null;
 }

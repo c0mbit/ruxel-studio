@@ -1,0 +1,375 @@
+{
+  "$schema": "https://ruxel.dev/schemas/rux-document.schema.json",
+  "schema_version": "1.0.0",
+  "version": "0.8.0",
+  "metadata": {
+    "schema_version": "1.0.0",
+    "app_name": "StudioShowcase",
+    "app_version": "0.8.0",
+    "target_frameworks": ["iced", "egui", "slint", "dioxus"],
+    "description": "Multi-screen v0.8.0 showcase fixture",
+    "authors": ["Ruxel Studio"],
+    "license": "MIT"
+  },
+  "window": {
+    "title": "Ruxel v0.8.0 Showcase",
+    "initial_width": 1200,
+    "initial_height": 800,
+    "resizable": true,
+    "scale_mode": "logical",
+    "transparent": false,
+    "decorations": true,
+    "always_on_top": false,
+    "fullscreen": false
+  },
+  "assets": {
+    "fonts": [],
+    "icons": [],
+    "images": []
+  },
+  "theme": {
+    "active_scheme": "dark",
+    "color_palettes": {
+      "light": {
+        "primary": "#2563EB",
+        "on_primary": "#FFFFFF",
+        "primary_container": "#DBEAFE",
+        "on_primary_container": "#1E3A8A",
+        "secondary": "#0891B2",
+        "on_secondary": "#FFFFFF",
+        "secondary_container": "#CFFAFE",
+        "on_secondary_container": "#164E63",
+        "tertiary": "#7C3AED",
+        "on_tertiary": "#FFFFFF",
+        "tertiary_container": "#EDE9FE",
+        "on_tertiary_container": "#4C1D95",
+        "error": "#DC2626",
+        "on_error": "#FFFFFF",
+        "error_container": "#FEE2E2",
+        "on_error_container": "#7F1D1D",
+        "surface": "#FFFFFF",
+        "on_surface": "#18181B",
+        "surface_variant": "#E4E4E7",
+        "on_surface_variant": "#3F3F46",
+        "outline": "#A1A1AA",
+        "outline_variant": "#D4D4D8",
+        "background": "#F4F4F5",
+        "on_background": "#09090B",
+        "inverse_surface": "#18181B",
+        "inverse_on_surface": "#F4F4F5",
+        "inverse_primary": "#60A5FA",
+        "scrim": "#000000",
+        "shadow": "#000000"
+      },
+      "dark": {
+        "primary": "#2563EB",
+        "on_primary": "#FFFFFF",
+        "primary_container": "#1E3A8A",
+        "on_primary_container": "#DBEAFE",
+        "secondary": "#0891B2",
+        "on_secondary": "#FFFFFF",
+        "secondary_container": "#164E63",
+        "on_secondary_container": "#CFFAFE",
+        "tertiary": "#A78BFA",
+        "on_tertiary": "#2E1065",
+        "tertiary_container": "#4C1D95",
+        "on_tertiary_container": "#EDE9FE",
+        "error": "#F87171",
+        "on_error": "#7F1D1D",
+        "error_container": "#991B1B",
+        "on_error_container": "#FEE2E2",
+        "surface": "#18181B",
+        "on_surface": "#F4F4F5",
+        "surface_variant": "#27272A",
+        "on_surface_variant": "#A1A1AA",
+        "outline": "#52525B",
+        "outline_variant": "#3F3F46",
+        "background": "#09090B",
+        "on_background": "#F4F4F5",
+        "inverse_surface": "#F4F4F5",
+        "inverse_on_surface": "#18181B",
+        "inverse_primary": "#2563EB",
+        "scrim": "#000000",
+        "shadow": "#000000"
+      }
+    },
+    "typography": {
+      "display_large": { "font_family": "system-ui", "font_weight": "bold", "font_size": 57, "line_height": 64, "letter_spacing": -0.25 },
+      "display_medium": { "font_family": "system-ui", "font_weight": "bold", "font_size": 45, "line_height": 52, "letter_spacing": 0 },
+      "display_small": { "font_family": "system-ui", "font_weight": "bold", "font_size": 36, "line_height": 44, "letter_spacing": 0 },
+      "headline_large": { "font_family": "system-ui", "font_weight": "normal", "font_size": 32, "line_height": 40, "letter_spacing": 0 },
+      "headline_medium": { "font_family": "system-ui", "font_weight": "normal", "font_size": 28, "line_height": 36, "letter_spacing": 0 },
+      "headline_small": { "font_family": "system-ui", "font_weight": "normal", "font_size": 24, "line_height": 32, "letter_spacing": 0 },
+      "title_large": { "font_family": "system-ui", "font_weight": "normal", "font_size": 22, "line_height": 28, "letter_spacing": 0 },
+      "title_medium": { "font_family": "system-ui", "font_weight": "medium", "font_size": 16, "line_height": 24, "letter_spacing": 0.15 },
+      "title_small": { "font_family": "system-ui", "font_weight": "medium", "font_size": 14, "line_height": 20, "letter_spacing": 0.1 },
+      "body_large": { "font_family": "system-ui", "font_weight": "normal", "font_size": 16, "line_height": 24, "letter_spacing": 0.5 },
+      "body_medium": { "font_family": "system-ui", "font_weight": "normal", "font_size": 14, "line_height": 20, "letter_spacing": 0.25 },
+      "body_small": { "font_family": "system-ui", "font_weight": "normal", "font_size": 12, "line_height": 16, "letter_spacing": 0.4 },
+      "label_large": { "font_family": "system-ui", "font_weight": "medium", "font_size": 14, "line_height": 20, "letter_spacing": 0.1 },
+      "label_medium": { "font_family": "system-ui", "font_weight": "medium", "font_size": 12, "line_height": 16, "letter_spacing": 0.5 },
+      "label_small": { "font_family": "system-ui", "font_weight": "medium", "font_size": 11, "line_height": 16, "letter_spacing": 0.5 }
+    },
+    "border_radii": { "none": 0, "sm": 6, "md": 10, "lg": 16, "xl": 24, "full": 9999 },
+    "shadows": [],
+    "spacing": { "none": 0, "xs": 4, "sm": 8, "md": 16, "lg": 24, "xl": 32, "xxl": 48 }
+  },
+  "components": {
+    "MetricCard": {
+      "name": "MetricCard",
+      "description": "Reusable metric summary tile",
+      "props": [],
+      "root": {
+        "id": "metric_card_root",
+        "widget_type": "v_box",
+        "properties": { "background_color": "surface", "corner_radius": 10 },
+        "children": [
+          {
+            "id": "metric_card_label",
+            "widget_type": "label",
+            "properties": { "text": { "type": "static", "value": "Active Users" } }
+          }
+        ]
+      }
+    }
+  },
+  "annotations": [
+    {
+      "id": "pin_1",
+      "widget_id": "status_switcher",
+      "note": "Ensure Loading and Error states share consistent padding",
+      "category": "spacing",
+      "resolved": false
+    }
+  ],
+  "active_screen": "dashboard",
+  "screens": [
+    {
+      "id": "dashboard",
+      "name": "Dashboard",
+      "route": "/",
+      "root": {
+        "id": "dashboard_root",
+        "widget_type": "scroll_pane",
+        "properties": { "scroll_direction": "vertical" },
+        "children": [
+          {
+            "id": "header_row",
+            "widget_type": "h_box",
+            "properties": { "spacing": 12 },
+            "children": [
+              {
+                "id": "page_title",
+                "widget_type": "label",
+                "properties": { "text": { "type": "static", "value": "Ruxel v0.8.0 Showcase" } }
+              },
+              {
+                "id": "open_settings_btn",
+                "widget_type": "button",
+                "properties": { "text": { "type": "static", "value": "Open Settings" } },
+                "events": {
+                  "on_click": {
+                    "handler_name": "open_settings",
+                    "navigate_to": "settings"
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "id": "main_tabs",
+            "widget_type": "tab_pane",
+            "properties": { "tabs": ["Overview", "Activity"], "active_tab": 0 },
+            "children": [
+              {
+                "id": "overview_grid",
+                "widget_type": "grid",
+                "properties": { "grid_columns": 2 },
+                "children": [
+                  {
+                    "id": "metric_instance_1",
+                    "widget_type": "custom_component",
+                    "properties": { "custom_type": "MetricCard" }
+                  },
+                  {
+                    "id": "status_tooltip",
+                    "widget_type": "tooltip",
+                    "properties": { "tooltip_text": "Live sync status", "tooltip_position": "bottom" },
+                    "children": [
+                      {
+                        "id": "status_switcher",
+                        "widget_type": "conditional_node",
+                        "properties": { "condition": "state.load_state" },
+                        "active_branch": "loading",
+                        "branches": [
+                          {
+                            "id": "loading",
+                            "label": "Loading",
+                            "children": [
+                              {
+                                "id": "loading_label",
+                                "widget_type": "label",
+                                "properties": { "text": { "type": "static", "value": "Loading..." } }
+                              }
+                            ]
+                          },
+                          {
+                            "id": "error",
+                            "label": "Error",
+                            "children": [
+                              {
+                                "id": "error_label",
+                                "widget_type": "label",
+                                "properties": { "text": { "type": "static", "value": "Failed to load" } }
+                              }
+                            ]
+                          },
+                          {
+                            "id": "success",
+                            "label": "Success",
+                            "children": [
+                              {
+                                "id": "success_label",
+                                "widget_type": "label",
+                                "properties": { "text": { "type": "static", "value": "Ready" } }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "settings",
+      "name": "Settings",
+      "route": "/settings",
+      "root": {
+        "id": "settings_root",
+        "widget_type": "v_box",
+        "properties": { "spacing": 12 },
+        "children": [
+          {
+            "id": "settings_title",
+            "widget_type": "label",
+            "properties": { "text": { "type": "static", "value": "Application Settings" } }
+          },
+          {
+            "id": "back_btn",
+            "widget_type": "button",
+            "properties": { "text": { "type": "static", "value": "Back" } },
+            "events": {
+              "on_click": {
+                "handler_name": "navigate_back",
+                "navigate_to": "pop"
+              }
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "root": {
+    "id": "dashboard_root",
+    "widget_type": "scroll_pane",
+    "properties": { "scroll_direction": "vertical" },
+    "children": [
+      {
+        "id": "header_row",
+        "widget_type": "h_box",
+        "properties": { "spacing": 12 },
+        "children": [
+          {
+            "id": "page_title",
+            "widget_type": "label",
+            "properties": { "text": { "type": "static", "value": "Ruxel v0.8.0 Showcase" } }
+          },
+          {
+            "id": "open_settings_btn",
+            "widget_type": "button",
+            "properties": { "text": { "type": "static", "value": "Open Settings" } },
+            "events": {
+              "on_click": {
+                "handler_name": "open_settings",
+                "navigate_to": "settings"
+              }
+            }
+          }
+        ]
+      },
+      {
+        "id": "main_tabs",
+        "widget_type": "tab_pane",
+        "properties": { "tabs": ["Overview", "Activity"], "active_tab": 0 },
+        "children": [
+          {
+            "id": "overview_grid",
+            "widget_type": "grid",
+            "properties": { "grid_columns": 2 },
+            "children": [
+              {
+                "id": "metric_instance_1",
+                "widget_type": "custom_component",
+                "properties": { "custom_type": "MetricCard" }
+              },
+              {
+                "id": "status_tooltip",
+                "widget_type": "tooltip",
+                "properties": { "tooltip_text": "Live sync status", "tooltip_position": "bottom" },
+                "children": [
+                  {
+                    "id": "status_switcher",
+                    "widget_type": "conditional_node",
+                    "properties": { "condition": "state.load_state" },
+                    "active_branch": "loading",
+                    "branches": [
+                      {
+                        "id": "loading",
+                        "label": "Loading",
+                        "children": [
+                          {
+                            "id": "loading_label",
+                            "widget_type": "label",
+                            "properties": { "text": { "type": "static", "value": "Loading..." } }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "error",
+                        "label": "Error",
+                        "children": [
+                          {
+                            "id": "error_label",
+                            "widget_type": "label",
+                            "properties": { "text": { "type": "static", "value": "Failed to load" } }
+                          }
+                        ]
+                      },
+                      {
+                        "id": "success",
+                        "label": "Success",
+                        "children": [
+                          {
+                            "id": "success_label",
+                            "widget_type": "label",
+                            "properties": { "text": { "type": "static", "value": "Ready" } }
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

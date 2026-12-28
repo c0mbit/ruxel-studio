@@ -505,7 +505,12 @@ const TreeNodeRow: FC<TreeNodeRowProps> = ({
     onJumpToCode,
     isRoot,
 }) => {
-    const hasChildren = (node.children?.length ?? 0) > 0;
+    const branchChildren = node.branches?.flatMap((b) => b.children) ?? [];
+    const displayChildren =
+        node.widget_type === "conditional_node" && branchChildren.length > 0
+            ? branchChildren
+            : node.children ?? [];
+    const hasChildren = displayChildren.length > 0;
     const isExpanded = expandedNodes.has(node.id) || (isRoot === true);
     const isSelected = selectedNodeId === node.id;
     const isHidden = node.properties?.visible === false;
@@ -752,7 +757,7 @@ const TreeNodeRow: FC<TreeNodeRowProps> = ({
 
             {isExpanded &&
                 hasChildren &&
-                node.children!.map((child) => (
+                displayChildren.map((child) => (
                     <TreeNodeRow
                         key={child.id}
                         node={child}

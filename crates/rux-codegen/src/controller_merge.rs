@@ -1,5 +1,5 @@
-use std::collections::{BTreeMap, HashSet};
 use quote::quote;
+use std::collections::{BTreeMap, HashSet};
 use syn::{parse_quote, File, ImplItem, ImplItemFn, Item, ItemImpl, ItemStruct};
 
 use crate::error::CodegenError;

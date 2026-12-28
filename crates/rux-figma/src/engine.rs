@@ -87,21 +87,14 @@ impl FigmaEngine {
         };
 
         let root_figma_node = target_node.ok_or_else(|| {
-            FigmaError::NodeNotFound(
-                effective_node_id
-                    .unwrap_or("default root node")
-                    .to_string(),
-            )
+            FigmaError::NodeNotFound(effective_node_id.unwrap_or("default root node").to_string())
         })?;
 
         let downloader = AssetDownloader::new(&client, &file_key, params.project_dir);
         let assets_report = downloader.extract_and_download(root_figma_node)?;
 
-        let (document, node_count) = self.build_rux_document(
-            &nodes_response.name,
-            root_figma_node,
-            assets_report.clone(),
-        )?;
+        let (document, node_count) =
+            self.build_rux_document(&nodes_response.name, root_figma_node, assets_report.clone())?;
 
         Ok(FigmaImportEngineResult {
             document,
@@ -114,12 +107,19 @@ impl FigmaEngine {
     pub fn import_from_json(&self, json_str: &str) -> Result<FigmaImportEngineResult, FigmaError> {
         let trimmed = json_str.trim();
         if trimmed.is_empty() {
-            return Err(FigmaError::InvalidJson("Empty Figma JSON input".to_string()));
+            return Err(FigmaError::InvalidJson(
+                "Empty Figma JSON input".to_string(),
+            ));
         }
 
         if let Ok(node) = serde_json::from_str::<FigmaNode>(trimmed) {
-            let name = if node.name.is_empty() { "FigmaImport" } else { &node.name };
-            let (doc, count) = self.build_rux_document(name, &node, DownloadedAssetsReport::default())?;
+            let name = if node.name.is_empty() {
+                "FigmaImport"
+            } else {
+                &node.name
+            };
+            let (doc, count) =
+                self.build_rux_document(name, &node, DownloadedAssetsReport::default())?;
             return Ok(FigmaImportEngineResult {
                 document: doc,
                 imported_node_count: count,
@@ -131,10 +131,12 @@ impl FigmaEngine {
         let val: serde_json::Value = serde_json::from_str(trimmed)
             .map_err(|e| FigmaError::InvalidJson(format!("Invalid Figma JSON: {}", e)))?;
 
-        let (name, node) = Self::extract_figma_node_from_value(&val)
-            .ok_or_else(|| FigmaError::InvalidJson("Could not locate valid Figma node in JSON payload".to_string()))?;
+        let (name, node) = Self::extract_figma_node_from_value(&val).ok_or_else(|| {
+            FigmaError::InvalidJson("Could not locate valid Figma node in JSON payload".to_string())
+        })?;
 
-        let (doc, count) = self.build_rux_document(&name, &node, DownloadedAssetsReport::default())?;
+        let (doc, count) =
+            self.build_rux_document(&name, &node, DownloadedAssetsReport::default())?;
         Ok(FigmaImportEngineResult {
             document: doc,
             imported_node_count: count,
@@ -146,7 +148,11 @@ impl FigmaEngine {
     fn extract_figma_node_from_value(val: &serde_json::Value) -> Option<(String, FigmaNode)> {
         if let Some(doc_val) = val.get("document") {
             if let Ok(node) = serde_json::from_value::<FigmaNode>(doc_val.clone()) {
-                let name = val.get("name").and_then(|v| v.as_str()).unwrap_or(&node.name).to_string();
+                let name = val
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or(&node.name)
+                    .to_string();
                 return Some((name, node));
             }
         }
@@ -155,7 +161,11 @@ impl FigmaEngine {
             for (_, wrapper_val) in nodes_obj {
                 if let Some(doc_val) = wrapper_val.get("document") {
                     if let Ok(node) = serde_json::from_value::<FigmaNode>(doc_val.clone()) {
-                        let name = val.get("name").and_then(|v| v.as_str()).unwrap_or(&node.name).to_string();
+                        let name = val
+                            .get("name")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or(&node.name)
+                            .to_string();
                         return Some((name, node));
                     }
                 }
@@ -164,13 +174,21 @@ impl FigmaEngine {
 
         if let Some(node_val) = val.get("node") {
             if let Ok(node) = serde_json::from_value::<FigmaNode>(node_val.clone()) {
-                let name = val.get("name").and_then(|v| v.as_str()).unwrap_or(&node.name).to_string();
+                let name = val
+                    .get("name")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or(&node.name)
+                    .to_string();
                 return Some((name, node));
             }
         }
 
         if let Ok(node) = serde_json::from_value::<FigmaNode>(val.clone()) {
-            let name = if node.name.is_empty() { "FigmaImport".to_string() } else { node.name.clone() };
+            let name = if node.name.is_empty() {
+                "FigmaImport".to_string()
+            } else {
+                node.name.clone()
+            };
             return Some((name, node));
         }
 
@@ -249,6 +267,9 @@ impl FigmaEngine {
             theme,
             root: root_widget,
             components: std::collections::BTreeMap::new(),
+            annotations: Vec::new(),
+            screens: Vec::new(),
+            active_screen: None,
         };
 
         Ok((document, total_nodes))
@@ -278,10 +299,15 @@ impl FigmaEngine {
                 bindings: WidgetBindings::default(),
                 animations: Vec::new(),
                 children: Vec::new(),
+                branches: Vec::new(),
+                active_branch: None,
             };
         }
 
-        let is_auto_layout = matches!(node.layout_mode.as_deref(), Some("HORIZONTAL") | Some("VERTICAL"));
+        let is_auto_layout = matches!(
+            node.layout_mode.as_deref(),
+            Some("HORIZONTAL") | Some("VERTICAL")
+        );
 
         let children = if is_auto_layout {
             node.children
@@ -328,6 +354,8 @@ impl FigmaEngine {
             bindings: WidgetBindings::default(),
             animations: Vec::new(),
             children,
+            branches: Vec::new(),
+            active_branch: None,
         }
     }
 
@@ -336,7 +364,10 @@ impl FigmaEngine {
         for ch in name.chars() {
             if ch.is_ascii_alphanumeric() {
                 clean.push(ch.to_ascii_lowercase());
-            } else if (ch == '_' || ch == '-' || ch == ' ') && !clean.ends_with('_') && !clean.is_empty() {
+            } else if (ch == '_' || ch == '-' || ch == ' ')
+                && !clean.ends_with('_')
+                && !clean.is_empty()
+            {
                 clean.push('_');
             }
         }

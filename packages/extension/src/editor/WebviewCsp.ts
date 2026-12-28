@@ -87,6 +87,8 @@ export function buildWebviewCsp(
 
     return [
         "default-src 'none'",
+        "base-uri 'none'",
+        "form-action 'none'",
         `img-src ${cspSource} https: data: blob:`,
         `style-src ${cspSource} 'unsafe-inline'`,
         `script-src 'nonce-${nonce}' ${cspSource}`,

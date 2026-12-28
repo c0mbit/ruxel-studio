@@ -1,4 +1,3 @@
-use std::sync::Arc;
 use axum::{
     extract::{Path, State},
     http::StatusCode,
@@ -6,6 +5,7 @@ use axum::{
     routing::get,
     Json, Router,
 };
+use std::sync::Arc;
 use tower_http::cors::{Any, CorsLayer};
 
 use crate::{
@@ -29,8 +29,14 @@ pub fn create_app(state: Arc<AppState>) -> Router {
     Router::new()
         .route("/health", get(health_handler))
         .route("/ws", get(ws_handler))
-        .route("/api/presets", get(list_presets_handler).post(create_preset_handler))
-        .route("/api/presets/{id}", get(get_preset_handler).delete(delete_preset_handler))
+        .route(
+            "/api/presets",
+            get(list_presets_handler).post(create_preset_handler),
+        )
+        .route(
+            "/api/presets/{id}",
+            get(get_preset_handler).delete(delete_preset_handler),
+        )
         .layer(cors)
         .with_state(state)
 }
@@ -39,7 +45,7 @@ async fn health_handler() -> impl IntoResponse {
     Json(HealthResponse {
         status: "ok".to_string(),
         service: "rux-sync-server".to_string(),
-        version: "0.1.0".to_string(),
+        version: env!("CARGO_PKG_VERSION").to_string(),
     })
 }
 

@@ -58,8 +58,9 @@ impl WasmCompiler {
 
     pub fn new_with_port(preferred_port: Option<u16>) -> Result<Self, std::io::Error> {
         let listener = match preferred_port {
-            Some(p) if p > 0 => TcpListener::bind(("127.0.0.1", p))
-                .or_else(|_| TcpListener::bind("127.0.0.1:0"))?,
+            Some(p) if p > 0 => {
+                TcpListener::bind(("127.0.0.1", p)).or_else(|_| TcpListener::bind("127.0.0.1:0"))?
+            }
             _ => TcpListener::bind("127.0.0.1:0")?,
         };
         let port = listener.local_addr()?.port();
@@ -107,11 +108,11 @@ impl WasmCompiler {
     }
 
     pub fn status(&self) -> WasmPreviewStatus {
-        let state = self.server_state.read().unwrap();
+        let state = self.server_state.read().unwrap_or_else(|e| e.into_inner());
         let last_build_ms = self
             .last_build
             .lock()
-            .unwrap()
+            .unwrap_or_else(|e| e.into_inner())
             .as_ref()
             .map(|b| b.build_time_ms)
             .unwrap_or(0);
@@ -125,11 +126,7 @@ impl WasmCompiler {
         }
     }
 
-    pub fn compile(
-        &self,
-        doc: &RuxDocument,
-        target_framework: Option<&str>,
-    ) -> WasmBuildResult {
+    pub fn compile(&self, doc: &RuxDocument, target_framework: Option<&str>) -> WasmBuildResult {
         let start_time = Instant::now();
         let fw = target_framework.unwrap_or("egui");
 
@@ -210,7 +207,7 @@ impl WasmCompiler {
         let title = &doc.window.title;
 
         {
-            let mut state = self.server_state.write().unwrap();
+            let mut state = self.server_state.write().unwrap_or_else(|e| e.into_inner());
             state.html_content = Self::generate_default_html(width, height, title);
             state.js_content = Self::generate_enhanced_js(doc);
             state.wasm_bytes = wasm_binary.clone();
@@ -234,7 +231,7 @@ impl WasmCompiler {
             },
         };
 
-        *self.last_build.lock().unwrap() = Some(result.clone());
+        *self.last_build.lock().unwrap_or_else(|e| e.into_inner()) = Some(result.clone());
         result
     }
 
@@ -266,7 +263,7 @@ impl WasmCompiler {
         match clean_path {
             "/" | "/preview" | "/preview/" | "/preview/index.html" => {
                 let html = {
-                    let guard = state.read().unwrap();
+                    let guard = state.read().unwrap_or_else(|e| e.into_inner());
                     guard.html_content.clone()
                 };
                 let bytes = html.as_bytes();
@@ -281,7 +278,7 @@ impl WasmCompiler {
             }
             "/preview/app.wasm" | "/app.wasm" => {
                 let wasm = {
-                    let guard = state.read().unwrap();
+                    let guard = state.read().unwrap_or_else(|e| e.into_inner());
                     guard.wasm_bytes.clone()
                 };
                 let header = format!(
@@ -295,7 +292,7 @@ impl WasmCompiler {
             }
             "/preview/wasm_runner.js" | "/wasm_runner.js" => {
                 let js = {
-                    let guard = state.read().unwrap();
+                    let guard = state.read().unwrap_or_else(|e| e.into_inner());
                     guard.js_content.clone()
                 };
                 let bytes = js.as_bytes();
@@ -331,13 +328,11 @@ impl WasmCompiler {
     }
 
     pub fn get_bundle_files(&self) -> WasmBundleFiles {
-        let guard = self.server_state.read().unwrap();
+        let guard = self.server_state.read().unwrap_or_else(|e| e.into_inner());
         let html = guard
             .html_content
             .replace("/preview/wasm_runner.js", "./wasm_runner.js");
-        let js = guard
-            .js_content
-            .replace("/preview/app.wasm", "./app.wasm");
+        let js = guard.js_content.replace("/preview/app.wasm", "./app.wasm");
         let wasm_base64 = BASE64_STANDARD.encode(&guard.wasm_bytes);
         WasmBundleFiles {
             html,
@@ -368,7 +363,8 @@ serde_json = "1.0"
     }
 
     fn generate_wasm_lib_rs(doc: &RuxDocument, _framework: &str) -> String {
-        let title = &doc.window.title;
+        let title_literal = serde_json::to_string(&doc.window.title)
+            .unwrap_or_else(|_| "\"Ruxel App\"".to_string());
         let width = doc.window.initial_width;
         let height = doc.window.initial_height;
 
@@ -387,7 +383,7 @@ impl RuxWasmApp {{
     #[wasm_bindgen(constructor)]
     pub fn new() -> Self {{
         Self {{
-            title: "{}".to_string(),
+            title: {}.to_string(),
             width: {:.1},
             height: {:.1},
         }}
@@ -409,17 +405,15 @@ impl RuxWasmApp {{
     }}
 }}
 "#,
-            title, width, height
+            title_literal, width, height
         )
     }
 
     fn generate_fallback_wasm() -> Vec<u8> {
         vec![
-            0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00,
-            0x01, 0x05, 0x01, 0x60, 0x00, 0x01, 0x7f,
-            0x03, 0x02, 0x01, 0x00,
-            0x07, 0x08, 0x01, 0x04, 0x6d, 0x61, 0x69, 0x6e, 0x00, 0x00,
-            0x0a, 0x06, 0x01, 0x04, 0x00, 0x41, 0x2a, 0x0f, 0x0b,
+            0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0x01, 0x05, 0x01, 0x60, 0x00, 0x01,
+            0x7f, 0x03, 0x02, 0x01, 0x00, 0x07, 0x08, 0x01, 0x04, 0x6d, 0x61, 0x69, 0x6e, 0x00,
+            0x00, 0x0a, 0x06, 0x01, 0x04, 0x00, 0x41, 0x2a, 0x0f, 0x0b,
         ]
     }
 
@@ -427,7 +421,17 @@ impl RuxWasmApp {{
         Self::generate_fallback_wasm()
     }
 
+    fn escape_html(input: &str) -> String {
+        input
+            .replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+            .replace('"', "&quot;")
+            .replace('\'', "&#39;")
+    }
+
     fn generate_default_html(width: u32, height: u32, title: &str) -> String {
+        let escaped_title = Self::escape_html(title);
         format!(
             r#"<!DOCTYPE html>
 <html lang="en">
@@ -506,7 +510,7 @@ impl RuxWasmApp {{
     <script src="/preview/wasm_runner.js"></script>
 </body>
 </html>"#,
-            title, width, height, width, height
+            escaped_title, width, height, width, height
         )
     }
 
@@ -540,7 +544,9 @@ impl RuxWasmApp {{
     }
 
     fn generate_enhanced_js(doc: &RuxDocument) -> String {
-        let doc_json = serde_json::to_string(doc).unwrap_or_else(|_| "{}".to_string());
+        let doc_json = serde_json::to_string(doc)
+            .unwrap_or_else(|_| "{}".to_string())
+            .replace('<', "\\u003c");
         format!(
             r###"
 (async function() {{
@@ -697,6 +703,24 @@ mod tests {
     use std::net::TcpStream;
 
     #[test]
+    fn test_wasm_preview_html_and_js_escape_hostile_title() {
+        let html =
+            WasmCompiler::generate_default_html(800, 600, "</title><script>alert('xss')</script>");
+        assert!(!html.contains("<script>alert"));
+        assert!(html.contains("&lt;/title&gt;&lt;script&gt;alert(&#39;xss&#39;)&lt;/script&gt;"));
+
+        let mut doc = RuxDocument::default();
+        doc.window.title = "</script><script>alert(1)</script>".to_string();
+        let js = WasmCompiler::generate_enhanced_js(&doc);
+        assert!(!js.contains("</script>"));
+        assert!(js.contains("\\u003c/script>"));
+
+        let normal_html = WasmCompiler::generate_default_html(800, 600, "Save & Continue");
+        assert!(normal_html.contains("Save &amp; Continue"));
+        assert!(!normal_html.contains("&amp;amp;"));
+    }
+
+    #[test]
     fn test_wasm_compiler_reuses_single_bound_port_and_serves_assets() {
         let compiler = WasmCompiler::new().expect("WasmCompiler must bind localhost port");
         let initial_port = compiler.port();
@@ -712,7 +736,10 @@ mod tests {
         let first = compiler.compile(&doc, Some("egui"));
         assert!(first.success);
         assert_eq!(compiler.port(), initial_port);
-        assert_eq!(first.preview_url, format!("http://127.0.0.1:{}/preview", initial_port));
+        assert_eq!(
+            first.preview_url,
+            format!("http://127.0.0.1:{}/preview", initial_port)
+        );
 
         doc.window.title = "UpdatedPortApp".to_string();
         let second = compiler.compile(&doc, Some("dioxus"));
@@ -720,7 +747,8 @@ mod tests {
         assert_eq!(compiler.port(), initial_port);
         assert_eq!(second.preview_url, first.preview_url);
 
-        let mut stream = TcpStream::connect(("127.0.0.1", initial_port)).expect("HTTP server reachable");
+        let mut stream =
+            TcpStream::connect(("127.0.0.1", initial_port)).expect("HTTP server reachable");
         stream
             .write_all(b"GET /status HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
             .unwrap();
@@ -735,7 +763,9 @@ mod tests {
         assert!(!bundle.html.contains("/preview/wasm_runner.js"));
         assert!(bundle.js.contains("./app.wasm"));
         assert!(bundle.js.contains("UpdatedPortApp"));
-        let decoded = BASE64_STANDARD.decode(&bundle.wasm_base64).expect("Valid base64 wasm");
+        let decoded = BASE64_STANDARD
+            .decode(&bundle.wasm_base64)
+            .expect("Valid base64 wasm");
         assert!(decoded.starts_with(&[0x00, 0x61, 0x73, 0x6d]));
     }
 

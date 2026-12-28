@@ -20,6 +20,8 @@ fn create_test_node(id: &str, widget_type: WidgetType) -> WidgetNode {
         bindings: WidgetBindings::default(),
         animations: Vec::new(),
         children: Vec::new(),
+        branches: Vec::new(),
+        active_branch: None,
     }
 }
 
@@ -115,7 +117,7 @@ pub fn view<'a>(state: &'a AppState) -> iced::Element<'a, UiMessage> {
 #[test]
 fn test_ast_patcher_localized_replacement_and_append() {
     let original = "let a = \"old_value\"; // Important comment\nlet b = 10;";
-    
+
     // Replace "old_value" -> "new_value"
     let patch = SourcePatch {
         range: 8..19,
@@ -124,7 +126,10 @@ fn test_ast_patcher_localized_replacement_and_append() {
 
     let span_map = SourceSpanMap::new(original);
     let result = span_map.apply_patches(vec![patch]).unwrap();
-    assert_eq!(result, "let a = \"new_value\"; // Important comment\nlet b = 10;");
+    assert_eq!(
+        result,
+        "let a = \"new_value\"; // Important comment\nlet b = 10;"
+    );
 }
 
 /// DIRECTIVE 2 TEST: Distinguishing `self.counter` binding vs `"counter"` string literal
@@ -143,13 +148,24 @@ fn test_distinguish_binding_vs_static_string() {
     "#;
 
     let mut doc_static = create_sample_document();
-    let report_static = ReverseParser::patch_document(&mut doc_static, code_static, Some(TargetFramework::Iced))
-        .expect("Static code must parse");
+    let report_static =
+        ReverseParser::patch_document(&mut doc_static, code_static, Some(TargetFramework::Iced))
+            .expect("Static code must parse");
 
     assert_eq!(report_static.patched_nodes_count, 1);
-    let val_static = doc_static.root.children[0].properties.text.as_ref().unwrap();
-    assert!(val_static.is_static(), "Literal string must be detected as Static");
-    assert!(!val_static.is_binding(), "Literal string must NOT be detected as Binding");
+    let val_static = doc_static.root.children[0]
+        .properties
+        .text
+        .as_ref()
+        .unwrap();
+    assert!(
+        val_static.is_static(),
+        "Literal string must be detected as Static"
+    );
+    assert!(
+        !val_static.is_binding(),
+        "Literal string must NOT be detected as Binding"
+    );
     assert_eq!(val_static.as_str(), "counter");
 
     // 2. Field access binding in Iced: self.counter
@@ -165,13 +181,24 @@ fn test_distinguish_binding_vs_static_string() {
     "#;
 
     let mut doc_binding = create_sample_document();
-    let report_binding = ReverseParser::patch_document(&mut doc_binding, code_binding, Some(TargetFramework::Iced))
-        .expect("Binding code must parse");
+    let report_binding =
+        ReverseParser::patch_document(&mut doc_binding, code_binding, Some(TargetFramework::Iced))
+            .expect("Binding code must parse");
 
     assert_eq!(report_binding.patched_nodes_count, 1);
-    let val_binding = doc_binding.root.children[0].properties.text.as_ref().unwrap();
-    assert!(val_binding.is_binding(), "self.counter must be detected as Binding");
-    assert!(!val_binding.is_static(), "self.counter must NOT be detected as Static");
+    let val_binding = doc_binding.root.children[0]
+        .properties
+        .text
+        .as_ref()
+        .unwrap();
+    assert!(
+        val_binding.is_binding(),
+        "self.counter must be detected as Binding"
+    );
+    assert!(
+        !val_binding.is_static(),
+        "self.counter must NOT be detected as Static"
+    );
     assert_eq!(val_binding.as_str(), "self.counter");
 
     // 3. Deep path binding: self.state.user_profile.name
@@ -187,8 +214,12 @@ fn test_distinguish_binding_vs_static_string() {
     "#;
 
     let mut doc_deep = create_sample_document();
-    ReverseParser::patch_document(&mut doc_deep, code_deep_binding, Some(TargetFramework::Iced))
-        .expect("Deep binding must parse");
+    ReverseParser::patch_document(
+        &mut doc_deep,
+        code_deep_binding,
+        Some(TargetFramework::Iced),
+    )
+    .expect("Deep binding must parse");
 
     let val_deep = doc_deep.root.children[0].properties.text.as_ref().unwrap();
     assert!(val_deep.is_binding());
@@ -197,10 +228,15 @@ fn test_distinguish_binding_vs_static_string() {
     // 4. Roundtrip codegen check: PropertyValue::Binding generates self.counter without quotes
     let plugin = IcedPlugin::new();
     let mut doc_to_gen = create_sample_document();
-    doc_to_gen.root.children[0].properties.text = Some(PropertyValue::Binding("self.counter".to_string()));
-    let output = plugin.generate(&doc_to_gen, &[], &[], None, &CodegenOptions::default()).unwrap();
+    doc_to_gen.root.children[0].properties.text =
+        Some(PropertyValue::Binding("self.counter".to_string()));
+    let output = plugin
+        .generate(&doc_to_gen, &[], &[], None, &CodegenOptions::default())
+        .unwrap();
     assert!(
-        output.ui_generated_code.contains("button(text(self.counter))"),
+        output
+            .ui_generated_code
+            .contains("button(text(self.counter))"),
         "Codegen must emit raw unquoted identifier for Binding: got {}",
         output.ui_generated_code
     );
@@ -234,7 +270,10 @@ fn test_control_flow_survival_if_and_match() {
     let cond = first_child.properties.condition.as_ref().unwrap();
     assert!(cond.contains("if") && cond.contains("state") && cond.contains("is_logged_in"));
     // Inner branches should be parsed as children
-    assert!(!first_child.children.is_empty(), "Conditional node must contain inner branch children");
+    assert!(
+        !first_child.children.is_empty(),
+        "Conditional node must contain inner branch children"
+    );
 }
 
 /// DIRECTIVE 4 TEST: Custom/Generic Widget Fallback
@@ -253,8 +292,9 @@ fn test_custom_unknown_widget_fallback() {
     "#;
 
     let mut doc = create_sample_document();
-    let _report = ReverseParser::patch_document(&mut doc, code_with_custom, Some(TargetFramework::Iced))
-        .expect("Unknown widgets must not panic or error");
+    let _report =
+        ReverseParser::patch_document(&mut doc, code_with_custom, Some(TargetFramework::Iced))
+            .expect("Unknown widgets must not panic or error");
 
     // The two unknown widgets should be appended/mapped as GenericWidget
     let children = &doc.root.children;
@@ -282,9 +322,13 @@ fn test_custom_unknown_widget_fallback() {
 
     // Verify round-trip codegen produces valid iced tokens for GenericWidget
     let plugin = IcedPlugin::new();
-    let gen_output = plugin.generate(&doc, &[], &[], None, &CodegenOptions::default()).unwrap();
+    let gen_output = plugin
+        .generate(&doc, &[], &[], None, &CodegenOptions::default())
+        .unwrap();
     assert!(
-        gen_output.ui_generated_code.contains("UnknownWidget::build"),
+        gen_output
+            .ui_generated_code
+            .contains("UnknownWidget::build"),
         "Generated code must preserve custom widget call: {}",
         gen_output.ui_generated_code
     );

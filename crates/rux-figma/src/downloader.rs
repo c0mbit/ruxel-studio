@@ -86,7 +86,7 @@ impl<'a> AssetDownloader<'a> {
                                 .unwrap_or("vector");
 
                             let safe_name = Self::sanitize_identifier(node_name);
-                            let safe_id = node_id.replace([':', '-'], "_");
+                            let safe_id = Self::sanitize_identifier(&node_id);
                             let filename = format!("{}_{}.svg", safe_name, safe_id);
                             let rel_path = format!("assets/icons/{}", filename);
 
@@ -143,11 +143,7 @@ impl<'a> AssetDownloader<'a> {
 
         if node.node_type == "TEXT" {
             if let Some(ref style) = node.style {
-                detected_fonts.push((
-                    style.font_family.clone(),
-                    style.font_weight,
-                    style.italic,
-                ));
+                detected_fonts.push((style.font_family.clone(), style.font_weight, style.italic));
             }
         }
 
@@ -205,9 +201,11 @@ impl<'a> AssetDownloader<'a> {
             if ch.is_ascii_alphanumeric() {
                 result.push(ch.to_ascii_lowercase());
             } else if (ch == '_' || ch == '-' || ch == ' ')
-                && !result.ends_with('_') && !result.is_empty() {
-                    result.push('_');
-                }
+                && !result.ends_with('_')
+                && !result.is_empty()
+            {
+                result.push('_');
+            }
         }
         if result.is_empty() {
             "asset".to_string()

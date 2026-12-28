@@ -105,19 +105,11 @@ impl TelemetryConfigManager {
     }
 
     /// Background worker loop processing reports asynchronously to guarantee zero IPC delays.
-    fn worker_loop(
-        receiver: Receiver<CrashReport>,
-        log_path: PathBuf,
-        manager: Arc<Self>,
-    ) {
+    fn worker_loop(receiver: Receiver<CrashReport>, log_path: PathBuf, manager: Arc<Self>) {
         while let Ok(report) = receiver.recv() {
             // Write JSONL entry
             if let Ok(serialized) = serde_json::to_string(&report) {
-                if let Ok(mut file) = OpenOptions::new()
-                    .create(true)
-                    .append(true)
-                    .open(&log_path)
-                {
+                if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(&log_path) {
                     let _ = writeln!(file, "{}", serialized);
                     let _ = file.flush();
                 }
@@ -149,10 +141,7 @@ impl TelemetryConfigManager {
 
     /// Returns whether the user has explicitly opted into telemetry.
     pub fn is_enabled(&self) -> bool {
-        self.config
-            .read()
-            .map(|c| c.opt_in)
-            .unwrap_or(false)
+        self.config.read().map(|c| c.opt_in).unwrap_or(false)
     }
 
     /// Update the user's opt-in preference and persist to disk.
@@ -167,8 +156,7 @@ impl TelemetryConfigManager {
             if let Some(parent) = path.parent() {
                 let _ = fs::create_dir_all(parent);
             }
-            let data = serde_json::to_string_pretty(&*cfg)
-                .map_err(std::io::Error::other)?;
+            let data = serde_json::to_string_pretty(&*cfg).map_err(std::io::Error::other)?;
             fs::write(path, data)?;
         }
         Ok(())
@@ -261,12 +249,7 @@ where
             Ok(val) => Ok(val),
             Err(err) => {
                 if let CodegenError::SynParseError(ref msg) = err {
-                    telemetry.record_crash(
-                        framework,
-                        "CodegenError::SynParseError",
-                        msg,
-                        code,
-                    );
+                    telemetry.record_crash(framework, "CodegenError::SynParseError", msg, code);
                 }
                 Err(err)
             }
@@ -280,12 +263,7 @@ where
                 "Unknown panic during parsing".to_string()
             };
 
-            telemetry.record_crash(
-                framework,
-                "syn_panic",
-                &panic_msg,
-                code,
-            );
+            telemetry.record_crash(framework, "syn_panic", &panic_msg, code);
 
             Err(CodegenError::SynParseError(format!(
                 "Panic during syn reverse parsing: {}",
@@ -428,7 +406,10 @@ pub mod tests {
         let temp_dir = std::env::temp_dir().join(format!("rux-test-tel-{}", Uuid::new_v4()));
         let manager = TelemetryConfigManager::new(Some(temp_dir.clone()), Some(temp_dir.clone()));
 
-        assert!(!manager.is_enabled(), "Telemetry must be opt-in (disabled by default)");
+        assert!(
+            !manager.is_enabled(),
+            "Telemetry must be opt-in (disabled by default)"
+        );
         assert_eq!(manager.reports_recorded_count(), 0);
 
         let _ = fs::remove_dir_all(&temp_dir);
@@ -445,9 +426,17 @@ pub mod tests {
         assert!(manager.is_enabled());
 
         // Re-read from disk to test persistence
-        let manager_reloaded = TelemetryConfigManager::new(Some(temp_dir.clone()), Some(temp_dir.clone()));
-        assert!(manager_reloaded.is_enabled(), "Persisted opt-in flag must survive reload");
-        assert_eq!(manager.client_id(), manager_reloaded.client_id(), "Client ID must persist across reloads");
+        let manager_reloaded =
+            TelemetryConfigManager::new(Some(temp_dir.clone()), Some(temp_dir.clone()));
+        assert!(
+            manager_reloaded.is_enabled(),
+            "Persisted opt-in flag must survive reload"
+        );
+        assert_eq!(
+            manager.client_id(),
+            manager_reloaded.client_id(),
+            "Client ID must persist across reloads"
+        );
 
         manager.set_opt_in(false).expect("disable opt-in");
         assert!(!manager.is_enabled());
@@ -483,12 +472,22 @@ pub mod tests {
         let manager = TelemetryConfigManager::new(Some(temp_dir.clone()), Some(temp_dir.clone()));
 
         // When disabled:
-        manager.record_crash(Some("iced"), "syn_parse_error", "test error", "button(\"test\")");
+        manager.record_crash(
+            Some("iced"),
+            "syn_parse_error",
+            "test error",
+            "button(\"test\")",
+        );
         assert_eq!(manager.reports_recorded_count(), 0);
 
         // When enabled:
         manager.set_opt_in(true).expect("enable");
-        manager.record_crash(Some("iced"), "syn_parse_error", "test error", "button(\"test\")");
+        manager.record_crash(
+            Some("iced"),
+            "syn_parse_error",
+            "test error",
+            "button(\"test\")",
+        );
         assert_eq!(manager.reports_recorded_count(), 1);
 
         let _ = fs::remove_dir_all(&temp_dir);
@@ -500,9 +499,12 @@ pub mod tests {
         let manager = TelemetryConfigManager::new(Some(temp_dir.clone()), Some(temp_dir.clone()));
         manager.set_opt_in(true).expect("enable");
 
-        let result: Result<(), CodegenError> = catch_and_report(&manager, Some("egui"), "invalid rust code {{{{", || {
-            Err(CodegenError::SynParseError("unexpected end of file".to_string()))
-        });
+        let result: Result<(), CodegenError> =
+            catch_and_report(&manager, Some("egui"), "invalid rust code {{{{", || {
+                Err(CodegenError::SynParseError(
+                    "unexpected end of file".to_string(),
+                ))
+            });
 
         assert!(result.is_err());
         assert_eq!(manager.reports_recorded_count(), 1);
@@ -516,11 +518,15 @@ pub mod tests {
         let manager = TelemetryConfigManager::new(Some(temp_dir.clone()), Some(temp_dir.clone()));
         manager.set_opt_in(true).expect("enable");
 
-        let result: Result<(), CodegenError> = catch_and_report(&manager, Some("dioxus"), "rsx! { crash }", || {
-            panic!("Simulated internal parser panic!");
-        });
+        let result: Result<(), CodegenError> =
+            catch_and_report(&manager, Some("dioxus"), "rsx! { crash }", || {
+                panic!("Simulated internal parser panic!");
+            });
 
-        assert!(result.is_err(), "Panic must be converted to Err(CodegenError)");
+        assert!(
+            result.is_err(),
+            "Panic must be converted to Err(CodegenError)"
+        );
         if let Err(CodegenError::SynParseError(msg)) = result {
             assert!(msg.contains("Simulated internal parser panic"));
         } else {

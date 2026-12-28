@@ -1,5 +1,5 @@
-use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct FigmaColor {
@@ -177,12 +177,7 @@ impl FigmaNode {
     pub fn is_vector(&self) -> bool {
         matches!(
             self.node_type.as_str(),
-            "VECTOR"
-                | "BOOLEAN_OPERATION"
-                | "STAR"
-                | "LINE"
-                | "ELLIPSE"
-                | "REGULAR_POLYGON"
+            "VECTOR" | "BOOLEAN_OPERATION" | "STAR" | "LINE" | "ELLIPSE" | "REGULAR_POLYGON"
         )
     }
 
@@ -240,4 +235,3 @@ pub struct FigmaImagesResponse {
     #[serde(default)]
     pub images: HashMap<String, Option<String>>,
 }
-

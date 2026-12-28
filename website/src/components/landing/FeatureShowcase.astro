@@ -110,6 +110,21 @@ const base = "/ruxel-studio";
     </div>
 
     <div class="secondary-strip" aria-label="Additional workflows">
+      <a class="strip-item" href={`${base}/docs/workflows/ai-agent-workflow/`}>
+        <h3>AI-agent workflow</h3>
+        <p>Export an agent-readable wireframe and design tokens, and turn canvas Feedback Pins into a prompt with Copy Agent Prompt.</p>
+        <span class="mono">Read workflow →</span>
+      </a>
+      <a class="strip-item" href={`${base}/docs/workflows/sync-and-code-trust/`}>
+        <h3>Review-diff sync</h3>
+        <p>Preview every patch in a native VS Code diff with ruxel.syncMode, backed by lossless Dioxus and Slint patching.</p>
+        <span class="mono">Read workflow →</span>
+      </a>
+      <a class="strip-item" href={`${base}/docs/workflows/storyboard-prototyping/`}>
+        <h3>Storyboard and Preview Flow</h3>
+        <p>Wire screens and route transitions, generate router.rs, and click through the flow from the toolbar.</p>
+        <span class="mono">Read workflow →</span>
+      </a>
       <a class="strip-item" href={`${base}/docs/workflows/ai-prompt-to-canvas/`}>
         <h3>AI prompt-to-canvas</h3>
         <p>Generate or extend bounded .rux trees using local Ollama / llama.cpp or cloud providers via SecretStorage.</p>
@@ -122,7 +137,7 @@ const base = "/ruxel-studio";
       </a>
       <a class="strip-item" href={`${base}/docs/workflows/figma-import/`}>
         <h3>Figma import</h3>
-        <p>Convert Figma frames and style tokens into editable .rux hierarchies ready for Cargo code generation.</p>
+        <p>Convert Figma frames and style tokens, or import W3C DTCG and Tokens Studio JSON, into editable .rux hierarchies and theme.rs.</p>
         <span class="mono">Read workflow →</span>
       </a>
     </div>

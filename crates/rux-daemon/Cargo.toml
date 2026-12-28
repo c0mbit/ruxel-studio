@@ -21,6 +21,10 @@ thiserror = { workspace = true }
 notify = { workspace = true }
 uuid = { workspace = true }
 
+[dev-dependencies]
+insta = { version = "1.42", features = ["yaml"] }
+syn = { workspace = true }
+
 [[bin]]
 name = "rux-daemon"
 path = "src/main.rs"

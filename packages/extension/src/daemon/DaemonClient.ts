@@ -3,6 +3,8 @@ import * as vscode from "vscode";
 import {
     type AstParseErrorPayload,
     type AstPatchedFromCodePayload,
+    type DaemonBuildAgentFeedbackPromptParams,
+    type DaemonBuildAgentFeedbackPromptResult,
     type DaemonCodegenParams,
     type DaemonCodegenResult,
     type DaemonCompileWasmParams,
@@ -11,6 +13,8 @@ import {
     type DaemonCrdtApplyDeltaResult,
     type DaemonCrdtSyncParams,
     type DaemonCrdtSyncResult,
+    type DaemonExportAgentWireframeParams,
+    type DaemonExportAgentWireframeResult,
     type DaemonExportCodeParams,
     type DaemonExportCodeResult,
     type DaemonFormatParams,
@@ -20,11 +24,19 @@ import {
     type DaemonImportAssetResult,
     type DaemonImportFigmaParams,
     type DaemonImportFigmaResult,
+    type DaemonImportFigmaTokensParams,
+    type DaemonImportFigmaTokensResult,
     type DaemonPatchMultiFileParams,
     type DaemonPatchMultiFileResult,
+    type DaemonPreviewExportDiffParams,
+    type DaemonPreviewExportDiffResult,
+    type DaemonRecordSyncHistoryParams,
+    type DaemonRecordSyncHistoryResult,
     type DaemonReverseParseParams,
     type DaemonReverseParseResult,
     type DaemonStatus,
+    type DaemonSyncHistoryKeyParams,
+    type DaemonSyncHistoryOutcome,
     type DaemonUnwatchParams,
     type DaemonUnwatchResult,
     type DaemonValidateParams,
@@ -46,7 +58,9 @@ function sanitizeRuxContent(content: string): string {
         if (parsed && typeof parsed === "object") {
             return serializeRuxDocument(parsed as Record<string, unknown>);
         }
-    } catch {}
+    } catch {
+        return content;
+    }
     return content;
 }
 
@@ -65,6 +79,9 @@ export class DaemonClient implements vscode.Disposable {
     private isExplicitlyDisposed: boolean = false;
     private readonly outputChannel: vscode.OutputChannel;
     private readonly ownsOutputChannel: boolean;
+    private readonly processExitHandler = () => {
+        this.killExistingProcess();
+    };
 
     public readonly onDidChangeStatus: vscode.Event<DaemonStatus> =
         this.statusEmitter.event;
@@ -157,6 +174,8 @@ export class DaemonClient implements vscode.Disposable {
                 });
 
                 this.process = spawned;
+                process.removeListener("exit", this.processExitHandler);
+                process.once("exit", this.processExitHandler);
                 this.connection = new JsonRpcConnection(spawned);
 
                 spawned.stderr?.on("data", (chunk: Buffer | string) => {
@@ -238,6 +257,7 @@ export class DaemonClient implements vscode.Disposable {
     }
 
     private killExistingProcess(): void {
+        process.removeListener("exit", this.processExitHandler);
         if (this.restartTimeout) {
             clearTimeout(this.restartTimeout);
             this.restartTimeout = null;
@@ -249,12 +269,26 @@ export class DaemonClient implements vscode.Disposable {
         }
 
         if (this.process) {
+            const target = this.process;
+            this.process = null;
             try {
-                this.process.kill();
+                target.kill();
             } catch (err) {
                 console.warn("Failed to kill daemon process:", err);
             }
-            this.process = null;
+            if (target.pid) {
+                const pid = target.pid;
+                const forceKillTimer = setTimeout(() => {
+                    if (target.exitCode === null && target.signalCode === null) {
+                        try {
+                            process.kill(pid, "SIGKILL");
+                        } catch {
+                            return;
+                        }
+                    }
+                }, 300);
+                forceKillTimer.unref?.();
+            }
         }
     }
 
@@ -385,6 +419,57 @@ export class DaemonClient implements vscode.Disposable {
             DaemonExportCodeResult,
             DaemonExportCodeParams
         >("rux/exportCode", sanitizedParams);
+    }
+
+    public async exportAgentWireframe(
+        params: DaemonExportAgentWireframeParams
+    ): Promise<DaemonExportAgentWireframeResult> {
+        if (!this.connection || !this.isConnectionReady()) {
+            throw new Error("rux-daemon is not connected");
+        }
+
+        const sanitizedParams: DaemonExportAgentWireframeParams = {
+            ...params,
+            content: sanitizeRuxContent(params.content),
+        };
+        return this.connection.sendRequest<
+            DaemonExportAgentWireframeResult,
+            DaemonExportAgentWireframeParams
+        >("rux/exportAgentWireframe", sanitizedParams);
+    }
+
+    public async buildAgentFeedbackPrompt(
+        params: DaemonBuildAgentFeedbackPromptParams
+    ): Promise<DaemonBuildAgentFeedbackPromptResult> {
+        if (!this.connection || !this.isConnectionReady()) {
+            throw new Error("rux-daemon is not connected");
+        }
+
+        const sanitizedParams: DaemonBuildAgentFeedbackPromptParams = {
+            ...params,
+            content: sanitizeRuxContent(params.content),
+        };
+        return this.connection.sendRequest<
+            DaemonBuildAgentFeedbackPromptResult,
+            DaemonBuildAgentFeedbackPromptParams
+        >("rux/buildAgentFeedbackPrompt", sanitizedParams);
+    }
+
+    public async previewExportDiff(
+        params: DaemonPreviewExportDiffParams
+    ): Promise<DaemonPreviewExportDiffResult> {
+        if (!this.connection || !this.isConnectionReady()) {
+            throw new Error("rux-daemon is not connected");
+        }
+
+        const sanitizedParams: DaemonPreviewExportDiffParams = {
+            ...params,
+            content: sanitizeRuxContent(params.content),
+        };
+        return this.connection.sendRequest<
+            DaemonPreviewExportDiffResult,
+            DaemonPreviewExportDiffParams
+        >("rux/previewExportDiff", sanitizedParams);
     }
 
     public async generateTheme(
@@ -555,6 +640,55 @@ export class DaemonClient implements vscode.Disposable {
         >("rux/crdtApplyDelta", params);
     }
 
+    public async importFigmaTokens(
+        params: DaemonImportFigmaTokensParams
+    ): Promise<DaemonImportFigmaTokensResult> {
+        if (!this.connection || !this.isConnectionReady()) {
+            throw new Error("rux-daemon is not connected");
+        }
+
+        const sanitizedParams: DaemonImportFigmaTokensParams = {
+            ...params,
+            ...(params.content ? { content: sanitizeRuxContent(params.content) } : {}),
+        };
+        return this.connection.sendRequest<
+            DaemonImportFigmaTokensResult,
+            DaemonImportFigmaTokensParams
+        >("rux/importFigmaTokens", sanitizedParams);
+    }
+
+    public async recordSyncHistory(
+        params: DaemonRecordSyncHistoryParams
+    ): Promise<DaemonRecordSyncHistoryResult> {
+        if (!this.connection || !this.isConnectionReady()) {
+            throw new Error("rux-daemon is not connected");
+        }
+        return this.connection.sendRequest<
+            DaemonRecordSyncHistoryResult,
+            DaemonRecordSyncHistoryParams
+        >("rux/recordSyncHistory", params);
+    }
+
+    public async undoSync(docKey: string): Promise<DaemonSyncHistoryOutcome> {
+        if (!this.connection || !this.isConnectionReady()) {
+            throw new Error("rux-daemon is not connected");
+        }
+        return this.connection.sendRequest<
+            DaemonSyncHistoryOutcome,
+            DaemonSyncHistoryKeyParams
+        >("rux/undoSync", { doc_key: docKey });
+    }
+
+    public async redoSync(docKey: string): Promise<DaemonSyncHistoryOutcome> {
+        if (!this.connection || !this.isConnectionReady()) {
+            throw new Error("rux-daemon is not connected");
+        }
+        return this.connection.sendRequest<
+            DaemonSyncHistoryOutcome,
+            DaemonSyncHistoryKeyParams
+        >("rux/redoSync", { doc_key: docKey });
+    }
+
     public async version(): Promise<DaemonVersionResult> {
         if (!this.connection) {
             throw new Error("rux-daemon is not running");
@@ -597,12 +731,12 @@ export class DaemonClient implements vscode.Disposable {
     public dispose(): void {
         this.isExplicitlyDisposed = true;
         this.killExistingProcess();
+        this.setStatus("disconnected");
         this.statusEmitter.dispose();
         this.astPatchedEmitter.dispose();
         this.astParseErrorEmitter.dispose();
         if (this.ownsOutputChannel) {
             this.outputChannel.dispose();
         }
-        this.setStatus("disconnected");
     }
 }

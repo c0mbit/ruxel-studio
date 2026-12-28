@@ -6,9 +6,7 @@ use rux_ast::widget::WidgetType;
 use rux_figma::client::{FigmaClient, MockHttpTransport};
 use rux_figma::engine::{FigmaEngine, FigmaImportEngineParams};
 use rux_figma::geometry::GeometryResolver;
-use rux_figma::models::{
-    FigmaBoundingBox, FigmaColor, FigmaNode, FigmaPaint, FigmaTypeStyle,
-};
+use rux_figma::models::{FigmaBoundingBox, FigmaColor, FigmaNode, FigmaPaint, FigmaTypeStyle};
 
 #[test]
 fn test_parse_figma_url_variants() {
@@ -105,6 +103,8 @@ fn test_geometry_resolver_freeform_row_clustering() {
             bindings: Default::default(),
             animations: Vec::new(),
             children: Vec::new(),
+            branches: Vec::new(),
+            active_branch: None,
         },
         FigmaBoundingBox {
             x: 50.0,
@@ -125,6 +125,8 @@ fn test_geometry_resolver_freeform_row_clustering() {
             bindings: Default::default(),
             animations: Vec::new(),
             children: Vec::new(),
+            branches: Vec::new(),
+            active_branch: None,
         },
         FigmaBoundingBox {
             x: 190.0,
@@ -145,6 +147,8 @@ fn test_geometry_resolver_freeform_row_clustering() {
             bindings: Default::default(),
             animations: Vec::new(),
             children: Vec::new(),
+            branches: Vec::new(),
+            active_branch: None,
         },
         FigmaBoundingBox {
             x: 50.0,
@@ -379,7 +383,10 @@ fn test_full_pipeline_mock_import() {
     assert_eq!(result.imported_node_count, 3);
     assert_eq!(result.document.root.widget_type, WidgetType::VBox);
     assert_eq!(result.document.root.children.len(), 2);
-    assert_eq!(result.document.root.children[0].widget_type, WidgetType::Button);
+    assert_eq!(
+        result.document.root.children[0].widget_type,
+        WidgetType::Button
+    );
     assert_eq!(
         result.document.root.children[0].properties.text.as_deref(),
         Some("Submit Form")
@@ -389,7 +396,10 @@ fn test_full_pipeline_mock_import() {
         WidgetType::TextInput
     );
     assert_eq!(
-        result.document.root.children[1].properties.placeholder.as_deref(),
+        result.document.root.children[1]
+            .properties
+            .placeholder
+            .as_deref(),
         Some("Enter username...")
     );
 }
@@ -453,7 +463,8 @@ fn test_figma_autolayout_to_rux_ast_translation() {
         ..Default::default()
     };
     let mut counter3 = 0;
-    let converted_grid = engine.convert_node_recursive(&grid_node, &Default::default(), &mut counter3);
+    let converted_grid =
+        engine.convert_node_recursive(&grid_node, &Default::default(), &mut counter3);
     assert_eq!(converted_grid.widget_type, WidgetType::Grid);
     assert_eq!(converted_grid.properties.spacing, Some(20.0));
 }
@@ -486,7 +497,10 @@ fn test_figma_unsupported_vector_nodes_graceful_fallback() {
     let mut c2 = 0;
     let w2 = engine.convert_node_recursive(&bool_node, &Default::default(), &mut c2);
     assert_eq!(w2.widget_type, WidgetType::GenericWidget);
-    assert_eq!(w2.properties.custom_type.as_deref(), Some("boolean_operation"));
+    assert_eq!(
+        w2.properties.custom_type.as_deref(),
+        Some("boolean_operation")
+    );
 
     // Unsupported vector without icon alias -> Rectangle fallback
     let custom_vec = FigmaNode {
@@ -543,12 +557,23 @@ fn test_figma_import_from_plugin_json() {
         ]
     }"#;
 
-    let result = engine.import_from_json(plugin_json).expect("Plugin JSON ingestion should succeed");
+    let result = engine
+        .import_from_json(plugin_json)
+        .expect("Plugin JSON ingestion should succeed");
     assert_eq!(result.imported_node_count, 4);
     assert_eq!(result.document.root.widget_type, WidgetType::VBox);
     assert_eq!(result.document.root.properties.spacing, Some(14.0));
     assert_eq!(result.document.root.children.len(), 2);
-    assert_eq!(result.document.root.children[0].widget_type, WidgetType::HBox);
-    assert_eq!(result.document.root.children[0].properties.fill_width, Some(true));
-    assert_eq!(result.document.root.children[1].widget_type, WidgetType::GenericWidget);
+    assert_eq!(
+        result.document.root.children[0].widget_type,
+        WidgetType::HBox
+    );
+    assert_eq!(
+        result.document.root.children[0].properties.fill_width,
+        Some(true)
+    );
+    assert_eq!(
+        result.document.root.children[1].widget_type,
+        WidgetType::GenericWidget
+    );
 }

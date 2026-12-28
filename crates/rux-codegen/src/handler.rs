@@ -1,6 +1,6 @@
-use std::collections::{BTreeMap, HashSet};
 use proc_macro2::TokenStream;
 use quote::quote;
+use std::collections::{BTreeMap, HashSet};
 
 use crate::events::{BoundEvent, EventPayloadType};
 use crate::sanitizer::make_ident;
@@ -77,4 +77,3 @@ pub fn generate_ui_handler_tokens(events: &[BoundEvent]) -> TokenStream {
         }
     }
 }
-

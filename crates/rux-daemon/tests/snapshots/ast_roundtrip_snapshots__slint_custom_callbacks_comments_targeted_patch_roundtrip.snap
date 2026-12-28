@@ -1,0 +1,27 @@
+---
+source: crates/rux-daemon/tests/ast_roundtrip_snapshots.rs
+expression: patched
+---
+import { Button, VerticalBox } from "std-widgets.slint";
+
+// Preserve license header comment
+export component MainWindow inherits Window {
+    in-out property <int> retries: 0;
+    callback on_retry();
+
+    VerticalBox {
+        spacing: 8px;
+        // Preserve heading comment
+        Text {
+            text: "Status: Connected";
+            color: #10b981;
+        }
+        Button {
+            text: "Refresh Now";
+            clicked => {
+                root.retries += 1;
+                root.on_retry();
+            }
+        }
+    }
+}

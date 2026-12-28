@@ -2,6 +2,7 @@ import { FC, useEffect, useState, useMemo } from "react";
 import { DOCS_URLS, serializeRuxDocument, type RuxDocument } from "@ruxel/shared-types";
 import { DocsLinkButton } from "../components/DocsLinkButton";
 import { useEditorStore } from "../state/editorStore";
+import { useExtensionIpc } from "../hooks/useExtensionIpc";
 
 interface FigmaImportModalProps {
     readonly isOpen: boolean;
@@ -24,11 +25,17 @@ export const FigmaImportModal: FC<FigmaImportModalProps> = ({
     const applyImportedFigmaDocument = useEditorStore(
         (state) => state.applyImportedFigmaDocument
     );
+    const activeDocument = useEditorStore((state) => state.document);
+    const targetFramework = useEditorStore((state) => state.targetFramework);
+    const lastTokensResult = useEditorStore((state) => state.lastFigmaTokensImportResult);
+    const { sendImportFigmaTokens } = useExtensionIpc();
 
-    const [activeTab, setActiveTab] = useState<"api" | "json">("api");
+    const [activeTab, setActiveTab] = useState<"api" | "json" | "tokens">("api");
     const [figmaToken, setFigmaToken] = useState<string>("");
     const [figmaUrl, setFigmaUrl] = useState<string>("");
     const [pluginJson, setPluginJson] = useState<string>("");
+    const [tokensJson, setTokensJson] = useState<string>("");
+    const [writeThemeFile, setWriteThemeFile] = useState<boolean>(true);
     const [showToken, setShowToken] = useState<boolean>(false);
     const [localError, setLocalError] = useState<string | null>(null);
 
@@ -97,6 +104,21 @@ export const FigmaImportModal: FC<FigmaImportModalProps> = ({
 
     const handleSubmit = () => {
         setLocalError(null);
+        if (activeTab === "tokens") {
+            if (!tokensJson.trim()) {
+                setLocalError("Please paste or upload a Design Tokens JSON file");
+                return;
+            }
+            try {
+                JSON.parse(tokensJson.trim());
+            } catch (err: unknown) {
+                setLocalError(`Invalid JSON syntax: ${err instanceof Error ? err.message : String(err)}`);
+                return;
+            }
+            const rawDoc = activeDocument ? serializeRuxDocument(activeDocument) : "";
+            sendImportFigmaTokens(rawDoc, tokensJson.trim(), writeThemeFile, targetFramework);
+            return;
+        }
         if (activeTab === "json") {
             if (!pluginJson.trim()) {
                 setLocalError("Please paste valid Figma plugin JSON");
@@ -449,6 +471,18 @@ export const FigmaImportModal: FC<FigmaImportModalProps> = ({
                         >
                             Plugin JSON Ingestion
                         </button>
+                        <button
+                            type="button"
+                            onClick={() => { setActiveTab("tokens"); setLocalError(null); }}
+                            title="Import W3C DTCG or Tokens Studio JSON into theme.rs"
+                            className={`px-4 py-2 text-xs font-medium border-b-2 transition ${
+                                activeTab === "tokens"
+                                    ? "border-emerald-500 text-emerald-400 font-semibold"
+                                    : "border-transparent text-zinc-400 hover:text-zinc-200"
+                            }`}
+                        >
+                            Design Tokens JSON
+                        </button>
                     </div>
 
                     {activeTab === "api" ? (
@@ -506,6 +540,70 @@ export const FigmaImportModal: FC<FigmaImportModalProps> = ({
                                 )}
                             </div>
                         </>
+                    ) : activeTab === "tokens" ? (
+                        <div className="space-y-3">
+                            <div className="flex items-center justify-between gap-2">
+                                <label className="block text-xs font-medium text-zinc-300">
+                                    W3C Design Tokens / Tokens Studio JSON
+                                </label>
+                                <label className="px-2.5 py-1 rounded bg-zinc-800 hover:bg-zinc-700 border border-zinc-700 text-[11px] text-zinc-200 cursor-pointer">
+                                    Upload .json
+                                    <input
+                                        type="file"
+                                        accept=".json,application/json"
+                                        className="hidden"
+                                        onChange={(e) => {
+                                            const file = e.target.files?.[0];
+                                            if (!file) return;
+                                            void file.text().then((text) => setTokensJson(text));
+                                        }}
+                                    />
+                                </label>
+                            </div>
+                            <textarea
+                                value={tokensJson}
+                                onChange={(e) => setTokensJson(e.target.value)}
+                                disabled={isImporting}
+                                placeholder='{"color": {"primary": {"$type": "color", "$value": "#3b82f6"}}, "spacing": {"md": {"$value": "16px"}}}'
+                                rows={7}
+                                className="w-full bg-zinc-950 border border-zinc-700 rounded-lg px-3.5 py-2.5 text-xs text-zinc-100 placeholder-zinc-500 focus:outline-none focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500 transition disabled:opacity-50 font-mono resize-none"
+                            />
+                            <label className="flex items-center gap-2 text-xs text-zinc-300 cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    checked={writeThemeFile}
+                                    onChange={(e) => setWriteThemeFile(e.target.checked)}
+                                    className="rounded border-zinc-600 bg-zinc-950"
+                                />
+                                <span>Generate / update theme.rs on disk (respects Review Diff mode)</span>
+                            </label>
+                            {lastTokensResult && (
+                                <div
+                                    className={`p-2.5 rounded-lg border text-[11px] font-mono space-y-1 ${
+                                        lastTokensResult.success
+                                            ? "bg-emerald-950/40 border-emerald-700/60 text-emerald-300"
+                                            : "bg-rose-950/40 border-rose-700/60 text-rose-300"
+                                    }`}
+                                >
+                                    {lastTokensResult.success && lastTokensResult.importedCounts ? (
+                                        <div>
+                                            Imported: {lastTokensResult.importedCounts.colors} colors,{" "}
+                                            {lastTokensResult.importedCounts.typography} type,{" "}
+                                            {lastTokensResult.importedCounts.spacing} spacing,{" "}
+                                            {lastTokensResult.importedCounts.border_radii} radii,{" "}
+                                            {lastTokensResult.importedCounts.shadows} shadows
+                                        </div>
+                                    ) : (
+                                        <div>{lastTokensResult.error}</div>
+                                    )}
+                                    {lastTokensResult.warnings && lastTokensResult.warnings.length > 0 && (
+                                        <div className="text-amber-300">
+                                            Warnings: {lastTokensResult.warnings.join(" | ")}
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+                        </div>
                     ) : (
                         <div className="space-y-2">
                             <label className="block text-xs font-medium text-zinc-300">
@@ -585,7 +683,9 @@ export const FigmaImportModal: FC<FigmaImportModalProps> = ({
                                 isImporting ||
                                 (activeTab === "api"
                                     ? !figmaToken.trim() || !figmaUrl.trim()
-                                    : !pluginJson.trim())
+                                    : activeTab === "json"
+                                    ? !pluginJson.trim()
+                                    : !tokensJson.trim())
                             }
                             className="px-5 py-2 rounded-lg text-xs font-medium bg-indigo-600 hover:bg-indigo-500 text-white transition disabled:opacity-40 disabled:hover:bg-indigo-600 flex items-center gap-2 shadow-lg shadow-indigo-600/20"
                         >
@@ -597,6 +697,8 @@ export const FigmaImportModal: FC<FigmaImportModalProps> = ({
                                     </svg>
                                     Importing...
                                 </>
+                            ) : activeTab === "tokens" ? (
+                                "Import Tokens"
                             ) : (
                                 "Import Frame"
                             )}

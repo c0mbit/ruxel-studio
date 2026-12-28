@@ -1,4 +1,5 @@
-import { FC, useMemo, useState } from "react";
+import { FC, useEffect, useMemo, useRef, useState } from "react";
+import { copyTextWithFallback } from "../utils/clipboard";
 
 export type CodeViewerLanguage = "rust" | "go" | "python" | "slint" | "json";
 
@@ -265,6 +266,15 @@ export const CodeViewer: FC<CodeViewerProps> = ({
     title,
 }) => {
     const [copied, setCopied] = useState(false);
+    const copyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+    useEffect(() => {
+        return () => {
+            if (copyTimerRef.current) {
+                clearTimeout(copyTimerRef.current);
+            }
+        };
+    }, []);
 
     const tokenizedLines = useMemo(() => {
         const rawLines = code.split("\n");
@@ -272,16 +282,16 @@ export const CodeViewer: FC<CodeViewerProps> = ({
     }, [code, language]);
 
     const handleCopy = () => {
-        if (!navigator.clipboard) {
-            return;
-        }
-        navigator.clipboard
-            .writeText(code)
-            .then(() => {
-                setCopied(true);
-                setTimeout(() => setCopied(false), 2000);
-            })
-            .catch(() => {});
+        void copyTextWithFallback(code).then(() => {
+            setCopied(true);
+            if (copyTimerRef.current) {
+                clearTimeout(copyTimerRef.current);
+            }
+            copyTimerRef.current = setTimeout(() => {
+                copyTimerRef.current = null;
+                setCopied(false);
+            }, 2000);
+        });
     };
 
     return (
